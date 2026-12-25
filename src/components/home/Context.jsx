@@ -9,12 +9,15 @@ export const Context= createContext()
 export const ContextProvider=({children})=>{
     const [mood, setMood]=useState('light')
     const [categories, setCategories]=useState([])
+    const [sidebar, setSidebar]=useState(false)
+    const [wishlistbar, setWishlistBar]=useState(false)
+    const [user, setUser]=useState(null)
 
 
 
 
     const contextValues={
-        mood, setMood, categories, setCategories
+        mood, setMood, categories, setCategories,sidebar, setSidebar,wishlistbar, setWishlistBar,user, setUser
     }
 
     return <Context.Provider value={contextValues}>{children}</Context.Provider>

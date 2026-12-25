@@ -2,6 +2,7 @@ import Footer from '@/components/home/bars/Footer'
 import LiveChat from '@/components/home/bars/LiveChat'
 import Navbar from '@/components/home/bars/Navbar'
 import Sidebar from '@/components/home/bars/Sidebar'
+import Wishlist from '@/components/home/bars/Wishlist'
 import { ContextProvider } from '@/components/home/Context'
 import { SITE_NAME } from '@/lib/database/secret'
 import React from 'react'
@@ -14,9 +15,10 @@ export const metadata={
 const layout = ({children}) => {
   return (
     <ContextProvider>
-      <div className='w-full overflow-hidden relative pt-14 md:pt-28'>
+      <div className='w-full overflow-hidden relative pt-14 md:pt-28 min-h-screen'>
       <Navbar/>
       <Sidebar/>
+      <Wishlist/>
       {children}
       <Footer/>
       <LiveChat/>

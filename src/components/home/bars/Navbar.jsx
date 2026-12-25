@@ -8,7 +8,7 @@ import { BiMenuAltLeft } from 'react-icons/bi';
 import { Context } from '../Context';
 
 const Navbar = () => {
-  const {categories}=useContext(Context)
+  const {categories, sidebar, setSidebar, wishlistBar, setWishlistBar}=useContext(Context)
   return (
     <nav className='w-full flex flex-col items-center justify-between absolute top-0 right-0'>
       <div className='w-full bg-primary dark:bg-primary-dark text-light h-14 flex flex-row items-center justify-between px-4'>
@@ -18,8 +18,8 @@ const Navbar = () => {
         <div className='w-auto flex flex-row items-center justify-between gap-4'>
           <input placeholder='search' className='input-style'/>
           <Link href={'/user-auth'} className='text-xl cursor-pointer px-4'><FaHouseUser/></Link>
-          <button className='hidden md:block text-xl cursor-pointer px-4'><BsFillCartCheckFill/></button>
-          <button className='text-xl md:hidden cursor-pointer px-4'><BiMenuAltLeft/></button>
+          <button className='hidden md:block text-xl cursor-pointer px-4' onClick={()=>setWishlistBar(!wishlistBar)}><BsFillCartCheckFill/></button>
+          <button className={`text-xl md:hidden cursor-pointer px-4`} onClick={()=>setSidebar(!sidebar)}><BiMenuAltLeft/></button>
         </div>
 
       </div>
