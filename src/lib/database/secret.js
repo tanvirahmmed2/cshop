@@ -1,0 +1,5 @@
+export const SITE_NAME='Monihari'
+export const SITE_ADRESS='Tarkanda, Mymensingh'
+export const SITE_CONTACT='019862743'
+export const SITE_EMAIL='support@monihari.com'
+export const SITE_DESCRIPTION='Everything , anything order now!'
