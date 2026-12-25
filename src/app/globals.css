@@ -13,7 +13,6 @@
   --dark: #000000;
   --tertiary: rgba(255, 255, 255, 0.6);
 
-  /* Semantic SaaS surface, border & text tokens derived strictly from base palette */
   --bg: var(--light);
   --bg-subtle: color-mix(in srgb, var(--light) 96%, var(--dark));
   --surface: var(--light);
