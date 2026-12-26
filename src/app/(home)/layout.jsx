@@ -4,6 +4,7 @@ import Navbar from '@/components/home/bars/Navbar'
 import Sidebar from '@/components/home/bars/Sidebar'
 import Wishlist from '@/components/home/bars/Wishlist'
 import { ContextProvider } from '@/components/home/Context'
+import LiveChatForm from '@/components/home/forms/LiveChatForm'
 import { SITE_NAME } from '@/lib/database/secret'
 import React from 'react'
 
@@ -21,6 +22,7 @@ const layout = ({children}) => {
       <Wishlist/>
       {children}
       <Footer/>
+      <LiveChatForm/>
       <LiveChat/>
     </div>
     </ContextProvider>
