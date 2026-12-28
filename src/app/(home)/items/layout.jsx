@@ -8,7 +8,7 @@ export const metadata={
 }
 const ItemsLayout = ({children}) => {
   return (
-    <div>{children}</div>
+    <div className="w-full flex-1">{children}</div>
   )
 }
 

@@ -26,7 +26,7 @@ export default function ReviewsPage() {
   }, [page, rating]);
 
   return (
-    <div className="w-full px-4 lg:px-8 py-8 space-y-6">
+    <div className="w-full flex-1 px-4 lg:px-8 py-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-[var(--fg)]">Customer Reviews</h1>

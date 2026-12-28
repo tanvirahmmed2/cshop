@@ -298,7 +298,7 @@ export default function ItemsCatalog() {
 
         <div className="space-y-6 min-w-0">
           {error ? (
-            <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
+            <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div>
           ) : null}
 
           {loading ? (

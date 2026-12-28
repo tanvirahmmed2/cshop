@@ -40,7 +40,7 @@ function ProductDetailInner({ params }) {
   const stock = Number(selectedVariant?.available_stock || 0);
 
   return (
-    <div className="w-full px-4 lg:px-8 py-8 space-y-10">
+    <div className="w-full flex-1 px-4 lg:px-8 py-8 space-y-10">
       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--fg-muted)]">
         <Link href="/" className="hover:text-[var(--primary)]">Home</Link>
         <span>/</span>

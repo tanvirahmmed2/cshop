@@ -92,7 +92,7 @@ const Navbar = () => {
               onKeyDown={(e) => e.key === 'Escape' && setDropdownOpen(false)}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search products, brands, categories, SKU..."
-              className="w-full rounded-md bg-white/95 text-dark placeholder:text-dark/50 px-4 py-2 pr-16 text-sm outline-none focus:ring-2 focus:ring-secondary"
+              className="w-full rounded-md bg-[var(--surface)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] px-4 py-2 pr-16 text-sm outline-none border border-transparent focus:ring-2 focus:ring-secondary"
               aria-label="Search products"
             />
             {query ? (
@@ -100,7 +100,7 @@ const Navbar = () => {
                 type="button"
                 onClick={clearSearch}
                 aria-label="Clear search"
-                className="absolute right-9 text-dark/60 hover:text-primary cursor-pointer p-1"
+                className="absolute right-9 text-[var(--fg-muted)] hover:text-primary cursor-pointer p-1"
               >
                 <BiX className="text-lg" />
               </button>
@@ -108,7 +108,7 @@ const Navbar = () => {
             <button
               type="submit"
               aria-label="Submit search"
-              className="absolute right-2.5 text-dark/70 hover:text-primary cursor-pointer p-1"
+              className="absolute right-2.5 text-[var(--fg-muted)] hover:text-primary cursor-pointer p-1"
             >
               <BiSearch className="text-lg" />
             </button>
@@ -208,7 +208,7 @@ const Navbar = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search products, SKU..."
-            className="w-full rounded-md bg-white text-dark px-3 py-1.5 text-sm outline-none"
+            className="w-full min-w-0 rounded-md bg-[var(--surface)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] px-3 py-1.5 text-sm outline-none"
           />
           <button type="submit" className="rounded-md bg-secondary text-white px-3 py-1.5 text-sm font-medium cursor-pointer">
             Go

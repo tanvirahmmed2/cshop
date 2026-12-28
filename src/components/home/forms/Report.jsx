@@ -34,17 +34,17 @@ export default function ReportForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       {feedback ? (
-        <div className={`rounded-md border px-3 py-2 text-sm ${feedback.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>
+        <div className={`rounded-md border px-3 py-2 text-sm ${feedback.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200'}`}>
           {feedback.text}
         </div>
       ) : null}
-      <input required placeholder="Full name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style" />
+      <input required placeholder="Full name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <input type="email" placeholder="Email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style" />
-        <input placeholder="Phone (optional)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style" />
+        <input type="email" placeholder="Email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style min-w-0" />
+        <input placeholder="Phone (optional)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
       </div>
-      <input required placeholder="Report subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="input-style" />
-      <textarea required rows={5} placeholder="Describe the issue..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input-style" />
+      <input required placeholder="Report subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="input-style min-w-0" />
+      <textarea required rows={5} placeholder="Describe the issue..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input-style min-w-0" />
       <button type="submit" disabled={loading} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">
         {loading ? 'Submitting...' : 'Submit Report'}
       </button>

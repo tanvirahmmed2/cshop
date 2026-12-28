@@ -2,7 +2,7 @@
 import Link from 'next/link';
 export default function AboutPage() {
   return (
-    <div className="w-full px-4 lg:px-8 py-8 space-y-6">
+    <div className="w-full flex-1 px-4 lg:px-8 py-8 space-y-6">
       <h1 className="text-3xl font-bold text-[var(--fg)]">About Monihari</h1>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Link href="/about/identity" className="magic-card p-6 hover:border-[var(--primary-border)] space-y-1">

@@ -6,7 +6,7 @@ export const instant = false;
 export default async function UserRecoveryPage({ searchParams }) {
   const sp = await searchParams;
   return (
-    <div className="min-h-[70vh] flex items-center justify-center p-4">
+    <div className="w-full flex-1 min-h-[70vh] flex items-center justify-center p-4">
       <div className="magic-card w-full max-w-md p-6 sm:p-8 space-y-6">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold text-[var(--fg)]">Reset Password</h1>

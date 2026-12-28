@@ -8,7 +8,7 @@ export default function VouchersPage() {
     fetch('/api/home/vouchers').then((r) => r.json()).then((j) => j?.ok && setVouchers(j.data || [])).finally(() => setLoading(false));
   }, []);
   return (
-    <div className="w-full px-4 lg:px-8 py-8 space-y-6">
+    <div className="w-full flex-1 px-4 lg:px-8 py-8 space-y-6">
       <h1 className="text-2xl font-semibold text-[var(--fg)]">Active Vouchers</h1>
       {loading ? <div className="py-12 text-center"><span className="loader loader-sm" /></div> : vouchers.length === 0 ? (
         <p className="text-sm text-[var(--fg-muted)]">No active vouchers right now.</p>

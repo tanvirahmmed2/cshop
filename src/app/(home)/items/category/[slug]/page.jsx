@@ -79,7 +79,7 @@ function CategoryItemsInner({ params }) {
 
 export default function CategoryDetailPage({ params }) {
   return (
-    <div className="w-full px-4 lg:px-8 py-8">
+    <div className="w-full flex-1 px-4 lg:px-8 py-8">
       <Suspense fallback={<div className="py-16 flex justify-center"><span className="loader loader-md" /></div>}>
         <CategoryItemsInner params={params} />
       </Suspense>

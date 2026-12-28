@@ -9,7 +9,7 @@ export default function CategoriesPage() {
     fetch('/api/home/items/category').then((r) => r.json()).then((j) => j?.ok && setCategories(j.data || [])).finally(() => setLoading(false));
   }, []);
   return (
-    <div className="w-full px-4 lg:px-8 py-8 space-y-6">
+    <div className="w-full flex-1 px-4 lg:px-8 py-8 space-y-6">
       <h1 className="text-2xl font-semibold">Categories</h1>
       {loading ? <div className="py-12 text-center"><span className="loader loader-sm" /></div> : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">

@@ -27,14 +27,14 @@ function VerifyInner() {
   return (
     <>
       {status === 'verifying' ? <div className="flex justify-center"><span className="loader loader-sm" /></div> : null}
-      <p className={`text-sm ${status === 'success' ? 'text-emerald-700' : 'text-[var(--fg-muted)]'}`}>{message}</p>
+      <p className={`text-sm ${status === 'success' ? 'text-emerald-700 dark:text-emerald-300' : 'text-[var(--fg-muted)]'}`}>{message}</p>
     </>
   );
 }
 
 export default function UserVerifyPage() {
   return (
-    <div className="min-h-[70vh] flex items-center justify-center p-4">
+    <div className="w-full flex-1 min-h-[70vh] flex items-center justify-center p-4">
       <div className="magic-card w-full max-w-md p-6 sm:p-8 text-center space-y-4">
         <h1 className="text-xl font-semibold">Email Verification</h1>
         <Suspense fallback={<div className="flex justify-center"><span className="loader loader-sm" /></div>}>

@@ -8,23 +8,23 @@ import LiveChatForm from '@/components/home/forms/LiveChatForm'
 import { SITE_NAME } from '@/lib/database/secret'
 import React from 'react'
 
-export const metadata={
-  title:'Home',
-  description:`Home page of ${SITE_NAME}`
+export const metadata = {
+  title: 'Home',
+  description: `Home page of ${SITE_NAME}`
 }
 
-const layout = ({children}) => {
+const layout = ({ children }) => {
   return (
     <ContextProvider>
-      <div className='w-full overflow-hidden relative pt-14 md:pt-28 min-h-screen'>
-      <Navbar/>
-      <Sidebar/>
-      <Wishlist/>
-      {children}
-      <Footer/>
-      <LiveChatForm/>
-      <LiveChat/>
-    </div>
+      <div className='w-full overflow-hidden relative pt-14 md:pt-28 min-h-screen flex flex-col items-center justify-between'>
+        <Navbar />
+        <Sidebar />
+        <Wishlist />
+        {children}
+        <Footer />
+        <LiveChatForm />
+        <LiveChat />
+      </div>
     </ContextProvider>
   )
 }
