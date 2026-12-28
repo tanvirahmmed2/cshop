@@ -27,11 +27,11 @@ export default function StaffSidebar({ modules = [] }) {
     <>
       {open ? <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={close} /> : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex flex-col transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 h-screen w-64 shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex flex-col transition-transform lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-14 items-center justify-between border-b border-[var(--border)] px-4">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
           <Link href="/staff" className="flex items-center gap-2 font-semibold text-[var(--primary)]">
             <span className="text-lg">{SITE_NAME}</span>
             <span className="magic-pill magic-pill-secondary text-[10px]">Staff</span>
@@ -41,13 +41,13 @@ export default function StaffSidebar({ modules = [] }) {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-5">
           {groups.length === 0 ? (
             <p className="px-2.5 text-xs text-[var(--fg-muted)]">No modules assigned to your role.</p>
           ) : (
             groups.map(([groupLabel, items]) => (
               <div key={groupLabel} className="space-y-1">
-                <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">
+                <p className="px-2.5 text-[11px] font-bold uppercase tracking-wider text-black dark:text-white">
                   {groupLabel}
                 </p>
                 {items.map((item) => {

@@ -16,8 +16,8 @@ async function StaffAuthGate({ children }) {
     <StaffContextProvider>
       <div className="min-h-screen flex bg-[var(--bg-subtle)] text-[var(--fg)] w-full">
         <StaffSidebar modules={staff.allowedModules || []} />
-        <div className="flex-1 min-w-0 flex flex-col">
-          <StaffNavbar staff={staff} />
+        <div className="flex-1 min-w-0 flex flex-col lg:pl-64">
+          <StaffNavbar staff={staff} modules={staff.allowedModules || []} />
           <main className="flex-1 p-4 lg:p-6 w-full">{children}</main>
         </div>
       </div>

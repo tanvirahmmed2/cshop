@@ -16,7 +16,7 @@ async function UserAuthGate({ children, params }) {
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[var(--bg-subtle)] text-[var(--fg)] w-full">
       <UserSidebar user={user} />
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col md:pl-64">
         <main className="flex-1 p-4 lg:p-6 w-full">{children}</main>
         <UserFooter />
       </div>

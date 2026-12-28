@@ -3070,8 +3070,11 @@ FROM (VALUES
     ('admin_helps',           'Helps',           'helps',           'System',            '/admin/helps',           'cms.manage',          65),
     ('admin_settings',        'Settings',        'settings',        'System',            '/admin/settings',        'settings.manage',     66),
     ('admin_modules',         'Modules',         'modules',         'System',            '/admin/modules',         'modules.manage',      67),
-    ('admin_backup',          'Backup',          'backup',          'System',            '/admin/backup',          'backups.manage',      68),
-    ('admin_profile',         'Profile',         'profile',         'System',            '/admin/profile',         NULL,                  69)
+    ('admin_modules_mgmt',    'Admin Modules',   'admin-modules',   'System',            '/admin/admin-modules',   'modules.manage',      68),
+    ('manager_modules_mgmt',  'Manager Modules', 'manager-modules', 'System',            '/admin/manager-modules', 'modules.manage',      69),
+    ('staff_modules_mgmt',    'Staff Modules',   'staff-modules',   'System',            '/admin/staff-modules',   'modules.manage',      70),
+    ('admin_backup',          'Backup',          'backup',          'System',            '/admin/backup',          'backups.manage',      71),
+    ('admin_profile',         'Profile',         'profile',         'System',            '/admin/profile',         NULL,                  72)
 ) AS v(code, name, slug, group_name, route_path, perm_code, sort_order)
 LEFT JOIN permissions p ON p.code = v.perm_code
 ON CONFLICT (code) DO UPDATE

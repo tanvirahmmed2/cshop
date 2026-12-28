@@ -16,8 +16,8 @@ async function ManagerAuthGate({ children }) {
     <ManagerContextProvider>
       <div className="min-h-screen flex bg-[var(--bg-subtle)] text-[var(--fg)] w-full">
         <ManagerSidebar modules={manager.allowedModules || []} />
-        <div className="flex-1 min-w-0 flex flex-col">
-          <ManagerNavbar manager={manager} />
+        <div className="flex-1 min-w-0 flex flex-col lg:pl-64">
+          <ManagerNavbar manager={manager} modules={manager.allowedModules || []} />
           <main className="flex-1 p-4 lg:p-6 w-full">{children}</main>
         </div>
       </div>
