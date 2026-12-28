@@ -1,13 +1,23 @@
-'use client'
-import React, { useContext } from 'react'
-import { BiSupport } from 'react-icons/bi'
-import { Context } from '../Context'
+'use client';
+
+import { useContext } from 'react';
+import { BiSupport } from 'react-icons/bi';
+import { Context } from '../Context';
 
 const LiveChat = () => {
-  const {livehcat, setLiveChat}=useContext(Context)
+  const { liveChat, setLiveChat } = useContext(Context);
   return (
-    <button className={`text-3xl bg-secondary rounded-full text-white cursor-pointer hover:bg-secondary-dark p-3 absolute bottom-6 right-6 ${livehcat?'hidden':'block'}`} onClick={()=>setLiveChat(!livehcat)}><BiSupport/></button>
-  )
-}
+    <button
+      type="button"
+      className={`fixed bottom-6 right-6 z-40 text-2xl bg-secondary rounded-full text-white cursor-pointer hover:bg-secondary-dark p-3.5 shadow-lg transition-transform hover:scale-105 ${
+        liveChat ? 'hidden' : 'block'
+      }`}
+      onClick={() => setLiveChat(true)}
+      aria-label="Open live chat"
+    >
+      <BiSupport />
+    </button>
+  );
+};
 
-export default LiveChat
+export default LiveChat;

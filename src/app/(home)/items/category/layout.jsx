@@ -1,9 +1,7 @@
-import React from 'react'
+export const metadata = {
+  title: 'Categories',
+};
 
-const layout = () => {
-  return (
-    <div>layout</div>
-  )
+export default function CategoryLayout({ children }) {
+  return children;
 }
-
-export default layout

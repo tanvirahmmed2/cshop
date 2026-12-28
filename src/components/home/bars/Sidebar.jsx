@@ -1,39 +1,62 @@
-'use client'
-import React, { useContext } from 'react'
-import { Context } from '../Context'
-import { BiMenuAltLeft } from 'react-icons/bi'
-import Link from 'next/link'
-import { SITE_NAME } from '@/lib/database/secret'
+'use client';
+
+import { useContext } from 'react';
+import Link from 'next/link';
+import { BiX } from 'react-icons/bi';
+import { SITE_NAME } from '@/lib/database/secret';
+import { Context } from '../Context';
 
 const Sidebar = () => {
-  const {sidebar, setSidebar}=useContext(Context)
+  const { sidebar, setSidebar, user } = useContext(Context);
+  const close = () => setSidebar(false);
+
   return (
-    <aside className={`w-full absolute z-50 top-0 h-screen bg-dark/30 ${sidebar? 'flex':'hidden'} md:hidden`}>
-      <div className='w-auto min-w-90 bg-light h-screen flex flex-col items-center justify-between p-4'>
-        <div className='w-full flex flex-col gap-1'>
-          <div className='w-full flex flex-row items-center justify-between border-b border-b-primary space-y-2'>
-            <Link href={'/'} className='text-2xl text-primary'>{SITE_NAME}</Link>
-            <button className='text-xl cursor-pointer' onClick={()=>setSidebar(!sidebar)}><BiMenuAltLeft/></button>
+    <aside
+      className={`fixed inset-0 z-50 bg-black/40 ${sidebar ? 'flex' : 'hidden'} md:hidden`}
+      onClick={close}
+    >
+      <div
+        className="w-72 max-w-[85vw] bg-[var(--surface)] text-[var(--fg)] h-full flex flex-col justify-between p-4 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+            <Link href="/" className="text-xl font-bold text-primary" onClick={close}>
+              {SITE_NAME}
+            </Link>
+            <button type="button" className="text-2xl cursor-pointer" onClick={close} aria-label="Close menu">
+              <BiX />
+            </button>
           </div>
-          <div className='w-full flex flex-col gap-1'>
-            <Link href={'/items'} className='' onClick={()=>setSidebar(!sidebar)}>Products</Link>
-            <Link href={'/items/category'} className='' onClick={()=>setSidebar(!sidebar)}>Categories</Link>
-            <Link href={'/vouchers'} className='' onClick={()=>setSidebar(!sidebar)}>Vouchers</Link>
-            <Link href={'/reviews'} className='' onClick={()=>setSidebar(!sidebar)}>Reviews</Link>
-            <Link href={'/track-orders'} className='' onClick={()=>setSidebar(!sidebar)}>Track Order</Link>
-            <Link href={'/faqs'} className='' onClick={()=>setSidebar(!sidebar)}>FAQS</Link>
-            <Link href={'/help'} className='' onClick={()=>setSidebar(!sidebar)}>Help</Link>
-            <Link href={'/about'} className='' onClick={()=>setSidebar(!sidebar)}>About</Link>
-          </div>
+          <nav className="flex flex-col gap-1 text-sm">
+            {[
+              ['/items', 'Products'],
+              ['/items/category', 'Categories'],
+              ['/brands', 'Brands'],
+              ['/branches', 'Branches'],
+              ['/vouchers', 'Vouchers'],
+              ['/reviews', 'Reviews'],
+              ['/track-orders', 'Track Order'],
+              ['/faqs', 'FAQs'],
+              ['/help', 'Help Center'],
+              ['/about', 'About'],
+            ].map(([href, label]) => (
+              <Link key={href} href={href} onClick={close} className="rounded-md px-3 py-2 hover:bg-[var(--surface-hover)]">
+                {label}
+              </Link>
+            ))}
+          </nav>
         </div>
-        <div className='w-full flex flex-row items-center justify-between border-t border-t-primary space-y-2'>
-            <Link href={'/contact'} className='' onClick={()=>setSidebar(!sidebar)}>Contact</Link>
-            <Link href={'/auth-login'} className='' onClick={()=>setSidebar(!sidebar)}>Login</Link>
-          </div>
+
+        <div className="flex items-center justify-between border-t border-[var(--border)] pt-3 text-sm">
+          <Link href="/contact" onClick={close} className="text-[var(--fg-muted)] hover:text-primary">Contact</Link>
+          <Link href={user?.id ? `/user/${user.id}` : '/user-auth/signin'} onClick={close} className="font-medium text-primary">
+            {user ? 'My Account' : 'Sign In'}
+          </Link>
+        </div>
       </div>
-
     </aside>
-  )
-}
+  );
+};
 
-export default Sidebar
+export default Sidebar;

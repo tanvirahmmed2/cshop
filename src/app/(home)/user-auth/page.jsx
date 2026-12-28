@@ -1,9 +1,2 @@
-import React from 'react'
-
-const UserAuth = () => {
-  return (
-    <div>UserAuth</div>
-  )
-}
-
-export default UserAuth
+import { redirect } from 'next/navigation';
+export default function UserAuthIndex() { redirect('/user-auth/signin'); }

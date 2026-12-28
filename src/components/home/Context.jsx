@@ -1,25 +1,43 @@
-'use client'
-import { createContext, useState } from "react";
+'use client';
 
+import { createContext, useEffect, useState } from 'react';
 
+export const Context = createContext(null);
 
+export const ContextProvider = ({ children }) => {
+  const [mood, setMood] = useState('light');
+  const [categories, setCategories] = useState([]);
+  const [sidebar, setSidebar] = useState(false);
+  const [liveChat, setLiveChat] = useState(false);
+  const [wishlistBar, setWishlistBar] = useState(false);
+  const [user, setUser] = useState(null);
 
-export const Context= createContext()
+  useEffect(() => {
+    fetch('/api/home/items/category')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.ok && Array.isArray(j.data)) setCategories(j.data);
+      })
+      .catch(() => {});
 
-export const ContextProvider=({children})=>{
-    const [mood, setMood]=useState('light')
-    const [categories, setCategories]=useState([])
-    const [sidebar, setSidebar]=useState(false)
-    const [livehcat, setLiveChat]=useState(false)
-    const [wishlistbar, setWishlistBar]=useState(false)
-    const [user, setUser]=useState(null)
+    fetch('/api/user-auth/signin')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.ok && j.data) setUser(j.data);
+      })
+      .catch(() => {});
+  }, []);
 
+  const contextValues = {
+    mood, setMood,
+    categories, setCategories,
+    sidebar, setSidebar,
+    wishlistBar, setWishlistBar,
+    wishlistbar: wishlistBar,
+    user, setUser,
+    liveChat, setLiveChat,
+    livehcat: liveChat,
+  };
 
-
-
-    const contextValues={
-        mood, setMood, categories, setCategories,sidebar, setSidebar,wishlistbar, setWishlistBar,user, setUser,livehcat, setLiveChat
-    }
-
-    return <Context.Provider value={contextValues}>{children}</Context.Provider>
-}
+  return <Context.Provider value={contextValues}>{children}</Context.Provider>;
+};
