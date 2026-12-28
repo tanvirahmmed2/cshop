@@ -1,11 +1,11 @@
 'use client';
 
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FaHouseUser } from 'react-icons/fa6';
 import { BsFillCartCheckFill } from 'react-icons/bs';
-import { BiMenuAltLeft, BiSearch } from 'react-icons/bi';
+import { BiMenuAltLeft, BiSearch, BiX } from 'react-icons/bi';
 import { SITE_NAME } from '@/lib/database/secret';
 import { Context } from '../Context';
 
@@ -13,11 +13,67 @@ const Navbar = () => {
   const router = useRouter();
   const { categories = [], sidebar, setSidebar, wishlistBar, setWishlistBar, user } = useContext(Context);
   const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const searchWrapRef = useRef(null);
 
-  function onSearch(e) {
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await fetch(`/api/home/search?q=${encodeURIComponent(trimmed)}&limit=6`, {
+          signal: controller.signal,
+        });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json.ok) {
+          setResults(Array.isArray(json.data) ? json.data : []);
+          setDropdownOpen(true);
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') setResults([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 220);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  function submitSearch(e) {
     e.preventDefault();
-    const q = query.trim();
-    router.push(q ? `/search?q=${encodeURIComponent(q)}` : '/items');
+    const trimmed = query.trim();
+    setDropdownOpen(false);
+    setMobileSearchOpen(false);
+    router.push(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/items');
+  }
+
+  function clearSearch() {
+    setQuery('');
+    setResults([]);
+    setDropdownOpen(false);
   }
 
   return (
@@ -27,27 +83,104 @@ const Navbar = () => {
           {SITE_NAME}
         </Link>
 
-        <form onSubmit={onSearch} className="hidden sm:flex flex-1 max-w-lg items-center relative">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search products, brands, SKUs..."
-            className="w-full rounded-md bg-white/95 text-dark placeholder:text-dark/50 px-3.5 py-1.5 pr-9 text-sm outline-none focus:ring-2 focus:ring-secondary"
-          />
-          <button type="submit" aria-label="Search" className="absolute right-2.5 text-dark/70 hover:text-primary cursor-pointer">
-            <BiSearch className="text-lg" />
-          </button>
-        </form>
+        <div ref={searchWrapRef} className="hidden sm:block flex-1 relative px-2 lg:px-8">
+          <form onSubmit={submitSearch} className="w-full flex items-center relative">
+            <input
+              type="search"
+              value={query}
+              onFocus={() => query.trim().length >= 2 && setDropdownOpen(true)}
+              onKeyDown={(e) => e.key === 'Escape' && setDropdownOpen(false)}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search products, brands, categories, SKU..."
+              className="w-full rounded-md bg-white/95 text-dark placeholder:text-dark/50 px-4 py-2 pr-16 text-sm outline-none focus:ring-2 focus:ring-secondary"
+              aria-label="Search products"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label="Clear search"
+                className="absolute right-9 text-dark/60 hover:text-primary cursor-pointer p-1"
+              >
+                <BiX className="text-lg" />
+              </button>
+            ) : null}
+            <button
+              type="submit"
+              aria-label="Submit search"
+              className="absolute right-2.5 text-dark/70 hover:text-primary cursor-pointer p-1"
+            >
+              <BiSearch className="text-lg" />
+            </button>
+          </form>
 
-        <div className="flex items-center gap-2 shrink-0">
+          {dropdownOpen && query.trim().length >= 2 ? (
+            <div className="absolute left-2 right-2 lg:left-8 lg:right-8 top-full mt-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] shadow-xl overflow-hidden z-50">
+              {searching ? (
+                <div className="p-4 flex items-center justify-center gap-2 text-xs text-[var(--fg-muted)]">
+                  <span className="loader loader-sm" />
+                  <span>Searching...</span>
+                </div>
+              ) : results.length === 0 ? (
+                <div className="p-4 text-sm text-[var(--fg-muted)]">
+                  No products found for &ldquo;{query.trim()}&rdquo;.
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--border)]">
+                  {results.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={`/items/${item.slug}`}
+                      onClick={() => setDropdownOpen(false)}
+                      className="flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--surface-hover)] transition-colors"
+                    >
+                      <div className="h-10 w-10 rounded-md bg-[var(--surface-muted)] overflow-hidden shrink-0 flex items-center justify-center">
+                        {item.image_url ? (
+                          <img src={item.image_url} alt={item.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <BiSearch className="text-[var(--fg-subtle)]" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium truncate text-[var(--fg)]">{item.name}</p>
+                        <p className="text-xs text-[var(--fg-subtle)] truncate">
+                          {item.category_name || item.brand_name || 'Product'}
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold text-[var(--primary)] shrink-0">
+                        ৳{Number(item.price || 0).toLocaleString()}
+                      </span>
+                    </Link>
+                  ))}
+                  <Link
+                    href={`/search?q=${encodeURIComponent(query.trim())}`}
+                    onClick={() => setDropdownOpen(false)}
+                    className="block px-4 py-2.5 text-center text-xs font-medium text-[var(--primary)] bg-[var(--surface-muted)] hover:bg-[var(--surface-hover)]"
+                  >
+                    View all results for &ldquo;{query.trim()}&rdquo; →
+                  </Link>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            className="sm:hidden text-xl p-1.5 cursor-pointer hover:bg-white/10 rounded-md"
+            onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
+            aria-label="Toggle search"
+          >
+            <BiSearch />
+          </button>
           <Link
             href={user?.id ? `/user/${user.id}` : '/user-auth/signin'}
             className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm hover:bg-white/10 transition-colors"
             title={user ? user.full_name : 'Sign in'}
           >
             <FaHouseUser className="text-lg" />
-            <span className="hidden md:inline max-w-28 truncate">{user ? user.full_name : 'Account'}</span>
+            <span className="hidden md:inline truncate">{user ? user.full_name : 'Account'}</span>
           </Link>
           <button
             type="button"
@@ -68,6 +201,21 @@ const Navbar = () => {
         </div>
       </div>
 
+      {mobileSearchOpen ? (
+        <form onSubmit={submitSearch} className="w-full sm:hidden bg-primary-dark px-4 py-2.5 flex items-center gap-2 border-t border-white/10">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search products, SKU..."
+            className="w-full rounded-md bg-white text-dark px-3 py-1.5 text-sm outline-none"
+          />
+          <button type="submit" className="rounded-md bg-secondary text-white px-3 py-1.5 text-sm font-medium cursor-pointer">
+            Go
+          </button>
+        </form>
+      ) : null}
+
       <div className="w-full bg-primary-dark/95 dark:bg-primary text-light h-11 hidden md:flex items-center justify-between px-4 lg:px-8 text-sm">
         <div className="flex items-center gap-6 h-full">
           <div className="relative group h-full flex items-center">
@@ -78,7 +226,7 @@ const Navbar = () => {
               {categories.length === 0 ? (
                 <p className="px-4 py-2 text-xs text-[var(--fg-muted)]">No categories yet</p>
               ) : (
-                categories.slice(0, 12).map((cat) => (
+                categories.slice(0, 14).map((cat) => (
                   <Link
                     key={cat.id || cat.slug}
                     href={`/items/category/${cat.slug}`}
@@ -95,6 +243,8 @@ const Navbar = () => {
           <Link href="/branches" className="hover:text-secondary-light">Branches</Link>
           <Link href="/vouchers" className="hover:text-secondary-light">Vouchers</Link>
           <Link href="/reviews" className="hover:text-secondary-light">Reviews</Link>
+          <Link href="/faqs" className="hover:text-secondary-light">FAQs</Link>
+          <Link href="/help" className="hover:text-secondary-light">Help</Link>
         </div>
 
         <div className="flex items-center gap-5">

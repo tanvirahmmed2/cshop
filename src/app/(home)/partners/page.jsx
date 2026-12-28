@@ -8,7 +8,7 @@ export default function PartnersPage() {
     fetch('/api/home/partners').then((r) => r.json()).then((j) => j?.ok && setPartners(j.data || [])).finally(() => setLoading(false));
   }, []);
   return (
-    <div className="max-w-7xl mx-auto px-4 lg:px-8 py-10 space-y-6">
+    <div className="w-full px-4 lg:px-8 py-8 space-y-6">
       <h1 className="text-2xl font-semibold text-[var(--fg)]">Our Partners</h1>
       {loading ? <div className="py-12 text-center"><span className="loader loader-sm" /></div> : partners.length === 0 ? (
         <p className="text-sm text-[var(--fg-muted)]">No partners listed yet.</p>

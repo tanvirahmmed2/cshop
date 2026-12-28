@@ -5,7 +5,7 @@ import { SITE_ADDRESS, SITE_CONTACT, SITE_DESCRIPTION, SITE_EMAIL, SITE_NAME } f
 const Footer = () => {
   return (
     <footer className="w-full border-t border-[var(--border)] bg-[var(--surface-muted)] text-[var(--fg)] px-4 lg:px-8 py-12 mt-12">
-      <div className="max-w-7xl mx-auto space-y-10">
+      <div className="w-full space-y-10">
         <SubscriberForm />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 text-sm">

@@ -34,7 +34,7 @@ const SubscriberForm = () => {
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-2xl flex flex-col items-start gap-3">
+    <form onSubmit={onSubmit} className="w-full flex flex-col items-start gap-3">
       <p className="text-sm font-medium">Get the latest updates about offers and new products</p>
       <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <input
@@ -45,7 +45,7 @@ const SubscriberForm = () => {
           placeholder="Enter your email address"
           className="input-style flex-1 h-11"
         />
-        <button type="submit" className="px-6 rounded-md bg-secondary hover:bg-secondary-dark h-11 cursor-pointer text-white font-medium text-sm">
+        <button type="submit" className="px-6 rounded-md bg-secondary hover:bg-secondary-dark h-11 cursor-pointer text-white font-medium text-sm shrink-0">
           Subscribe
         </button>
       </div>

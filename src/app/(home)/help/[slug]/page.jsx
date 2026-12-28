@@ -21,7 +21,7 @@ function HelpDetailInner({ params }) {
 
 export default function HelpDetailPage({ params }) {
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10">
+    <div className="w-full px-4 lg:px-8 py-8">
       <Suspense fallback={<div className="py-12 text-center"><span className="loader loader-sm" /></div>}>
         <HelpDetailInner params={params} />
       </Suspense>

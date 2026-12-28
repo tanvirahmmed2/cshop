@@ -30,7 +30,7 @@ export default function TrackOrdersPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
+    <div className="w-full px-4 lg:px-8 py-8 space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-[var(--fg)]">Track Your Order</h1>
         <p className="text-sm text-[var(--fg-muted)]">Enter your order number to check live fulfillment and payment status.</p>

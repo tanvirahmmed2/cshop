@@ -8,7 +8,7 @@ export default function BrandsPage() {
     fetch('/api/home/brands').then((r) => r.json()).then((j) => j?.ok && setBrands(j.data || [])).finally(() => setLoading(false));
   }, []);
   return (
-    <div className="max-w-7xl mx-auto px-4 lg:px-8 py-10 space-y-6">
+    <div className="w-full px-4 lg:px-8 py-8 space-y-6">
       <h1 className="text-2xl font-semibold text-[var(--fg)]">Brands</h1>
       {loading ? <div className="py-12 text-center"><span className="loader loader-sm" /></div> : brands.length === 0 ? (
         <p className="text-sm text-[var(--fg-muted)]">No brands published yet.</p>
