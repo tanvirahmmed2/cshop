@@ -16,4 +16,14 @@ export const ADMIN_SESSION_COOKIE = process.env.ADMIN_SESSION_COOKIE;
 export const MANAGER_SESSION_COOKIE = process.env.MANAGER_SESSION_COOKIE;
 export const STAFF_SESSION_COOKIE = process.env.STAFF_SESSION_COOKIE;
 export const USER_SESSION_COOKIE = process.env.USER_SESSION_COOKIE;
+export const LIVE_CHAT_COOKIE = process.env.LIVE_CHAT_COOKIE || 'cshop_live_chat_token';
 export const SESSION_DAYS = Number(process.env.SESSION_DAYS || 7);
+
+export const META_APP_ID = process.env.META_APP_ID || '';
+export const META_APP_SECRET = process.env.META_APP_SECRET || '';
+export const META_WEBHOOK_VERIFY_TOKEN = process.env.META_WEBHOOK_VERIFY_TOKEN || '';
+export const META_API_VERSION = process.env.META_API_VERSION || 'v21.0';
+export const META_PAGE_ACCESS_TOKEN = process.env.META_PAGE_ACCESS_TOKEN || '';
+export const META_WHATSAPP_TOKEN = process.env.META_WHATSAPP_TOKEN || '';
+export const META_WHATSAPP_PHONE_ID = process.env.META_WHATSAPP_PHONE_ID || '';
+export const META_INSTAGRAM_ACCESS_TOKEN = process.env.META_INSTAGRAM_ACCESS_TOKEN || '';
