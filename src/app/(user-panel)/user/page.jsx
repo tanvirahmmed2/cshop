@@ -1,10 +1,19 @@
-export default async function Page() {
+import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import { getUserSession } from '@/lib/middlewares/user';
+
+export const instant = false;
+
+async function UserIndexRedirect() {
+  const user = await getUserSession();
+  if (!user) redirect('/user-auth/signin');
+  redirect(`/user/${user.id}`);
+}
+
+export default function UserIndexPage() {
   return (
-    <div className="space-y-4">
-      <h2 className="text-2xl font-semibold">Page.Jsx</h2>
-      <div className="magic-card p-6 text-sm text-[var(--fg-muted)]">
-        Connected route: <code>/api/user/page.jsx</code>
-      </div>
-    </div>
+    <Suspense fallback={<div className="min-h-screen w-full flex items-center justify-center"><span className="loader loader-md" /></div>}>
+      <UserIndexRedirect />
+    </Suspense>
   );
 }

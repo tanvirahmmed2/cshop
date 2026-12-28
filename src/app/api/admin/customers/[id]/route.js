@@ -1,89 +1,81 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
+import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
-const WRITABLE_COLUMNS = ["name","phone"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+const patchSchema = z.object({
+  name: z.string().trim().min(1).max(150).optional(),
+  phone: z.string().trim().min(5).max(30).optional(),
+  user_id: z.string().uuid().nullable().optional(),
+});
 
 export async function GET(_request, { params }) {
   try {
     const auth = await requireAdminPermission('customers.view');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const p = await params;
-    const keyVal = p?.id;
-    if (!keyVal) return NextResponse.json({ ok: false, error: 'Missing identifier.' }, { status: 400 });
-    const clauses = ['id = $1'];
-    const vals = [keyVal];
-    
-    
-    
-    const res = await query(`SELECT id, name, phone, total_orders, created_at FROM customers WHERE ${clauses.join(' AND ')} LIMIT 1`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
-    return NextResponse.json({ ok: true, data: res.rows[0] });
+    const { id } = await params;
+    const [custRes, ordersRes] = await Promise.all([
+      query(
+        `SELECT c.id, c.user_id, c.name, c.phone, c.total_orders, u.full_name AS user_name, u.email AS user_email, c.created_at, c.updated_at
+         FROM customers c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = $1 LIMIT 1`,
+        [id]
+      ),
+      query(
+        `SELECT o.id, o.order_number, o.channel, o.total_amount, o.paid_amount, o.payment_status, os.name AS status_name, o.placed_at
+         FROM orders o LEFT JOIN order_statuses os ON os.id = o.status_id
+         WHERE o.customer_id = $1 AND o.deleted_at IS NULL ORDER BY o.placed_at DESC LIMIT 25`,
+        [id]
+      ),
+    ]);
+    if (!custRes.rows[0]) return NextResponse.json({ ok: false, error: 'Customer not found.' }, { status: 404 });
+    return NextResponse.json({ ok: true, data: { ...custRes.rows[0], orders: ordersRes.rows } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid identifier.' }, { status: 400 });
-    console.error('[api/admin/customers/[id]/route.js:GET]', err.message);
+    console.error('[api/admin/customers/[id]:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
 export async function PATCH(request, { params }) {
   try {
-    const auth = await requireAdminPermission('customers.manage');
+    const auth = await requireAdminPermission('customers.view');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Update not supported.' }, { status: 405 });
-    const p = await params;
-    const keyVal = p?.id;
+    const { id } = await params;
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
+    const parsed = patchSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
     const sets = [];
     const vals = [];
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined) {
-        vals.push(body[col] === '' ? null : body[col]);
-        sets.push(`${col} = $${vals.length}`);
-      }
-    }
-    
-    if (sets.length === 0) return NextResponse.json({ ok: false, error: 'No fields to update.' }, { status: 400 });
-    vals.push(keyVal);
-    const clauses = [`id = $${vals.length}`];
-    
-    
-    
-    const res = await query(`UPDATE customers SET ${sets.join(', ')} WHERE ${clauses.join(' AND ')} RETURNING id, name, phone, total_orders, created_at`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
+    if (d.name !== undefined) { vals.push(d.name); sets.push(`name = $${vals.length}`); }
+    if (d.phone !== undefined) { vals.push(d.phone); sets.push(`phone = $${vals.length}`); }
+    if (d.user_id !== undefined) { vals.push(d.user_id); sets.push(`user_id = $${vals.length}`); }
+    if (!sets.length) return NextResponse.json({ ok: false, error: 'No fields to update.' }, { status: 400 });
+    sets.push('updated_at = NOW()');
+    vals.push(id);
+    const res = await query(
+      `UPDATE customers SET ${sets.join(', ')} WHERE id = $${vals.length} RETURNING id, user_id, name, phone, total_orders, updated_at`,
+      vals
+    );
+    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Customer not found.' }, { status: 404 });
+    await logAdminActivity({ account: auth.admin, module: 'customers', action: 'update', entityType: 'customers', entityId: id, request });
     return NextResponse.json({ ok: true, data: res.rows[0] });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/customers/[id]/route.js:PATCH]', err.message);
+    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Phone or user already linked.' }, { status: 409 });
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
 export async function DELETE(_request, { params }) {
   try {
-    const auth = await requireAdminPermission('customers.manage');
+    const auth = await requireAdminPermission('customers.view');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const p = await params;
-    const keyVal = p?.id;
-    const vals = [keyVal];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`DELETE FROM customers WHERE ${clauses.join(' AND ')}`, vals);
+    const { id } = await params;
+    await query(`DELETE FROM customers WHERE id = $1`, [id]);
+    await logAdminActivity({ account: auth.admin, module: 'customers', action: 'delete', entityType: 'customers', entityId: id });
     return NextResponse.json({ ok: true, data: { deleted: true } });
   } catch (err) {
-    console.error('[api/admin/customers/[id]/route.js:DELETE]', err.message);
+    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Customer is referenced by existing orders.' }, { status: 409 });
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-

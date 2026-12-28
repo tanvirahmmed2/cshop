@@ -5,7 +5,10 @@ import { AdminContextProvider } from '@/components/admin/Context';
 import AdminNavbar from '@/components/admin/panel/bars/Navbar';
 import AdminSidebar from '@/components/admin/panel/bars/Sidebar';
 
-export const metadata = { title: 'Admin Panel' };
+export const metadata = {
+  title: 'Admin Panel',
+  description: 'Monihari administration panel for managing branches, catalog, orders, finance, HR, and system settings.',
+};
 export const instant = false;
 
 async function AdminAuthGate({ children }) {

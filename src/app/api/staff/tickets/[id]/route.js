@@ -1,89 +1,51 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireStaffPermission, requireStaff, logStaffActivity } from '@/lib/middlewares/staff';
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { logStaffActivity, requireStaffPermission } from '@/lib/middlewares/staff';
 
-const WRITABLE_COLUMNS = ["category","subject","priority","status"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+const replySchema = z.object({
+  message: z.string().trim().min(1).max(5000),
+  status: z.enum(['open', 'in_progress', 'awaiting_user', 'resolved', 'closed', 'reopened']).optional(),
+});
 
 export async function GET(_request, { params }) {
   try {
     const auth = await requireStaffPermission('tickets.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    const p = await params;
-    const keyVal = p?.id;
-    if (!keyVal) return NextResponse.json({ ok: false, error: 'Missing identifier.' }, { status: 400 });
-    const clauses = ['id = $1'];
-    const vals = [keyVal];
-    clauses.push('deleted_at IS NULL');
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    const res = await query(`SELECT id, ticket_number, branch_id, category, subject, priority, status, created_at FROM tickets WHERE ${clauses.join(' AND ')} LIMIT 1`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
-    return NextResponse.json({ ok: true, data: res.rows[0] });
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
+    const { id } = await params;
+    const [tRes, mRes] = await Promise.all([
+      query(`SELECT * FROM tickets WHERE id = $1 AND deleted_at IS NULL AND (branch_id = $2 OR branch_id IS NULL) LIMIT 1`, [id, branchId]),
+      query(`SELECT id, sender_type, sender_id, message, created_at FROM ticket_messages WHERE ticket_id = $1 ORDER BY created_at ASC`, [id]),
+    ]);
+    if (!tRes.rows[0]) return NextResponse.json({ ok: false, error: 'Ticket not found.' }, { status: 404 });
+    return NextResponse.json({ ok: true, data: { ticket: tRes.rows[0], messages: mRes.rows } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid identifier.' }, { status: 400 });
-    console.error('[api/staff/tickets/[id]/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
-export async function PATCH(request, { params }) {
+export async function POST(request, { params }) {
   try {
     const auth = await requireStaffPermission('tickets.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Update not supported.' }, { status: 405 });
-    const p = await params;
-    const keyVal = p?.id;
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
+    const { id } = await params;
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-    const sets = [];
-    const vals = [];
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined) {
-        vals.push(body[col] === '' ? null : body[col]);
-        sets.push(`${col} = $${vals.length}`);
-      }
-    }
-    
-    if (sets.length === 0) return NextResponse.json({ ok: false, error: 'No fields to update.' }, { status: 400 });
-    vals.push(keyVal);
-    const clauses = [`id = $${vals.length}`];
-    clauses.push('deleted_at IS NULL');
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    const res = await query(`UPDATE tickets SET ${sets.join(', ')} WHERE ${clauses.join(' AND ')} RETURNING id, ticket_number, branch_id, category, subject, priority, status, created_at`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
-    return NextResponse.json({ ok: true, data: res.rows[0] });
-  } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/staff/tickets/[id]/route.js:PATCH]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
+    const parsed = replySchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const saved = await withTransaction(async (client) => {
+      const check = await client.query(`SELECT id FROM tickets WHERE id = $1 AND deleted_at IS NULL AND (branch_id = $2 OR branch_id IS NULL) LIMIT 1`, [id, branchId]);
+      if (!check.rows[0]) return null;
+      const mRes = await client.query(`INSERT INTO ticket_messages (ticket_id, sender_type, sender_id, message) VALUES ($1,'staff',$2,$3) RETURNING *`, [id, auth.staff.id, parsed.data.message]);
+      await client.query(`UPDATE tickets SET response = $2, status = COALESCE($3, status), responded_by = $4, responded_by_type = 'staff', responded_at = NOW(), updated_at = NOW() WHERE id = $1`, [id, parsed.data.message, parsed.data.status || null, auth.staff.id]);
+      return mRes.rows[0];
+    });
+    if (!saved) return NextResponse.json({ ok: false, error: 'Ticket not found.' }, { status: 404 });
+    await logStaffActivity({ account: auth.staff, module: 'tickets', action: 'reply', entityType: 'tickets', entityId: id, request });
+    return NextResponse.json({ ok: true, data: saved }, { status: 201 });
+  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
 }
-
-export async function DELETE(_request, { params }) {
-  try {
-    const auth = await requireStaffPermission('tickets.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    const p = await params;
-    const keyVal = p?.id;
-    const vals = [keyVal];
-    const clauses = ['id = $1'];
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    await query(`UPDATE tickets SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/staff/tickets/[id]/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

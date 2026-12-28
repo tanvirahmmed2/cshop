@@ -1,51 +1,41 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireManagerPermission, requireManager, logManagerActivity } from '@/lib/middlewares/manager';
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { logManagerActivity, requireManagerPermission } from '@/lib/middlewares/manager';
 
-const WRITABLE_COLUMNS = ["notes","payment_status"];
+function makeCode(prefix) { return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`; }
 
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+const createSchema = z.object({
+  supplier_id: z.string().uuid(),
+  status_code: z.enum(['pending', 'ordered', 'received']).default('received'),
+  reference_no: z.string().max(100).optional().or(z.literal('')),
+  paid_amount: z.coerce.number().min(0).default(0),
+  payment_method: z.enum(['cash', 'bank_transfer', 'bkash', 'nagad', 'other']).default('cash'),
+  items: z.array(z.object({ variant_id: z.string().uuid(), ordered_quantity: z.coerce.number().int().positive(), unit_cost: z.coerce.number().min(0) })).min(1),
+});
 
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
-
-export async function GET(request) {
+export async function GET() {
   try {
     const auth = await requireManagerPermission('purchases.view');
     if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
-    const clauses = [];
-    const params = [];
-    clauses.push('deleted_at IS NULL');
-    
-    params.push(account.branch_id); clauses.push(`branch_id = $${params.length}`);
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(purchase_number AS TEXT) ILIKE $${params.length} OR CAST(reference_no AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM purchases WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, purchase_number, branch_id, reference_no, purchase_date, total_amount, paid_amount, due_amount, payment_status, created_at FROM purchases WHERE ${where} ORDER BY purchase_date DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    const branchId = auth.manager.branch_id;
+    const [rowsRes, suppliersRes, variantsRes] = await Promise.all([
+      query(
+        `SELECT pu.id, pu.purchase_number, s.company_name AS supplier_name, ps.name AS status_name,
+                pu.purchase_date, pu.total_amount, pu.paid_amount, pu.due_amount, pu.payment_status
+         FROM purchases pu
+         LEFT JOIN suppliers s ON s.id = pu.supplier_id
+         LEFT JOIN purchase_statuses ps ON ps.id = pu.status_id
+         WHERE pu.branch_id = $1 AND pu.deleted_at IS NULL
+         ORDER BY pu.created_at DESC LIMIT 100`,
+        [branchId]
+      ),
+      query(`SELECT id, company_name FROM suppliers WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY company_name ASC`),
+      query(`SELECT pv.id AS variant_id, p.name AS product_name, pv.name AS variant_name, pv.sku, pv.cost_price FROM product_variants pv INNER JOIN products p ON p.id = pv.product_id WHERE pv.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY p.name ASC`),
+    ]);
+    return NextResponse.json({ ok: true, data: rowsRes.rows, meta: { suppliers: suppliersRes.rows, variants: variantsRes.rows } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/manager/purchases/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,57 +44,48 @@ export async function POST(request) {
   try {
     const auth = await requireManagerPermission('purchases.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 400 });
+
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
 
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    data.branch_id = account.branch_id;
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO purchases (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, purchase_number, branch_id, reference_no, purchase_date, total_amount, paid_amount, due_amount, payment_status, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    const purchase = await withTransaction(async (client) => {
+      const stRes = await client.query(`SELECT id FROM purchase_statuses WHERE code = $1 LIMIT 1`, [d.status_code]);
+      const statusId = stRes.rows[0]?.id;
+      let subtotal = 0;
+      const prepared = [];
+      for (const it of d.items) {
+        const vr = await client.query(`SELECT id, product_id FROM product_variants WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [it.variant_id]);
+        if (!vr.rows[0]) throw new Error('Variant not found.');
+        subtotal += it.ordered_quantity * it.unit_cost;
+        prepared.push({ ...vr.rows[0], ...it, line_total: it.ordered_quantity * it.unit_cost });
+      }
+      const paid = Math.min(d.paid_amount, subtotal);
+      const pRes = await client.query(
+        `INSERT INTO purchases (purchase_number, branch_id, supplier_id, status_id, reference_no, subtotal, total_amount, paid_amount, payment_status, created_by, created_by_type)
+         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,'manager') RETURNING *`,
+        [makeCode('PUR'), branchId, d.supplier_id, statusId, d.reference_no || null, subtotal, paid, paid >= subtotal ? 'paid' : paid > 0 ? 'partial' : 'unpaid', auth.manager.id]
+      );
+      const pur = pRes.rows[0];
+      for (const pi of prepared) {
+        const rec = d.status_code === 'received' ? pi.ordered_quantity : 0;
+        await client.query(`INSERT INTO purchase_items (purchase_id, product_id, variant_id, ordered_quantity, received_quantity, unit_cost, line_total) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [pur.id, pi.product_id, pi.id, pi.ordered_quantity, rec, pi.unit_cost, pi.line_total]);
+        if (rec > 0) {
+          const stk = await client.query(`SELECT id, quantity FROM product_variant_stocks WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`, [branchId, pi.id]);
+          const before = stk.rows[0]?.quantity || 0;
+          if (stk.rows[0]) await client.query(`UPDATE product_variant_stocks SET quantity = $1, last_restocked_at = NOW() WHERE id = $2`, [before + rec, stk.rows[0].id]);
+          else await client.query(`INSERT INTO product_variant_stocks (branch_id, variant_id, quantity, last_restocked_at) VALUES ($1,$2,$3,NOW())`, [branchId, pi.id, rec]);
+          await client.query(`INSERT INTO stock_movements (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, created_by, created_by_type) VALUES ($1,$2,'purchase_in',$3,$4,$5,$6,'purchase',$7,$8,'manager')`, [branchId, pi.id, rec, before, before + rec, pi.unit_cost, pur.id, auth.manager.id]);
+        }
+      }
+      return pur;
+    });
+    await logManagerActivity({ account: auth.manager, module: 'purchases', action: 'create', entityType: 'purchases', entityId: purchase.id, request });
+    return NextResponse.json({ ok: true, data: purchase }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/manager/purchases/route.js:POST]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: err.message || 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireManagerPermission('purchases.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    await query(`UPDATE purchases SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/manager/purchases/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

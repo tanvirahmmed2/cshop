@@ -1,33 +1,37 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireStaffPermission, requireStaff, logStaffActivity } from '@/lib/middlewares/staff';
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { logStaffActivity, requireStaffPermission } from '@/lib/middlewares/staff';
 
-const WRITABLE_COLUMNS = ["payment_status","internal_note","tracking_number","courier_name"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+const patchSchema = z.object({
+  status_code: z.string().trim().min(2).max(40).optional(),
+  payment_status: z.enum(['unpaid', 'partial', 'paid', 'refunded']).optional(),
+});
 
 export async function GET(_request, { params }) {
   try {
     const auth = await requireStaffPermission('orders.view');
     if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    const p = await params;
-    const keyVal = p?.id;
-    if (!keyVal) return NextResponse.json({ ok: false, error: 'Missing identifier.' }, { status: 400 });
-    const clauses = ['id = $1'];
-    const vals = [keyVal];
-    clauses.push('deleted_at IS NULL');
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    const res = await query(`SELECT id, order_number, branch_id, channel, customer_name_snapshot, customer_phone_snapshot, total_amount, paid_amount, due_amount, payment_status, placed_at FROM orders WHERE ${clauses.join(' AND ')} LIMIT 1`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
-    return NextResponse.json({ ok: true, data: res.rows[0] });
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
+    const { id } = await params;
+
+    const [orderRes, itemsRes, statusesRes] = await Promise.all([
+      query(
+        `SELECT o.id, o.order_number, o.channel, o.customer_name_snapshot, o.customer_phone_snapshot,
+                os.code AS status_code, os.name AS status_name, o.total_amount, o.paid_amount, o.due_amount,
+                o.payment_status, o.placed_at
+         FROM orders o LEFT JOIN order_statuses os ON os.id = o.status_id
+         WHERE o.id = $1 AND o.branch_id = $2 AND o.deleted_at IS NULL LIMIT 1`,
+        [id, branchId]
+      ),
+      query(`SELECT id, product_name_snapshot, variant_name_snapshot, sku_snapshot, quantity, unit_price, line_total FROM order_items WHERE order_id = $1`, [id]),
+      query(`SELECT id, code, name FROM order_statuses ORDER BY sort_order ASC`),
+    ]);
+    if (!orderRes.rows[0]) return NextResponse.json({ ok: false, error: 'Order not found in your branch.' }, { status: 404 });
+    return NextResponse.json({ ok: true, data: { ...orderRes.rows[0], items: itemsRes.rows }, meta: { statuses: statusesRes.rows } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid identifier.' }, { status: 400 });
-    console.error('[api/staff/orders/[id]/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -36,54 +40,36 @@ export async function PATCH(request, { params }) {
   try {
     const auth = await requireStaffPermission('orders.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Update not supported.' }, { status: 405 });
-    const p = await params;
-    const keyVal = p?.id;
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
+    const { id } = await params;
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-    const sets = [];
-    const vals = [];
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined) {
-        vals.push(body[col] === '' ? null : body[col]);
-        sets.push(`${col} = $${vals.length}`);
+    const parsed = patchSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
+
+    const updated = await withTransaction(async (client) => {
+      const ex = await client.query(`SELECT id, status_id FROM orders WHERE id = $1 AND branch_id = $2 AND deleted_at IS NULL LIMIT 1`, [id, branchId]);
+      if (!ex.rows[0]) return null;
+      const sets = [];
+      const vals = [];
+      if (d.status_code) {
+        const st = await client.query(`SELECT id FROM order_statuses WHERE code = $1 LIMIT 1`, [d.status_code]);
+        if (!st.rows[0]) throw new Error('Invalid order status.');
+        vals.push(st.rows[0].id); sets.push(`status_id = $${vals.length}`);
+        await client.query(`INSERT INTO order_status_history (order_id, from_status_id, to_status_id, changed_by, changed_by_type) VALUES ($1,$2,$3,$4,'staff')`, [id, ex.rows[0].status_id, st.rows[0].id, auth.staff.id]);
       }
-    }
-    
-    if (sets.length === 0) return NextResponse.json({ ok: false, error: 'No fields to update.' }, { status: 400 });
-    vals.push(keyVal);
-    const clauses = [`id = $${vals.length}`];
-    clauses.push('deleted_at IS NULL');
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    const res = await query(`UPDATE orders SET ${sets.join(', ')} WHERE ${clauses.join(' AND ')} RETURNING id, order_number, branch_id, channel, customer_name_snapshot, customer_phone_snapshot, total_amount, paid_amount, due_amount, payment_status, placed_at`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
-    return NextResponse.json({ ok: true, data: res.rows[0] });
+      if (d.payment_status) { vals.push(d.payment_status); sets.push(`payment_status = $${vals.length}`); }
+      if (!sets.length) return ex.rows[0];
+      sets.push('updated_at = NOW()');
+      vals.push(id);
+      const r = await client.query(`UPDATE orders SET ${sets.join(', ')} WHERE id = $${vals.length} RETURNING id, order_number, payment_status`, vals);
+      return r.rows[0];
+    });
+    if (!updated) return NextResponse.json({ ok: false, error: 'Order not found in your branch.' }, { status: 404 });
+    await logStaffActivity({ account: auth.staff, module: 'orders', action: 'update', entityType: 'orders', entityId: id, request });
+    return NextResponse.json({ ok: true, data: updated });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/staff/orders/[id]/route.js:PATCH]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: err.message || 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function DELETE(_request, { params }) {
-  try {
-    const auth = await requireStaffPermission('orders.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    const p = await params;
-    const keyVal = p?.id;
-    const vals = [keyVal];
-    const clauses = ['id = $1'];
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    await query(`UPDATE orders SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/staff/orders/[id]/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

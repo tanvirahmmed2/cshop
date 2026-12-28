@@ -1,51 +1,38 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { META_API_VERSION, META_PAGE_ACCESS_TOKEN } from '@/lib/database/secret';
+import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
-const WRITABLE_COLUMNS = ["status"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
+const replySchema = z.object({
+  meta_chat_id: z.string().uuid(),
+  body: z.string().trim().min(1).max(2000),
+});
 
 export async function GET(request) {
   try {
     const auth = await requireAdminPermission('meta_chats.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
 
-    const clauses = [];
-    const params = [];
-    
-    clauses.push("platform = 'facebook'");
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(external_name AS TEXT) ILIKE $${params.length} OR CAST(external_phone AS TEXT) ILIKE $${params.length} OR CAST(last_message_preview AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM meta_chats WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, branch_id, platform, external_name, external_phone, status, unread_count, last_message_preview, last_message_at, created_at FROM meta_chats WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
+    const chatId = (new URL(request.url).searchParams.get('chat_id') || '').trim();
+    if (chatId) {
+      const [chatRes, msgRes] = await Promise.all([
+        query(`SELECT id, platform, external_thread_id, external_user_id, external_name, status, unread_count, last_message_at, created_at FROM meta_chats WHERE id = $1 AND platform = 'facebook' LIMIT 1`, [chatId]),
+        query(`SELECT id, meta_chat_id, direction, sender_type, sender_id, message_type, body, media_url, sent_at FROM meta_chat_messages WHERE meta_chat_id = $1 ORDER BY sent_at ASC`, [chatId]),
+      ]);
+      if (!chatRes.rows[0]) return NextResponse.json({ ok: false, error: 'Facebook chat not found.' }, { status: 404 });
+      return NextResponse.json({ ok: true, data: { chat: chatRes.rows[0], messages: msgRes.rows } });
+    }
+
+    const res = await query(
+      `SELECT id, platform, external_thread_id, external_user_id, external_name, status, unread_count, last_message_preview, last_message_at, created_at
+       FROM meta_chats WHERE platform = 'facebook'
+       ORDER BY COALESCE(last_message_at, created_at) DESC LIMIT 100`
     );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: res.rows, meta: { configured: Boolean(META_PAGE_ACCESS_TOKEN) } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/meta-chats/facebook/route.js:GET]', err.message);
+    console.error('[api/admin/meta-chats/facebook:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,57 +41,49 @@ export async function POST(request) {
   try {
     const auth = await requireAdminPermission('meta_chats.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
+    const parsed = replySchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
 
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
+    const chatRes = await query(`SELECT id, external_user_id FROM meta_chats WHERE id = $1 AND platform = 'facebook' LIMIT 1`, [d.meta_chat_id]);
+    const chat = chatRes.rows[0];
+    if (!chat) return NextResponse.json({ ok: false, error: 'Facebook chat not found.' }, { status: 404 });
+
+    let dispatched = false;
+    let externalId = null;
+    let rawPayload = { note: 'Saved locally; configure META_PAGE_ACCESS_TOKEN in .env to dispatch live.' };
+    if (META_PAGE_ACCESS_TOKEN && chat.external_user_id) {
+      try {
+        const resp = await fetch(`https://graph.facebook.com/${META_API_VERSION || 'v21.0'}/me/messages?access_token=${encodeURIComponent(META_PAGE_ACCESS_TOKEN)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recipient: { id: chat.external_user_id }, message: { text: d.body } }),
+        });
+        const json = await resp.json().catch(() => ({}));
+        dispatched = resp.ok;
+        externalId = json?.message_id || null;
+        rawPayload = json;
+      } catch (e) { rawPayload = { error: e.message }; }
     }
-    
-    
-    
-    
-    
-    
 
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO meta_chats (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, branch_id, platform, external_name, external_phone, status, unread_count, last_message_preview, last_message_at, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    const saved = await withTransaction(async (client) => {
+      const mRes = await client.query(
+        `INSERT INTO meta_chat_messages (meta_chat_id, external_message_id, direction, sender_type, sender_id, message_type, body, raw_payload)
+         VALUES ($1,$2,'outbound','admin',$3,'text',$4,$5::jsonb)
+         RETURNING id, meta_chat_id, direction, sender_type, body, sent_at`,
+        [chat.id, externalId, auth.admin.id, d.body, JSON.stringify(rawPayload)]
+      );
+      await client.query(
+        `UPDATE meta_chats SET last_message_preview = $2, last_message_at = NOW(), unread_count = 0, assigned_to = $3, assigned_to_type = 'admin', updated_at = NOW() WHERE id = $1`,
+        [chat.id, d.body.slice(0, 200), auth.admin.id]
+      );
+      return mRes.rows[0];
+    });
+    await logAdminActivity({ account: auth.admin, module: 'meta-chats', action: 'reply', entityType: 'meta_chats', entityId: chat.id, request });
+    return NextResponse.json({ ok: true, data: saved, meta: { dispatched_live: dispatched } }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/meta-chats/facebook/route.js:POST]', err.message);
+    console.error('[api/admin/meta-chats/facebook:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireAdminPermission('meta_chats.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`DELETE FROM meta_chats WHERE ${clauses.join(' AND ')}`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/meta-chats/facebook/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

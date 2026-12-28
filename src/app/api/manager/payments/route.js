@@ -1,110 +1,40 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/database/db';
-import { requireManagerPermission, requireManager, logManagerActivity } from '@/lib/middlewares/manager';
-
-const WRITABLE_COLUMNS = ["status","notes"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
+import { requireManagerPermission } from '@/lib/middlewares/manager';
 
 export async function GET(request) {
   try {
     const auth = await requireManagerPermission('payments.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
+    const manager = auth.manager;
+    if (!manager.branch_id) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 400 });
 
-    const clauses = [];
-    const params = [];
-    
-    
-    params.push(account.branch_id); clauses.push(`branch_id = $${params.length}`);
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(payment_number AS TEXT) ILIKE $${params.length} OR CAST(reference_type AS TEXT) ILIKE $${params.length} OR CAST(payment_method AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM payments WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, payment_number, branch_id, direction, reference_type, payment_method, amount, status, paid_at FROM payments WHERE ${where} ORDER BY paid_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
+    const { searchParams } = new URL(request.url);
+    const direction = (searchParams.get('direction') || '').trim();
+    const method = (searchParams.get('method') || '').trim();
+    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 25)) || 25));
+    const offset = (page - 1) * limit;
+
+    const clauses = ['p.branch_id = $1'];
+    const params = [manager.branch_id];
+    if (direction) { params.push(direction); clauses.push(`p.direction = $${params.length}`); }
+    if (method) { params.push(method); clauses.push(`p.payment_method = $${params.length}`); }
+
+    const whereSql = clauses.join(' AND ');
+    const [countRes, sumRes, rowsRes] = await Promise.all([
+      query(`SELECT COUNT(*)::int AS total FROM payments p WHERE ${whereSql}`, params),
+      query(`SELECT COALESCE(SUM(CASE WHEN direction='inflow' THEN amount ELSE 0 END),0) AS total_inflow, COALESCE(SUM(CASE WHEN direction='outflow' THEN amount ELSE 0 END),0) AS total_outflow FROM payments p WHERE ${whereSql}`, params),
+      query(
+        `SELECT p.id, p.payment_number, p.direction, p.reference_type, p.payment_method, p.amount, p.currency, p.status, p.paid_at
+         FROM payments p WHERE ${whereSql} ORDER BY p.paid_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+    ]);
     const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: rowsRes.rows, meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1), total_inflow: Number(sumRes.rows[0]?.total_inflow || 0), total_outflow: Number(sumRes.rows[0]?.total_outflow || 0) } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/manager/payments/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function POST(request) {
-  try {
-    const auth = await requireManagerPermission('payments.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    data.branch_id = account.branch_id;
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO payments (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, payment_number, branch_id, direction, reference_type, payment_method, amount, status, paid_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
-  } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/manager/payments/route.js:POST]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireManagerPermission('payments.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    await query(`DELETE FROM payments WHERE ${clauses.join(' AND ')}`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/manager/payments/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

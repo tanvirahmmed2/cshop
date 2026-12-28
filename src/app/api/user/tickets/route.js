@@ -1,51 +1,42 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireUser, logUserActivity } from '@/lib/middlewares/user';
-
-const WRITABLE_COLUMNS = ["category","subject","priority","status"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { logUserActivity, requireUser } from '@/lib/middlewares/user';
 
 function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 }
+
+const createSchema = z.object({
+  category: z.enum(['general', 'order', 'payment', 'delivery', 'return_refund', 'product', 'account', 'technical', 'other']).default('general'),
+  subject: z.string().trim().min(3).max(200),
+  priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'),
+  message: z.string().trim().min(3, 'Please describe your issue.').max(5000),
+});
 
 export async function GET(request) {
   try {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
-    const account = auth.user;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
 
-    const clauses = [];
-    const params = [];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    params.push(account.id); clauses.push(`user_id = $${params.length}`);
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(ticket_number AS TEXT) ILIKE $${params.length} OR CAST(subject AS TEXT) ILIKE $${params.length} OR CAST(category AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM tickets WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, ticket_number, branch_id, category, subject, priority, status, created_at FROM tickets WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
+    const ticketId = new URL(request.url).searchParams.get('ticket_id');
+    if (ticketId) {
+      const [tRes, mRes] = await Promise.all([
+        query(`SELECT id, ticket_number, category, subject, priority, status, created_at FROM tickets WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL LIMIT 1`, [ticketId, auth.user.id]),
+        query(`SELECT id, sender_type, message, created_at FROM ticket_messages WHERE ticket_id = $1 AND is_internal_note = FALSE ORDER BY created_at ASC`, [ticketId]),
+      ]);
+      if (!tRes.rows[0]) return NextResponse.json({ ok: false, error: 'Ticket not found.' }, { status: 404 });
+      return NextResponse.json({ ok: true, data: { ticket: tRes.rows[0], messages: mRes.rows } });
+    }
+
+    const res = await query(
+      `SELECT id, ticket_number, category, subject, priority, status, created_at, updated_at
+       FROM tickets WHERE user_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC`,
+      [auth.user.id]
     );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/user/tickets/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,57 +45,39 @@ export async function POST(request) {
   try {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
-    const account = auth.user;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
 
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
+    if (body?.ticket_id && body?.message) {
+      const tRes = await query(`SELECT id FROM tickets WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL LIMIT 1`, [body.ticket_id, auth.user.id]);
+      if (!tRes.rows[0]) return NextResponse.json({ ok: false, error: 'Ticket not found.' }, { status: 404 });
+      const msgRes = await query(
+        `INSERT INTO ticket_messages (ticket_id, sender_type, sender_id, message) VALUES ($1,'user',$2,$3) RETURNING id, sender_type, message, created_at`,
+        [body.ticket_id, auth.user.id, String(body.message).trim().slice(0, 5000)]
+      );
+      return NextResponse.json({ ok: true, data: msgRes.rows[0] }, { status: 201 });
     }
-    
-    if (!data.ticket_number) data.ticket_number = makeCode('TKT');
-    
-    
-    
-    data.user_id = account.id;
 
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO tickets (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, ticket_number, branch_id, category, subject, priority, status, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
+
+    const ticket = await withTransaction(async (client) => {
+      const res = await client.query(
+        `INSERT INTO tickets (ticket_number, user_id, category, subject, priority, status)
+         VALUES ($1,$2,$3,$4,$5,'open')
+         RETURNING id, ticket_number, category, subject, priority, status, created_at`,
+        [makeCode('TKT'), auth.user.id, d.category, d.subject, d.priority]
+      );
+      await client.query(
+        `INSERT INTO ticket_messages (ticket_id, sender_type, sender_id, message) VALUES ($1,'user',$2,$3)`,
+        [res.rows[0].id, auth.user.id, d.message]
+      );
+      return res.rows[0];
+    });
+    await logUserActivity({ account: auth.user, module: 'tickets', action: 'create', entityType: 'tickets', entityId: ticket.id, request });
+    return NextResponse.json({ ok: true, message: 'Support ticket created.', data: ticket }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/user/tickets/route.js:POST]', err.message);
+    console.error('[api/user/tickets:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireUser();
-    if (!auth.ok) return auth.response;
-    const account = auth.user;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    vals.push(account.id); clauses.push(`user_id = $${vals.length}`);
-    await query(`UPDATE tickets SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/user/tickets/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

@@ -1,42 +1,68 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
-
-const WRITABLE_COLUMNS = [];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
+import { requireAdminPermission } from '@/lib/middlewares/admin';
 
 export async function GET(request) {
   try {
     const auth = await requireAdminPermission('logs.view');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
+
     const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
+    const panel = (searchParams.get('panel') || 'all').toLowerCase();
+    const status = (searchParams.get('status') || '').trim().toLowerCase();
     const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
+    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 25)) || 25));
+    const offset = (page - 1) * limit;
+
+    const baseUnion = `
+      SELECT ll.id, 'admin' AS actor_panel, ll.admin_id AS actor_id, a.full_name AS actor_name,
+             ll.identifier, ll.status, ll.failure_reason, ll.ip_address::text AS ip_address, ll.user_agent, ll.created_at
+      FROM admin_login_logs ll
+      LEFT JOIN admins a ON a.id = ll.admin_id
+      UNION ALL
+      SELECT ll.id, 'manager' AS actor_panel, ll.manager_id AS actor_id, m.full_name AS actor_name,
+             ll.identifier, ll.status, ll.failure_reason, ll.ip_address::text AS ip_address, ll.user_agent, ll.created_at
+      FROM manager_login_logs ll
+      LEFT JOIN managers m ON m.id = ll.manager_id
+      UNION ALL
+      SELECT ll.id, 'staff' AS actor_panel, ll.staff_id AS actor_id, s.full_name AS actor_name,
+             ll.identifier, ll.status, ll.failure_reason, ll.ip_address::text AS ip_address, ll.user_agent, ll.created_at
+      FROM staff_login_logs ll
+      LEFT JOIN staff s ON s.id = ll.staff_id
+    `;
 
     const clauses = [];
     const params = [];
-    
-    
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(identifier AS TEXT) ILIKE $${params.length} OR CAST(status AS TEXT) ILIKE $${params.length} OR CAST(failure_reason AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM admin_login_logs WHERE ${where}`, params);
-    params.push(limit, offset);
+
+    if (panel === 'admin' || panel === 'manager' || panel === 'staff') {
+      params.push(panel);
+      clauses.push(`l.actor_panel = $${params.length}`);
+    }
+    if (status) {
+      params.push(status);
+      clauses.push(`l.status = $${params.length}`);
+    }
+    if (search) {
+      params.push(`%${search}%`);
+      const i = params.length;
+      clauses.push(`(COALESCE(l.actor_name,'') ILIKE $${i} OR l.identifier ILIKE $${i} OR COALESCE(l.ip_address,'') ILIKE $${i} OR COALESCE(l.failure_reason,'') ILIKE $${i})`);
+    }
+
+    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const countRes = await query(`SELECT COUNT(*)::int AS total FROM (${baseUnion}) l ${whereSql}`, params);
+
+    const dataParams = [...params, limit, offset];
     const rowsRes = await query(
-      `SELECT id, identifier, status, failure_reason, two_factor_used, ip_address, created_at FROM admin_login_logs WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
+      `SELECT l.id, l.actor_panel, l.actor_id, l.actor_name, l.identifier, l.status,
+              l.failure_reason, l.ip_address, l.user_agent, l.created_at
+       FROM (${baseUnion}) l
+       ${whereSql}
+       ORDER BY l.created_at DESC
+       LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
+      dataParams
     );
+
     const total = countRes.rows[0]?.total || 0;
     return NextResponse.json({
       ok: true,
@@ -45,66 +71,7 @@ export async function GET(request) {
     });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/login-logs/route.js:GET]', err.message);
+    console.error('[api/admin/login-logs:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function POST(request) {
-  try {
-    const auth = await requireAdminPermission('logs.view');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO admin_login_logs (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, identifier, status, failure_reason, two_factor_used, ip_address, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
-  } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/login-logs/route.js:POST]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireAdminPermission('logs.view');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`DELETE FROM admin_login_logs WHERE ${clauses.join(' AND ')}`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/login-logs/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

@@ -1,110 +1,61 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
+import { requireAdmin } from '@/lib/middlewares/admin';
 
-const WRITABLE_COLUMNS = ["is_read","is_resolved"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
+const patchSchema = z.object({
+  id: z.string().uuid(),
+  is_read: z.boolean().optional(),
+  is_resolved: z.boolean().optional(),
+});
 
 export async function GET(request) {
   try {
-    const auth = await requireAdminPermission('alerts.manage');
+    const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
     const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
+    const severity = (searchParams.get('severity') || '').trim();
+    const resolved = searchParams.get('is_resolved');
     const clauses = [];
     const params = [];
-    
-    
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(title AS TEXT) ILIKE $${params.length} OR CAST(message AS TEXT) ILIKE $${params.length} OR CAST(alert_type AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM alerts WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, alert_type, severity, title, message, is_read, is_resolved, created_at FROM alerts WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    if (severity) { params.push(severity); clauses.push(`a.severity = $${params.length}`); }
+    if (resolved === 'true' || resolved === 'false') { params.push(resolved === 'true'); clauses.push(`a.is_resolved = $${params.length}`); }
+    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const res = await query(
+      `SELECT a.id, a.branch_id, b.name AS branch_name, a.alert_type, a.severity, a.title, a.message,
+              a.entity_type, a.entity_id, a.is_read, a.is_resolved, a.resolved_by, a.resolved_at, a.created_at
+       FROM alerts a LEFT JOIN branches b ON b.id = a.branch_id
+       ${whereSql}
+       ORDER BY a.created_at DESC LIMIT 100`,
       params
     );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/alerts/route.js:GET]', err.message);
+    console.error('[api/admin/alerts:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
-export async function POST(request) {
+export async function PATCH(request) {
   try {
-    const auth = await requireAdminPermission('alerts.manage');
+    const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
+    const parsed = patchSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
     const res = await query(
-      `INSERT INTO alerts (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, alert_type, severity, title, message, is_read, is_resolved, created_at`,
-      values
+      `UPDATE alerts
+       SET is_read = COALESCE($1, is_read),
+           is_resolved = COALESCE($2, is_resolved),
+           resolved_by = CASE WHEN $2 = TRUE THEN $3 ELSE resolved_by END,
+           resolved_at = CASE WHEN $2 = TRUE THEN NOW() ELSE resolved_at END
+       WHERE id = $4
+       RETURNING id, title, is_read, is_resolved, resolved_at`,
+      [d.is_read ?? null, d.is_resolved ?? null, auth.admin.id, d.id]
     );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
-  } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/alerts/route.js:POST]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
+    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Alert not found.' }, { status: 404 });
+    return NextResponse.json({ ok: true, data: res.rows[0] });
+  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireAdminPermission('alerts.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`DELETE FROM alerts WHERE ${clauses.join(' AND ')}`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/alerts/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

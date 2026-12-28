@@ -1,33 +1,28 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
+import { requireAdminPermission } from '@/lib/middlewares/admin';
 
-const WRITABLE_COLUMNS = ["status","reply_text"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+const replySchema = z.object({
+  reply_text: z.string().trim().min(1).max(5000),
+  status: z.enum(['in_progress', 'replied', 'resolved', 'spam', 'closed']).default('replied'),
+});
 
 export async function GET(_request, { params }) {
   try {
     const auth = await requireAdminPermission('contacts.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const p = await params;
-    const keyVal = p?.id;
-    if (!keyVal) return NextResponse.json({ ok: false, error: 'Missing identifier.' }, { status: 400 });
-    const clauses = ['id = $1'];
-    const vals = [keyVal];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    const res = await query(`SELECT id, request_code, contact_type, full_name, email, phone, subject, message, status, reply_text, created_at FROM contacts WHERE ${clauses.join(' AND ')} LIMIT 1`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
+    const { id } = await params;
+    const res = await query(
+      `SELECT id, request_code, branch_id, contact_type, full_name, email, phone, subject, message, status,
+              reply_text, replied_by, replied_by_type, replied_at, ip_address::text AS ip_address, created_at, updated_at
+       FROM contacts WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [id]
+    );
+    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Contact not found.' }, { status: 404 });
     return NextResponse.json({ ok: true, data: res.rows[0] });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid identifier.' }, { status: 400 });
-    console.error('[api/admin/contacts/[id]/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -36,54 +31,27 @@ export async function PATCH(request, { params }) {
   try {
     const auth = await requireAdminPermission('contacts.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Update not supported.' }, { status: 405 });
-    const p = await params;
-    const keyVal = p?.id;
+    const { id } = await params;
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-    const sets = [];
-    const vals = [];
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined) {
-        vals.push(body[col] === '' ? null : body[col]);
-        sets.push(`${col} = $${vals.length}`);
-      }
-    }
-    
-    if (sets.length === 0) return NextResponse.json({ ok: false, error: 'No fields to update.' }, { status: 400 });
-    vals.push(keyVal);
-    const clauses = [`id = $${vals.length}`];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    const res = await query(`UPDATE contacts SET ${sets.join(', ')} WHERE ${clauses.join(' AND ')} RETURNING id, request_code, contact_type, full_name, email, phone, subject, message, status, reply_text, created_at`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
+    const parsed = replySchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const res = await query(
+      `UPDATE contacts SET reply_text = $1, status = $2, replied_by = $3, replied_by_type = 'admin', replied_at = NOW(), updated_at = NOW()
+       WHERE id = $4 AND deleted_at IS NULL
+       RETURNING id, request_code, full_name, status, reply_text, replied_by, replied_by_type, replied_at`,
+      [parsed.data.reply_text, parsed.data.status, auth.admin.id, id]
+    );
+    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Contact not found.' }, { status: 404 });
     return NextResponse.json({ ok: true, data: res.rows[0] });
-  } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/contacts/[id]/route.js:PATCH]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
+  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
 }
 
 export async function DELETE(_request, { params }) {
   try {
     const auth = await requireAdminPermission('contacts.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const p = await params;
-    const keyVal = p?.id;
-    const vals = [keyVal];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`UPDATE contacts SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
+    const { id } = await params;
+    await query(`UPDATE contacts SET deleted_at = NOW() WHERE id = $1`, [id]);
     return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/contacts/[id]/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
+  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
 }
-

@@ -1,110 +1,52 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireManagerPermission, requireManager, logManagerActivity } from '@/lib/middlewares/manager';
+import { requireManagerPermission } from '@/lib/middlewares/manager';
 
-const WRITABLE_COLUMNS = ["status","reply_text"];
+const replySchema = z.object({
+  id: z.string().uuid(),
+  reply_text: z.string().trim().min(1).max(5000),
+  status: z.enum(['in_progress', 'replied', 'resolved', 'spam', 'closed']).default('replied'),
+});
 
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
-
-export async function GET(request) {
+export async function GET() {
   try {
     const auth = await requireManagerPermission('contacts.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
-    const clauses = [];
-    const params = [];
-    clauses.push('deleted_at IS NULL');
-    clauses.push("contact_type = 'request'");
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(request_code AS TEXT) ILIKE $${params.length} OR CAST(full_name AS TEXT) ILIKE $${params.length} OR CAST(email AS TEXT) ILIKE $${params.length} OR CAST(subject AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM contacts WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, request_code, contact_type, full_name, email, phone, subject, message, status, reply_text, created_at FROM contacts WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
+    const res = await query(
+      `SELECT id, request_code, branch_id, contact_type, full_name, email, phone, subject, message,
+              status, reply_text, replied_by, replied_by_type, replied_at, created_at
+       FROM contacts
+       WHERE contact_type = 'request' AND deleted_at IS NULL AND (branch_id = $1 OR branch_id IS NULL)
+       ORDER BY created_at DESC LIMIT 100`,
+      [branchId]
     );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/manager/contacts/requests/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
-export async function POST(request) {
+export async function PATCH(request) {
   try {
     const auth = await requireManagerPermission('contacts.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    if (!data.request_code) data.request_code = makeCode('CNT');
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
+    const parsed = replySchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
     const res = await query(
-      `INSERT INTO contacts (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, request_code, contact_type, full_name, email, phone, subject, message, status, reply_text, created_at`,
-      values
+      `UPDATE contacts SET reply_text = $1, status = $2, replied_by = $3, replied_by_type = 'manager', replied_at = NOW(), updated_at = NOW()
+       WHERE id = $4 AND contact_type = 'request' AND deleted_at IS NULL AND (branch_id = $5 OR branch_id IS NULL)
+       RETURNING id, request_code, status, reply_text, replied_by, replied_by_type, replied_at`,
+      [d.reply_text, d.status, auth.manager.id, d.id, branchId]
     );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
-  } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/manager/contacts/requests/route.js:POST]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
+    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Request not found.' }, { status: 404 });
+    return NextResponse.json({ ok: true, data: res.rows[0] });
+  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireManagerPermission('contacts.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`UPDATE contacts SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/manager/contacts/requests/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

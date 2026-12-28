@@ -3,102 +3,45 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 
-export default function Page() {
+export default function UserWishlistPage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [error, setError] = useState('');
-
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
-      const res = await fetch(`/api/user/wishlist?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
+      const r = await fetch('/api/user/wishlist');
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) setRows(j.data || []);
+    } finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
+  async function remove(id) {
+    await fetch(`/api/user/wishlist?id=${id}`, { method: 'DELETE' });
     load();
-  }, [load]);
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Wishlist</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage wishlist records.</p>
-        </div>
-        
-      </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search wishlist..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Product</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Saved</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={2} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={2} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.product_id ?? '—'}</td>
-                    <td className="px-4 py-3 text-[var(--fg-muted)]">{row.created_at ? new Date(row.created_at).toLocaleDateString() : '—'}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
+    <div className="space-y-5 w-full">
+      <div className="flex justify-between items-center"><h1 className="text-2xl font-semibold">My Wishlist</h1><Link href="/items" className="magic-btn-secondary">Browse Products</Link></div>
+      {loading ? <div className="py-10 text-center"><span className="loader loader-sm" /></div> : rows.length === 0 ? (
+        <div className="magic-card p-10 text-center text-[var(--fg-muted)]">Your wishlist is empty.</div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {rows.map((w) => (
+            <div key={w.id} className="magic-card overflow-hidden flex flex-col">
+              {w.image_url ? <img src={w.image_url} alt={w.product_name} className="h-44 w-full object-cover" /> : <div className="h-44 w-full bg-[var(--surface-muted)] flex items-center justify-center text-xs text-[var(--fg-subtle)]">No image</div>}
+              <div className="p-4 space-y-2 flex-1 flex flex-col justify-between">
+                <div>
+                  <Link href={`/items/${w.product_slug}`} className="font-semibold hover:text-[var(--primary)]">{w.product_name}</Link>
+                  <p className="text-sm font-bold text-[var(--primary)] mt-1">৳{Number(w.price || 0).toFixed(2)}</p>
+                </div>
+                <button type="button" onClick={() => remove(w.id)} className="text-xs text-rose-700 hover:underline self-start cursor-pointer">Remove</button>
+              </div>
             </div>
-          </div>
-        ) : null}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
-

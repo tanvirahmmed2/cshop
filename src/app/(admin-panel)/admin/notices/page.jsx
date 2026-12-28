@@ -3,104 +3,66 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 
-export default function Page() {
+export default function AdminNoticesPage() {
   const [rows, setRows] = useState([]);
+  const [form, setForm] = useState({ title: '', content: '', notice_type: 'general', is_pinned: false, is_published: true });
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
-      const res = await fetch(`/api/admin/notices?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
+      const res = await fetch('/api/admin/notices');
       const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
+      if (res.ok && json.ok) setRows(json.data || []);
+    } finally { setLoading(false); }
+  }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    const res = await fetch('/api/admin/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    if (res.ok) { setForm({ title: '', content: '', notice_type: 'general', is_pinned: false, is_published: true }); load(); }
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-5 w-full">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Notices</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage notices records.</p>
+          <h1 className="text-2xl font-semibold text-[var(--fg)]">Public Notices</h1>
+          <p className="text-sm text-[var(--fg-muted)]">Published notices also appear live on the storefront at <code>/notices</code>.</p>
         </div>
-        <Link href="/admin/notices/new" className="magic-btn-primary">+ Add New</Link>
+        <Link href="/notices" className="magic-btn-secondary">View /notices</Link>
       </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search notices..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
+      <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input required placeholder="Notice Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
+          <select value={form.notice_type} onChange={(e) => setForm({ ...form, notice_type: e.target.value })} className="input-style min-w-0">
+            <option value="general">general</option>
+            <option value="announcement">announcement</option>
+            <option value="offer">offer</option>
+            <option value="maintenance">maintenance</option>
+            <option value="holiday">holiday</option>
+            <option value="policy">policy</option>
+          </select>
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Title</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Type</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Published</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={3} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={3} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.title ?? '—'}</td>
-                    <td className="px-4 py-3">{row.notice_type ?? '—'}</td>
-                    <td className="px-4 py-3"><span className={row.is_published ? 'magic-pill magic-pill-secondary' : 'magic-pill'}>{row.is_published ? 'Active' : 'Inactive'}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
+        <textarea required rows={3} placeholder="Notice Content *" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
+        <div className="flex items-center justify-between">
+          <div className="flex gap-4 text-sm text-[var(--fg-muted)]">
+            <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_pinned} onChange={(e) => setForm({ ...form, is_pinned: e.target.checked })} />Pin to top</label>
+            <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_published} onChange={(e) => setForm({ ...form, is_published: e.target.checked })} />Published</label>
           </div>
-        ) : null}
+          <button type="submit" className="magic-btn-primary cursor-pointer">Publish Notice</button>
+        </div>
+      </form>
+      <div className="space-y-2">
+        {loading ? <span className="loader loader-sm" /> : rows.map((n) => (
+          <div key={n.id} className="magic-card p-4 flex justify-between gap-4">
+            <div><span className={`magic-pill mr-2 ${n.is_pinned ? 'magic-pill-primary' : 'magic-pill-secondary'}`}>{n.notice_type}</span><h3 className="font-semibold mt-1">{n.title}</h3><p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{n.content}</p></div>
+            <button type="button" onClick={async () => { await fetch(`/api/admin/notices?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer shrink-0">Delete</button>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
-

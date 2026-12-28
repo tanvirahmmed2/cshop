@@ -1,4 +1,7 @@
-export const metadata = { title: 'Admin Auth' };
+export const metadata = {
+  title: 'Admin Auth',
+  description: 'Secure administrator authentication portal for Monihari.',
+};
 
 export default function AdminAuthLayout({ children }) {
   return (

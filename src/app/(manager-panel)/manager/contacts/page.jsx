@@ -1,110 +1,34 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 
-export default function Page() {
+export default function ManagerContactsPage() {
   const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [error, setError] = useState('');
-
+  const [drafts, setDrafts] = useState({});
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/manager/contacts?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
+    const r = await fetch('/api/manager/contacts');
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) setRows(j.data || []);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  async function reply(id) {
+    const reply_text = (drafts[id] || '').trim();
+    if (!reply_text) return;
+    const r = await fetch('/api/manager/contacts', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, reply_text, status: 'replied' }) });
+    if (r.ok) { setDrafts((p) => ({ ...p, [id]: '' })); load(); }
+  }
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Contacts</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage contacts records.</p>
+    <div className="space-y-5 w-full">
+      <h1 className="text-2xl font-semibold">Contacts</h1>
+      <div className="space-y-3">{rows.map((c) => (
+        <div key={c.id} className="magic-card p-4 space-y-2">
+          <div className="flex justify-between"><h3 className="font-semibold">{c.subject}</h3><span className="magic-pill capitalize">{c.status}</span></div>
+          <p className="text-xs text-[var(--fg-muted)]">{c.full_name} · {c.phone || '—'}</p>
+          <p className="text-sm">{c.message}</p>
+          {c.reply_text ? <p className="text-sm rounded bg-emerald-50 border border-emerald-200 p-2 text-emerald-900"><strong>Replied ({c.replied_by_type}):</strong> {c.reply_text}</p> : null}
+          <div className="flex gap-2"><input value={drafts[c.id] || ''} onChange={(e) => setDrafts((p) => ({ ...p, [c.id]: e.target.value }))} placeholder="Reply..." className="input-style min-w-0 flex-1" /><button type="button" onClick={() => reply(c.id)} className="magic-btn-primary cursor-pointer">Reply</button></div>
         </div>
-        
-      </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search contacts..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Ref #</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Type</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Name</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Subject</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={5} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.request_code ?? '—'}</td>
-                    <td className="px-4 py-3">{row.contact_type ?? '—'}</td>
-                    <td className="px-4 py-3">{row.full_name ?? '—'}</td>
-                    <td className="px-4 py-3">{row.subject ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
-          </div>
-        ) : null}
-      </div>
+      ))}</div>
     </div>
   );
 }
-

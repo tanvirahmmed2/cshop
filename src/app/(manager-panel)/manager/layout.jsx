@@ -5,7 +5,10 @@ import { ManagerContextProvider } from '@/components/manager/Context';
 import ManagerNavbar from '@/components/manager/panel/bars/Navbar';
 import ManagerSidebar from '@/components/manager/panel/bars/Sidebar';
 
-export const metadata = { title: 'Manager Panel' };
+export const metadata = {
+  title: 'Manager Panel',
+  description: 'Monihari branch manager panel for managing branch orders, POS sales, staff, expenses, and reports.',
+};
 export const instant = false;
 
 async function ManagerAuthGate({ children }) {

@@ -1,108 +1,254 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 
-export default function Page() {
-  const [rows, setRows] = useState([]);
+export default function AdminAdminsPage() {
+  const [tab, setTab] = useState('admins');
+  const [admins, setAdmins] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [permissions, setPermissions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const [adminForm, setAdminForm] = useState({ full_name: '', email: '', phone: '', password: '', designation: '', role_id: '', is_super_admin: false });
+  const [roleForm, setRoleForm] = useState({ name: '', description: '', permission_ids: [] });
+  const [permForm, setPermForm] = useState({ module: '', action: '', name: '', description: '' });
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/admin/admins?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
+      const res = await fetch('/api/admin/admins?limit=100');
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
+        setAdmins(json.data || []);
+        setRoles(json.meta?.roles || []);
+        setPermissions(json.meta?.permissions || []);
+        if (!adminForm.role_id && json.meta?.roles?.[0]?.id) {
+          setAdminForm((prev) => ({ ...prev, role_id: json.meta.roles[0].id }));
+        }
+      } else setError(json.error || 'Could not load admins.');
     } catch {
-      setError('Network error while loading data.');
+      setError('Network error.');
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [adminForm.role_id]);
 
-  useEffect(() => {
+  useEffect(() => { load(); }, [load]);
+
+  async function createAdmin(e) {
+    e.preventDefault();
+    setError(''); setNotice('');
+    const res = await fetch('/api/admin/admins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(adminForm) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) { setError(json.error || 'Could not create admin.'); return; }
+    setNotice(`Created admin ${json.data.email}.`);
+    setAdminForm({ full_name: '', email: '', phone: '', password: '', designation: '', role_id: roles[0]?.id || '', is_super_admin: false });
     load();
-  }, [load]);
+  }
+
+  async function createRole(e) {
+    e.preventDefault();
+    setError(''); setNotice('');
+    const res = await fetch('/api/admin/admins/roles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(roleForm) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) { setError(json.error || 'Could not create role.'); return; }
+    setNotice(`Created role ${json.data.name}.`);
+    setRoleForm({ name: '', description: '', permission_ids: [] });
+    load();
+  }
+
+  async function createPermission(e) {
+    e.preventDefault();
+    setError(''); setNotice('');
+    const res = await fetch('/api/admin/admins/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(permForm) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) { setError(json.error || 'Could not create permission.'); return; }
+    setNotice(`Created permission ${json.data.code}.`);
+    setPermForm({ module: '', action: '', name: '', description: '' });
+    load();
+  }
+
+  async function updateAdminRole(id, role_id) {
+    const res = await fetch(`/api/admin/admins/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role_id }) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) { setError(json.error || 'Update failed.'); return; }
+    setNotice('Admin role updated.');
+    load();
+  }
+
+  async function deleteAdmin(id) {
+    const res = await fetch(`/api/admin/admins?id=${id}`, { method: 'DELETE' });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) { setError(json.error || 'Delete failed.'); return; }
+    setNotice('Admin deactivated.');
+    load();
+  }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Admins</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage admins records.</p>
+          <h1 className="text-2xl font-semibold text-[var(--fg)]">Admins, Roles & Permissions</h1>
+          <p className="text-sm text-[var(--fg-muted)]">Manage admin accounts (branch not required), custom roles, and granular permissions.</p>
         </div>
-        
       </div>
 
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search admins..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
+      <div className="flex flex-wrap gap-2">
+        {['admins', 'roles', 'permissions'].map((t) => (
+          <button key={t} type="button" onClick={() => setTab(t)} className={`cursor-pointer capitalize ${tab === t ? 'magic-btn-primary' : 'magic-btn-secondary'}`}>
+            {t}
           </button>
-        </div>
+        ))}
+      </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Code</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Name</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Email</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.employee_code ?? '—'}</td>
-                    <td className="px-4 py-3">{row.full_name ?? '—'}</td>
-                    <td className="px-4 py-3">{row.email ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
+      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</div> : null}
+
+      {tab === 'admins' ? (
+        <div className="space-y-5">
+          <form onSubmit={createAdmin} className="magic-card p-5 space-y-4">
+            <h2 className="font-semibold text-[var(--fg)]">Create Admin Account</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input required placeholder="Full Name *" value={adminForm.full_name} onChange={(e) => setAdminForm({ ...adminForm, full_name: e.target.value })} className="input-style min-w-0" />
+              <input required type="email" placeholder="Email *" value={adminForm.email} onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })} className="input-style min-w-0" />
+              <input placeholder="Phone" value={adminForm.phone} onChange={(e) => setAdminForm({ ...adminForm, phone: e.target.value })} className="input-style min-w-0" />
+              <input required type="password" placeholder="Password *" value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} className="input-style min-w-0" />
+              <input placeholder="Designation" value={adminForm.designation} onChange={(e) => setAdminForm({ ...adminForm, designation: e.target.value })} className="input-style min-w-0" />
+              <select required value={adminForm.role_id} onChange={(e) => setAdminForm({ ...adminForm, role_id: e.target.value })} className="input-style min-w-0">
+                <option value="">Select Role</option>
+                {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </div>
+            <div className="flex items-center justify-between">
+              <label className="inline-flex items-center gap-2 text-sm text-[var(--fg-muted)] cursor-pointer">
+                <input type="checkbox" checked={adminForm.is_super_admin} onChange={(e) => setAdminForm({ ...adminForm, is_super_admin: e.target.checked })} />
+                Super Admin (unrestricted access)
+              </label>
+              <button type="submit" className="magic-btn-primary cursor-pointer">Create Admin</button>
+            </div>
+          </form>
+
+          <div className="magic-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+                  <tr>
+                    <th className="px-4 py-3">Admin</th>
+                    <th className="px-4 py-3">Email / Phone</th>
+                    <th className="px-4 py-3">Assigned Role</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {loading ? (
+                    <tr><td colSpan={5} className="px-4 py-8 text-center"><span className="loader loader-sm" /></td></tr>
+                  ) : admins.map((a) => (
+                    <tr key={a.id} className="hover:bg-[var(--surface-hover)]/60">
+                      <td className="px-4 py-3 font-medium">{a.full_name} {a.is_super_admin ? <span className="magic-pill magic-pill-primary ml-1">Super</span> : null}<p className="text-xs text-[var(--fg-subtle)]">{a.designation || 'Admin'}</p></td>
+                      <td className="px-4 py-3 text-xs">{a.email}<p className="text-[var(--fg-subtle)]">{a.phone || '—'}</p></td>
+                      <td className="px-4 py-3">
+                        <select value={a.role_id || ''} onChange={(e) => updateAdminRole(a.id, e.target.value)} className="input-style min-w-40 py-1.5 text-xs">
+                          {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                        </select>
+                      </td>
+                      <td className="px-4 py-3"><span className={`magic-pill capitalize ${a.is_active ? 'magic-pill-secondary' : ''}`}>{a.status}</span></td>
+                      <td className="px-4 py-3 text-right">
+                        <button type="button" onClick={() => deleteAdmin(a.id)} className="text-xs text-rose-700 hover:underline cursor-pointer">Delete</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
+
+      {tab === 'roles' ? (
+        <div className="space-y-5">
+          <form onSubmit={createRole} className="magic-card p-5 space-y-4">
+            <h2 className="font-semibold text-[var(--fg)]">Create Admin Role</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <input required placeholder="Role Name *" value={roleForm.name} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} className="input-style min-w-0" />
+              <input placeholder="Description" value={roleForm.description} onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })} className="input-style min-w-0" />
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-60 overflow-y-auto border border-[var(--border)] rounded-md p-3">
+              {permissions.map((p) => {
+                const checked = roleForm.permission_ids.includes(p.id);
+                return (
+                  <label key={p.id} className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => setRoleForm((prev) => ({
+                        ...prev,
+                        permission_ids: checked ? prev.permission_ids.filter((id) => id !== p.id) : [...prev.permission_ids, p.id],
+                      }))}
+                    />
+                    <span className="truncate font-mono">{p.code}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <button type="submit" className="magic-btn-primary cursor-pointer">Create Role</button>
+          </form>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {roles.map((r) => (
+              <div key={r.id} className="magic-card p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-semibold">{r.name}</h3>
+                  <span className="magic-pill">{r.permission_ids?.length || 0} perms</span>
+                </div>
+                <p className="text-xs text-[var(--fg-muted)]">{r.description || '—'}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {tab === 'permissions' ? (
+        <div className="space-y-5">
+          <form onSubmit={createPermission} className="magic-card p-5 space-y-4">
+            <h2 className="font-semibold text-[var(--fg)]">Create Permission</h2>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <input required placeholder="Module (e.g. products)" value={permForm.module} onChange={(e) => setPermForm({ ...permForm, module: e.target.value })} className="input-style min-w-0" />
+              <input required placeholder="Action (e.g. export)" value={permForm.action} onChange={(e) => setPermForm({ ...permForm, action: e.target.value })} className="input-style min-w-0" />
+              <input required placeholder="Display Name *" value={permForm.name} onChange={(e) => setPermForm({ ...permForm, name: e.target.value })} className="input-style min-w-0" />
+              <button type="submit" className="magic-btn-primary cursor-pointer">Add Permission</button>
+            </div>
+          </form>
+
+          <div className="magic-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+                  <tr>
+                    <th className="px-4 py-3">Code</th>
+                    <th className="px-4 py-3">Module</th>
+                    <th className="px-4 py-3">Action</th>
+                    <th className="px-4 py-3">Name</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {permissions.map((p) => (
+                    <tr key={p.id}>
+                      <td className="px-4 py-2.5 font-mono text-xs">{p.code}</td>
+                      <td className="px-4 py-2.5 text-xs">{p.module}</td>
+                      <td className="px-4 py-2.5 text-xs">{p.action}</td>
+                      <td className="px-4 py-2.5">{p.name}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
-

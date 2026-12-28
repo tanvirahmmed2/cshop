@@ -1,69 +1,26 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
-
-const WRITABLE_COLUMNS = ["from_email","subject","body_text","direction"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+import { requireAdminPermission } from '@/lib/middlewares/admin';
 
 export async function GET(_request, { params }) {
   try {
     const auth = await requireAdminPermission('mails.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const p = await params;
-    const keyVal = p?.id;
-    if (!keyVal) return NextResponse.json({ ok: false, error: 'Missing identifier.' }, { status: 400 });
-    const clauses = ['id = $1'];
-    const vals = [keyVal];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    const res = await query(`SELECT id, direction, from_email, subject, status, is_read, sent_at, created_at FROM mails WHERE ${clauses.join(' AND ')} LIMIT 1`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
-    return NextResponse.json({ ok: true, data: res.rows[0] });
+    const { id } = await params;
+    const res = await query(
+      `SELECT id, branch_id, direction, from_email, to_emails, subject, body_html, body_text,
+              status, error_message, is_read, sent_by, sent_by_type, sent_at, created_at
+       FROM mails WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [id]
+    );
+    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Mail not found.' }, { status: 404 });
+    if (!res.rows[0].is_read) {
+      await query(`UPDATE mails SET is_read = TRUE WHERE id = $1`, [id]).catch(() => {});
+    }
+    return NextResponse.json({ ok: true, data: { ...res.rows[0], is_read: true } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid identifier.' }, { status: 400 });
-    console.error('[api/admin/mails/[id]/route.js:GET]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-
-export async function PATCH(request, { params }) {
-  try {
-    const auth = await requireAdminPermission('mails.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Update not supported.' }, { status: 405 });
-    const p = await params;
-    const keyVal = p?.id;
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-    const sets = [];
-    const vals = [];
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined) {
-        vals.push(body[col] === '' ? null : body[col]);
-        sets.push(`${col} = $${vals.length}`);
-      }
-    }
-    
-    if (sets.length === 0) return NextResponse.json({ ok: false, error: 'No fields to update.' }, { status: 400 });
-    vals.push(keyVal);
-    const clauses = [`id = $${vals.length}`];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    const res = await query(`UPDATE mails SET ${sets.join(', ')} WHERE ${clauses.join(' AND ')} RETURNING id, direction, from_email, subject, status, is_read, sent_at, created_at`, vals);
-    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Record not found.' }, { status: 404 });
-    return NextResponse.json({ ok: true, data: res.rows[0] });
-  } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/mails/[id]/route.js:PATCH]', err.message);
+    console.error('[api/admin/mails/[id]:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -72,18 +29,8 @@ export async function DELETE(_request, { params }) {
   try {
     const auth = await requireAdminPermission('mails.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const p = await params;
-    const keyVal = p?.id;
-    const vals = [keyVal];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`UPDATE mails SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
+    const { id } = await params;
+    await query(`UPDATE mails SET deleted_at = NOW() WHERE id = $1`, [id]);
     return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/mails/[id]/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
+  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
 }
-

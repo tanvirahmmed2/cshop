@@ -1,51 +1,32 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
-const WRITABLE_COLUMNS = ["designation","salary","shift","status","is_active"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
+const assignSchema = z.object({
+  staff_id: z.string().uuid(),
+  permissions: z.array(z.object({
+    permission_id: z.string().uuid(),
+    effect: z.enum(['allow', 'deny']).default('allow'),
+  })),
+});
 
 export async function GET(request) {
   try {
     const auth = await requireAdminPermission('staff.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
-    const clauses = [];
-    const params = [];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(full_name AS TEXT) ILIKE $${params.length} OR CAST(email AS TEXT) ILIKE $${params.length} OR CAST(phone AS TEXT) ILIKE $${params.length} OR CAST(employee_code AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM staff WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, role_id, branch_id, employee_code, full_name, email, phone, designation, salary, shift, status, is_active, created_at FROM staff WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    const staffId = (new URL(request.url).searchParams.get('staff_id') || '').trim();
+    const [permsRes, staffRes, assignedRes] = await Promise.all([
+      query(`SELECT id, module, action, code, name FROM permissions ORDER BY module ASC, code ASC`),
+      query(`SELECT id, full_name, email, branch_id, role_id FROM staff WHERE deleted_at IS NULL ORDER BY full_name ASC`),
+      staffId
+        ? query(`SELECT sp.permission_id, sp.effect, p.code FROM staff_permissions sp JOIN permissions p ON p.id = sp.permission_id WHERE sp.staff_id = $1`, [staffId])
+        : Promise.resolve({ rows: [] }),
+    ]);
+    return NextResponse.json({ ok: true, data: assignedRes.rows, meta: { permissions: permsRes.rows, staffs: staffRes.rows } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/staffs/permissions/route.js:GET]', err.message);
+    console.error('[api/admin/staffs/permissions:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,57 +35,26 @@ export async function POST(request) {
   try {
     const auth = await requireAdminPermission('staff.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
+    const parsed = assignSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const { staff_id, permissions } = parsed.data;
 
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO staff (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, role_id, branch_id, employee_code, full_name, email, phone, designation, salary, shift, status, is_active, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    await withTransaction(async (client) => {
+      await client.query(`DELETE FROM staff_permissions WHERE staff_id = $1`, [staff_id]);
+      for (const item of permissions) {
+        await client.query(
+          `INSERT INTO staff_permissions (staff_id, permission_id, effect, granted_by, granted_by_type)
+           VALUES ($1, $2, $3, $4, 'admin')
+           ON CONFLICT (staff_id, permission_id) DO UPDATE SET effect = EXCLUDED.effect, updated_at = NOW()`,
+          [staff_id, item.permission_id, item.effect, auth.admin.id]
+        );
+      }
+    });
+    await logAdminActivity({ account: auth.admin, module: 'staffs', action: 'assign_permissions', entityType: 'staff', entityId: staff_id, request });
+    return NextResponse.json({ ok: true, message: 'Staff permissions updated.' });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/staffs/permissions/route.js:POST]', err.message);
+    console.error('[api/admin/staffs/permissions:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireAdminPermission('staff.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`UPDATE staff SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/staffs/permissions/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

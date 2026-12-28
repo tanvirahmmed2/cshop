@@ -3,106 +3,56 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 
-export default function Page() {
+export default function AdminManagerPayrollPage() {
   const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [managers, setManagers] = useState([]);
+  const [form, setForm] = useState({ manager_id: '', branch_id: '', pay_month: new Date().getMonth() + 1, pay_year: new Date().getFullYear(), basic_salary: 0, bonus: 0, deductions: 0, pay_now: true, payment_method: 'bank_transfer' });
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/admin/managers/payroll?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
+    const res = await fetch('/api/admin/managers/payroll');
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.ok) { setRows(json.data || []); setManagers(json.meta?.managers || []); }
+  }, []);
 
-  useEffect(() => {
+  useEffect(() => { load(); }, [load]);
+
+  function onManagerSelect(id) {
+    const m = managers.find((x) => x.id === id);
+    setForm((prev) => ({ ...prev, manager_id: id, branch_id: m?.branch_id || '', basic_salary: Number(m?.salary || 0) }));
+  }
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    setNotice(''); setError('');
+    const res = await fetch('/api/admin/managers/payroll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) { setError(json.error || 'Could not create payroll.'); return; }
+    setNotice(json.message || 'Payroll created.');
     load();
-  }, [load]);
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Payroll</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage payroll records.</p>
-        </div>
-        
-      </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search payroll..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Ref #</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Month</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Net</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.payroll_number ?? '—'}</td>
-                    <td className="px-4 py-3">{row.pay_month ?? '—'}</td>
-                    <td className="px-4 py-3">৳{Number(row.net_salary || 0).toLocaleString()}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
-          </div>
-        ) : null}
+    <div className="space-y-5 w-full">
+      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Manager Payroll & Salary</h1><Link href="/admin/managers" className="magic-btn-secondary">Back to Managers</Link></div>
+      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-4 gap-3">
+        <select required value={form.manager_id} onChange={(e) => onManagerSelect(e.target.value)} className="input-style min-w-0 md:col-span-2"><option value="">Select Manager *</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.full_name} (৳{m.salary})</option>)}</select>
+        <input required type="number" min="1" max="12" value={form.pay_month} onChange={(e) => setForm({ ...form, pay_month: e.target.value })} placeholder="Month" className="input-style min-w-0" />
+        <input required type="number" min="2000" value={form.pay_year} onChange={(e) => setForm({ ...form, pay_year: e.target.value })} placeholder="Year" className="input-style min-w-0" />
+        <input required type="number" step="0.01" value={form.basic_salary} onChange={(e) => setForm({ ...form, basic_salary: e.target.value })} placeholder="Basic Salary" className="input-style min-w-0" />
+        <input type="number" step="0.01" value={form.bonus} onChange={(e) => setForm({ ...form, bonus: e.target.value })} placeholder="Bonus" className="input-style min-w-0" />
+        <input type="number" step="0.01" value={form.deductions} onChange={(e) => setForm({ ...form, deductions: e.target.value })} placeholder="Deductions" className="input-style min-w-0" />
+        <button type="submit" className="magic-btn-primary cursor-pointer">Create & Pay Salary</button>
+      </form>
+      <div className="magic-card overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]"><tr><th className="px-4 py-3">Payroll #</th><th className="px-4 py-3">Manager</th><th className="px-4 py-3">Period</th><th className="px-4 py-3">Net Salary</th><th className="px-4 py-3">Status</th></tr></thead>
+          <tbody className="divide-y divide-[var(--border)]">{rows.map((r) => (<tr key={r.id}><td className="px-4 py-2.5 font-mono text-xs">{r.payroll_number}</td><td className="px-4 py-2.5">{r.manager_name}</td><td className="px-4 py-2.5 text-xs">{r.pay_year}-{String(r.pay_month).padStart(2, '0')}</td><td className="px-4 py-2.5 font-medium">৳{Number(r.net_salary).toFixed(2)}</td><td className="px-4 py-2.5 capitalize text-xs">{r.payment_status}</td></tr>))}</tbody>
+        </table>
       </div>
     </div>
   );
 }
-

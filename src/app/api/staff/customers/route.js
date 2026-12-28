@@ -1,110 +1,50 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireStaffPermission, requireStaff, logStaffActivity } from '@/lib/middlewares/staff';
+import { logStaffActivity, requireStaffPermission } from '@/lib/middlewares/staff';
 
-const WRITABLE_COLUMNS = ["name","phone"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
+const createSchema = z.object({ name: z.string().trim().min(1).max(150), phone: z.string().trim().min(5).max(30) });
 
 export async function GET(request) {
   try {
     const auth = await requireStaffPermission('customers.view');
     if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
+    const search = (new URL(request.url).searchParams.get('search') || '').trim();
+    const page = Math.max(1, Math.floor(Number(new URL(request.url).searchParams.get('page') || 1)) || 1);
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(new URL(request.url).searchParams.get('limit') || 20)) || 20));
     const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
     const clauses = [];
     const params = [];
-    
-    
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(name AS TEXT) ILIKE $${params.length} OR CAST(phone AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM customers WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, name, phone, total_orders, created_at FROM customers WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
+    if (search) { params.push(`%${search}%`); clauses.push(`(c.name ILIKE $${params.length} OR c.phone ILIKE $${params.length})`); }
+    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const [countRes, rowsRes] = await Promise.all([
+      query(`SELECT COUNT(*)::int AS total FROM customers c ${whereSql}`, params),
+      query(`SELECT c.id, c.user_id, c.name, c.phone, c.total_orders, c.created_at FROM customers c ${whereSql} ORDER BY c.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, limit, offset]),
+    ]);
     const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: rowsRes.rows, meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/staff/customers/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
 export async function POST(request) {
   try {
-    const auth = await requireStaffPermission('customers.manage');
+    const auth = await requireStaffPermission('customers.view');
     if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO customers (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, name, phone, total_orders, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
+    const uRes = await query(`SELECT id FROM users WHERE phone = $1 AND deleted_at IS NULL LIMIT 1`, [d.phone]);
+    const res = await query(`INSERT INTO customers (user_id, name, phone) VALUES ($1,$2,$3) RETURNING id, user_id, name, phone, total_orders, created_at`, [uRes.rows[0]?.id || null, d.name, d.phone]);
+    await logStaffActivity({ account: auth.staff, module: 'customers', action: 'create', entityType: 'customers', entityId: res.rows[0].id, request });
+    return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/staff/customers/route.js:POST]', err.message);
+    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Customer phone already exists.' }, { status: 409 });
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireStaffPermission('customers.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.staff;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`DELETE FROM customers WHERE ${clauses.join(' AND ')}`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/staff/customers/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

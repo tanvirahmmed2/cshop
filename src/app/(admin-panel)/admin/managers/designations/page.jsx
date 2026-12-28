@@ -3,104 +3,35 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 
-export default function Page() {
+export default function AdminManagerDesignationsPage() {
   const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [error, setError] = useState('');
-
+  const [form, setForm] = useState({ name: '', department: '', base_salary: 0 });
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/admin/managers/designations?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
+    const res = await fetch('/api/admin/managers/designations');
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.ok) setRows(json.data || []);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  async function onSubmit(e) {
+    e.preventDefault();
+    const res = await fetch('/api/admin/managers/designations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    if (res.ok) { setForm({ name: '', department: '', base_salary: 0 }); load(); }
+  }
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Designations</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage designations records.</p>
-        </div>
-        <Link href="/admin/managers/designations/new" className="magic-btn-primary">+ Add New</Link>
-      </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search designations..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Panel</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Name</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Base Salary</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={3} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={3} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.account_type ?? '—'}</td>
-                    <td className="px-4 py-3">{row.name ?? '—'}</td>
-                    <td className="px-4 py-3">৳{Number(row.base_salary || 0).toLocaleString()}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
-          </div>
-        ) : null}
+    <div className="space-y-5 w-full">
+      <div className="flex justify-between items-center"><h1 className="text-2xl font-semibold">Manager Designations</h1><Link href="/admin/managers" className="magic-btn-secondary">Back to Managers</Link></div>
+      <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-4 gap-3">
+        <input required placeholder="Designation Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
+        <input placeholder="Department" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} className="input-style min-w-0" />
+        <input type="number" step="0.01" placeholder="Base Salary" value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} className="input-style min-w-0" />
+        <button type="submit" className="magic-btn-primary cursor-pointer">Create Designation</button>
+      </form>
+      <div className="magic-card overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]"><tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Department</th><th className="px-4 py-3">Base Salary</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
+          <tbody className="divide-y divide-[var(--border)]">{rows.map((r) => (<tr key={r.id}><td className="px-4 py-2.5 font-medium">{r.name}</td><td className="px-4 py-2.5 text-xs">{r.department || '—'}</td><td className="px-4 py-2.5">৳{Number(r.base_salary || 0).toFixed(2)}</td><td className="px-4 py-2.5 text-right"><button type="button" onClick={async () => { await fetch(`/api/admin/managers/designations?id=${r.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer">Delete</button></td></tr>))}</tbody>
+        </table>
       </div>
     </div>
   );
 }
-

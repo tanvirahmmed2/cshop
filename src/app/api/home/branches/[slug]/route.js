@@ -6,7 +6,7 @@ export async function GET(_request, { params }) {
     const p = await params;
     const key = p?.slug;
     const res = await query(
-      `SELECT id, code, name, slug, email, phone, address_line_1, city, state, postal_code, country, is_main, is_warehouse, is_pos_enabled, is_active, created_at FROM branches WHERE slug = $1 AND deleted_at IS NULL LIMIT 1`,
+      `SELECT id, code, name, slug, email, phone, address_line_1, city, state, postal_code, country, is_main, is_pos_enabled, is_active, created_at FROM branches WHERE slug = $1 AND deleted_at IS NULL LIMIT 1`,
       [key]
     );
     if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Not found.' }, { status: 404 });

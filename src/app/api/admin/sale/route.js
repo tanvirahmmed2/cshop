@@ -80,12 +80,22 @@ export async function POST(request) {
     if (!branchId) return NextResponse.json({ ok: false, error: 'No active branch found.' }, { status: 400 });
 
     const sale = await withTransaction(async (client) => {
+      const matchedUserRes = await client.query(
+        `SELECT id FROM users WHERE phone = $1 AND deleted_at IS NULL LIMIT 1`,
+        [input.customer_phone]
+      );
+      const matchedUserId = matchedUserRes.rows[0]?.id || null;
+
       const custRes = await client.query(
-        `INSERT INTO customers (name, phone, total_orders)
-         VALUES ($1, $2, 1)
-         ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, total_orders = customers.total_orders + 1, updated_at = NOW()
-         RETURNING id, name, phone`,
-        [input.customer_name, input.customer_phone]
+        `INSERT INTO customers (name, phone, user_id, total_orders)
+         VALUES ($1, $2, $3, 1)
+         ON CONFLICT (phone) DO UPDATE SET
+           name = COALESCE(NULLIF(EXCLUDED.name, 'Walk-in Customer'), customers.name),
+           user_id = COALESCE(customers.user_id, EXCLUDED.user_id),
+           total_orders = customers.total_orders + 1,
+           updated_at = NOW()
+         RETURNING id, name, phone, user_id`,
+        [input.customer_name, input.customer_phone, matchedUserId]
       );
       const customer = custRes.rows[0];
       const statusRes = await client.query(`SELECT id FROM order_statuses WHERE code = 'completed' LIMIT 1`);
@@ -124,12 +134,12 @@ export async function POST(request) {
       const orderNumber = makeCode('POS');
 
       const oRes = await client.query(
-        `INSERT INTO orders (order_number, invoice_number, channel, branch_id, customer_id, status_id, sold_by, sold_by_type,
+        `INSERT INTO orders (order_number, invoice_number, channel, branch_id, user_id, customer_id, status_id, sold_by, sold_by_type,
            customer_name_snapshot, customer_phone_snapshot, subtotal, discount_amount, tax_amount, total_amount, paid_amount,
            change_amount, payment_status, delivery_method, internal_note, placed_at, completed_at)
-         VALUES ($1,$2,'pos',$3,$4,$5,$6,'admin',$7,$8,$9,$10,$11,$12,$13,$14,$15,'pos_handover',$16,NOW(),NOW())
+         VALUES ($1,$2,'pos',$3,$4,$5,$6,$7,'admin',$8,$9,$10,$11,$12,$13,$14,$15,$16,'pos_handover',$17,NOW(),NOW())
          RETURNING id, order_number, invoice_number, total_amount, paid_amount, due_amount, change_amount, payment_status`,
-        [orderNumber, orderNumber, branchId, customer.id, statusId, account.id, customer.name, customer.phone, subtotal, input.discount_amount, input.tax_amount, totalAmount, appliedPaid, changeAmount, paymentStatus, input.note || null]
+        [orderNumber, orderNumber, branchId, customer.user_id || null, customer.id, statusId, account.id, customer.name, customer.phone, subtotal, input.discount_amount, input.tax_amount, totalAmount, appliedPaid, changeAmount, paymentStatus, input.note || null]
       );
       const order = oRes.rows[0];
 

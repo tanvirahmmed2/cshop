@@ -2979,7 +2979,8 @@ SELECT r.id, p.id
 FROM staff_roles r
 JOIN permissions p ON p.code IN (
     'customers.view', 'products.view', 'inventory.view',
-    'orders.manage', 'orders.view', 'pos.sale'
+    'orders.manage', 'orders.view', 'pos.sale',
+    'notes.manage', 'issues.manage', 'live_chats.manage', 'meta_chats.manage'
 )
 WHERE r.slug = 'staff'
 ON CONFLICT DO NOTHING;
@@ -2989,7 +2990,7 @@ INSERT INTO staff_role_permissions (role_id, permission_id)
 SELECT r.id, p.id
 FROM staff_roles r
 JOIN permissions p ON p.code IN (
-    'customers.view', 'products.view', 'inventory.view', 'orders.view', 'pos.sale'
+    'customers.view', 'products.view', 'inventory.view', 'orders.view', 'pos.sale', 'notes.manage'
 )
 WHERE r.slug = 'cashier'
 ON CONFLICT DO NOTHING;

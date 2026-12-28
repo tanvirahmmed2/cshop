@@ -129,7 +129,7 @@ export async function getAdminSession() {
   const res = await query(
     `SELECT s.id AS session_id, s.expires_at, s.is_two_factor_verified,
             a.id, a.role_id, a.employee_code, a.full_name, a.email, a.phone, a.username,
-            a.avatar_url, a.designation, a.is_super_admin, a.status, a.is_active, a.is_locked,
+            a.designation, a.is_super_admin, a.status, a.is_active, a.is_locked,
             r.name AS role_name, r.slug AS role_slug
      FROM admin_sessions s
      INNER JOIN admins a ON a.id = s.admin_id

@@ -1,110 +1,133 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
-
-const WRITABLE_COLUMNS = [];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 }
+
+const createSchema = z.object({
+  branch_id: z.string().uuid().nullable().optional(),
+  shareholder_id: z.string().uuid().nullable().optional(),
+  balance_id: z.string().uuid().nullable().optional(),
+  withdrawal_type: z.enum(['profit_share', 'dividend', 'owner_draw', 'capital_return', 'branch_cash_out', 'refund', 'other']).default('profit_share'),
+  amount: z.coerce.number().positive(),
+  payment_method: z.string().trim().max(30).optional().or(z.literal('')),
+  reason: z.string().trim().max(1000).optional().or(z.literal('')),
+  notes: z.string().trim().max(1000).optional().or(z.literal('')),
+});
+
+const patchSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(['approved', 'rejected', 'processing', 'completed', 'cancelled']),
+  rejection_reason: z.string().trim().max(1000).optional().or(z.literal('')),
+});
 
 export async function GET(request) {
   try {
-    const auth = await requireAdminPermission('withdrawals.manage');
+    const auth = await requireAdminPermission('shares.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
+    const status = (new URL(request.url).searchParams.get('status') || '').trim();
     const clauses = [];
     const params = [];
-    
-    
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(withdrawal_number AS TEXT) ILIKE $${params.length} OR CAST(withdrawal_type AS TEXT) ILIKE $${params.length} OR CAST(status AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM withdrawals WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, withdrawal_number, withdrawal_type, amount, currency, payment_method, status, requested_at FROM withdrawals WHERE ${where} ORDER BY requested_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    if (status) { params.push(status); clauses.push(`w.status = $${params.length}`); }
+    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const res = await query(
+      `SELECT w.id, w.withdrawal_number, w.branch_id, b.name AS branch_name, w.shareholder_id, sh.full_name AS shareholder_name,
+              w.withdrawal_type, w.amount, w.currency, w.payment_method, w.status, w.reason, w.rejection_reason,
+              w.requested_at, w.approved_at, w.completed_at, w.notes
+       FROM withdrawals w
+       LEFT JOIN branches b ON b.id = w.branch_id
+       LEFT JOIN shareholders sh ON sh.id = w.shareholder_id
+       ${whereSql}
+       ORDER BY w.requested_at DESC LIMIT 100`,
       params
     );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/withdrawals/route.js:GET]', err.message);
+    console.error('[api/admin/withdrawals:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
 export async function POST(request) {
   try {
-    const auth = await requireAdminPermission('withdrawals.manage');
+    const auth = await requireAdminPermission('shares.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
     const res = await query(
-      `INSERT INTO withdrawals (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, withdrawal_number, withdrawal_type, amount, currency, payment_method, status, requested_at`,
-      values
+      `INSERT INTO withdrawals (withdrawal_number, branch_id, shareholder_id, balance_id, requested_by, requested_by_type, withdrawal_type, amount, payment_method, status, reason, notes)
+       VALUES ($1,$2,$3,$4,$5,'admin',$6,$7,$8,'pending',$9,$10)
+       RETURNING id, withdrawal_number, amount, currency, withdrawal_type, status, requested_at`,
+      [makeCode('WDR'), d.branch_id || null, d.shareholder_id || null, d.balance_id || null, auth.admin.id, d.withdrawal_type, d.amount, d.payment_method || null, d.reason || null, d.notes || null]
     );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    await logAdminActivity({ account: auth.admin, module: 'withdrawals', action: 'create', entityType: 'withdrawals', entityId: res.rows[0].id, request });
+    return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/withdrawals/route.js:POST]', err.message);
+    console.error('[api/admin/withdrawals:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
-export async function DELETE(request) {
+export async function PATCH(request) {
   try {
-    const auth = await requireAdminPermission('withdrawals.manage');
+    const auth = await requireAdminPermission('shares.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`DELETE FROM withdrawals WHERE ${clauses.join(' AND ')}`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
+    const body = await request.json().catch(() => null);
+    const parsed = patchSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
+
+    const updated = await withTransaction(async (client) => {
+      const curRes = await client.query(`SELECT * FROM withdrawals WHERE id = $1 FOR UPDATE`, [d.id]);
+      const cur = curRes.rows[0];
+      if (!cur) return null;
+
+      const uRes = await client.query(
+        `UPDATE withdrawals
+         SET status = $1, rejection_reason = COALESCE($2, rejection_reason),
+             approved_by = CASE WHEN $1 IN ('approved','completed') THEN $3 ELSE approved_by END,
+             approved_by_type = CASE WHEN $1 IN ('approved','completed') THEN 'admin' ELSE approved_by_type END,
+             approved_at = CASE WHEN $1 IN ('approved','completed') AND approved_at IS NULL THEN NOW() ELSE approved_at END,
+             completed_at = CASE WHEN $1 = 'completed' THEN NOW() ELSE completed_at END,
+             updated_at = NOW()
+         WHERE id = $4 RETURNING *`,
+        [d.status, d.rejection_reason || null, auth.admin.id, d.id]
+      );
+
+      if (d.status === 'completed' && cur.status !== 'completed') {
+        if (cur.shareholder_id) {
+          await client.query(
+            `UPDATE shareholders SET total_withdrawn = total_withdrawn + $1, current_equity_balance = current_equity_balance - $1, updated_at = NOW() WHERE id = $2`,
+            [cur.amount, cur.shareholder_id]
+          );
+        }
+        if (cur.balance_id) {
+          const bRes = await client.query(`SELECT id, name, account_type, currency, current_balance FROM balances WHERE id = $1 FOR UPDATE`, [cur.balance_id]);
+          const bal = bRes.rows[0];
+          if (bal) {
+            const after = Number(bal.current_balance) - Number(cur.amount);
+            await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bal.id]);
+            await client.query(
+              `INSERT INTO balance_snapshots (balance_id, snapshot_code, snapshot_type, account_name, account_type, currency, balance_amount, total_withdrawn, reference_type, reference_id, captured_by, captured_by_type)
+               VALUES ($1,$2,'withdrawal',$3,$4,$5,$6,$7,'withdrawals',$8,$9,'admin')`,
+              [bal.id, makeCode('SNAP'), bal.name, bal.account_type, bal.currency, after, cur.amount, cur.id, auth.admin.id]
+            );
+          }
+        }
+      }
+      return uRes.rows[0];
+    });
+    if (!updated) return NextResponse.json({ ok: false, error: 'Withdrawal not found.' }, { status: 404 });
+    await logAdminActivity({ account: auth.admin, module: 'withdrawals', action: d.status, entityType: 'withdrawals', entityId: d.id, request });
+    return NextResponse.json({ ok: true, data: updated });
   } catch (err) {
-    console.error('[api/admin/withdrawals/route.js:DELETE]', err.message);
+    console.error('[api/admin/withdrawals:PATCH]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-

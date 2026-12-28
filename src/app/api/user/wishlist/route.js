@@ -1,51 +1,33 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireUser, logUserActivity } from '@/lib/middlewares/user';
+import { requireUser } from '@/lib/middlewares/user';
 
-const WRITABLE_COLUMNS = ["product_id","variant_id"];
+const createSchema = z.object({
+  product_id: z.string().uuid(),
+  variant_id: z.string().uuid().nullable().optional(),
+});
 
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
-
-export async function GET(request) {
+export async function GET() {
   try {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
-    const account = auth.user;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
-    const clauses = [];
-    const params = [];
-    
-    
-    
-    params.push(account.id); clauses.push(`user_id = $${params.length}`);
-    
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM wishlists WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, product_id, variant_id, created_at FROM wishlists WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
+    const res = await query(
+      `SELECT w.id, w.product_id, w.variant_id, w.created_at,
+              p.name AS product_name, p.slug AS product_slug,
+              COALESCE(pv.selling_price, (SELECT MIN(pv2.selling_price) FROM product_variants pv2 WHERE pv2.product_id = p.id AND pv2.deleted_at IS NULL)) AS price,
+              (SELECT img.image_url FROM product_variant_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1) AS image_url
+       FROM wishlists w
+       INNER JOIN products p ON p.id = w.product_id
+       LEFT JOIN product_variants pv ON pv.id = w.variant_id
+       WHERE w.user_id = $1 AND p.deleted_at IS NULL
+       ORDER BY w.created_at DESC`,
+      [auth.user.id]
     );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/user/wishlist/route.js:GET]', err.message);
+    console.error('[api/user/wishlist:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,36 +36,19 @@ export async function POST(request) {
   try {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
-    const account = auth.user;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    
-    data.user_id = account.id;
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const res = await query(
-      `INSERT INTO wishlists (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, product_id, variant_id, created_at`,
-      values
+      `INSERT INTO wishlists (user_id, product_id, variant_id)
+       VALUES ($1,$2,$3)
+       ON CONFLICT DO NOTHING
+       RETURNING id, product_id, variant_id, created_at`,
+      [auth.user.id, parsed.data.product_id, parsed.data.variant_id || null]
     );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    return NextResponse.json({ ok: true, message: 'Added to wishlist.', data: res.rows[0] || { added: true } }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/user/wishlist/route.js:POST]', err.message);
+    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Product not found.' }, { status: 400 });
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -92,19 +57,11 @@ export async function DELETE(request) {
   try {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
-    const account = auth.user;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    vals.push(account.id); clauses.push(`user_id = $${vals.length}`);
-    await query(`DELETE FROM wishlists WHERE ${clauses.join(' AND ')}`, vals);
+    const id = new URL(request.url).searchParams.get('id');
+    if (!id) return NextResponse.json({ ok: false, error: 'Wishlist id required.' }, { status: 400 });
+    await query(`DELETE FROM wishlists WHERE id = $1 AND user_id = $2`, [id, auth.user.id]);
     return NextResponse.json({ ok: true, data: { deleted: true } });
   } catch (err) {
-    console.error('[api/user/wishlist/route.js:DELETE]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-

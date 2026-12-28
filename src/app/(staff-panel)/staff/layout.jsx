@@ -5,7 +5,10 @@ import { StaffContextProvider } from '@/components/staff/Context';
 import StaffNavbar from '@/components/staff/panel/bars/Navbar';
 import StaffSidebar from '@/components/staff/panel/bars/Sidebar';
 
-export const metadata = { title: 'Staff Panel' };
+export const metadata = {
+  title: 'Staff Panel',
+  description: 'Monihari branch staff panel for POS billing, orders, customer support, and assigned branch tasks.',
+};
 export const instant = false;
 
 async function StaffAuthGate({ children }) {

@@ -1,51 +1,60 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
+import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
-const WRITABLE_COLUMNS = ["parent_id","name","description","image_url","is_featured","is_active","sort_order"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+function toSlug(v) {
+  return String(v || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
+const createSchema = z.object({
+  name: z.string().trim().min(2).max(150),
+  parent_id: z.string().uuid().nullable().optional(),
+  description: z.string().trim().max(2000).optional().or(z.literal('')),
+  meta_title: z.string().trim().max(255).optional().or(z.literal('')),
+  meta_description: z.string().trim().max(1000).optional().or(z.literal('')),
+  is_featured: z.boolean().default(false),
+  is_active: z.boolean().default(true),
+  sort_order: z.coerce.number().int().default(0),
+});
 
 export async function GET(request) {
   try {
     const auth = await requireAdminPermission('products.view');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
 
-    const clauses = [];
+    const { searchParams } = new URL(request.url);
+    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
+    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(searchParams.get('limit') || 50)) || 50));
+    const offset = (page - 1) * limit;
+
+    const clauses = ['c.deleted_at IS NULL'];
     const params = [];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(name AS TEXT) ILIKE $${params.length} OR CAST(slug AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM categories WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, parent_id, name, slug, description, image_url, is_featured, is_active, sort_order, created_at FROM categories WHERE ${where} ORDER BY sort_order ASC, name ASC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
+    if (search) {
+      params.push(`%${search}%`);
+      clauses.push(`(c.name ILIKE $${params.length} OR c.slug ILIKE $${params.length})`);
+    }
+    const whereSql = clauses.join(' AND ');
+    const [countRes, rowsRes] = await Promise.all([
+      query(`SELECT COUNT(*)::int AS total FROM categories c WHERE ${whereSql}`, params),
+      query(
+        `SELECT c.id, c.parent_id, p.name AS parent_name, c.name, c.slug, c.description,
+                c.image_url, c.image_public_id, c.is_featured, c.is_active, c.sort_order,
+                c.meta_title, c.meta_description, c.created_at
+         FROM categories c
+         LEFT JOIN categories p ON p.id = c.parent_id
+         WHERE ${whereSql}
+         ORDER BY c.sort_order ASC, c.name ASC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+    ]);
     const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: rowsRes.rows, meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/category/route.js:GET]', err.message);
+    console.error('[api/admin/category:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,36 +63,23 @@ export async function POST(request) {
   try {
     const auth = await requireAdminPermission('categories.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
+
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
 
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    if (body.name) data.slug = toSlug(body.slug || body.name);
-    
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
     const res = await query(
-      `INSERT INTO categories (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, parent_id, name, slug, description, image_url, is_featured, is_active, sort_order, created_at`,
-      values
+      `INSERT INTO categories (parent_id, name, slug, description, meta_title, meta_description, is_featured, is_active, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       RETURNING id, parent_id, name, slug, description, image_url, image_public_id, is_featured, is_active, sort_order, meta_title, meta_description, created_at`,
+      [d.parent_id || null, d.name, toSlug(d.name), d.description || null, d.meta_title || null, d.meta_description || null, d.is_featured, d.is_active, d.sort_order]
     );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    await logAdminActivity({ account: auth.admin, module: 'category', action: 'create', entityType: 'categories', entityId: res.rows[0].id, description: `Created category ${res.rows[0].name}`, request });
+    return NextResponse.json({ ok: true, message: 'Category saved.', data: res.rows[0] }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/category/route.js:POST]', err.message);
+    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Category slug already exists.' }, { status: 409 });
+    console.error('[api/admin/category:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -92,19 +88,15 @@ export async function DELETE(request) {
   try {
     const auth = await requireAdminPermission('categories.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`UPDATE categories SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
+    if (!id) return NextResponse.json({ ok: false, error: 'Category id required.' }, { status: 400 });
+    const res = await query(`UPDATE categories SET deleted_at = NOW(), is_active = FALSE WHERE id = $1 AND deleted_at IS NULL RETURNING id, name`, [id]);
+    if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Category not found.' }, { status: 404 });
+    await logAdminActivity({ account: auth.admin, module: 'category', action: 'delete', entityType: 'categories', entityId: id, description: `Deleted category ${res.rows[0].name}`, request });
     return NextResponse.json({ ok: true, data: { deleted: true } });
   } catch (err) {
-    console.error('[api/admin/category/route.js:DELETE]', err.message);
+    console.error('[api/admin/category:DELETE]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-

@@ -1,106 +1,71 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useEffect, useState } from 'react';
 
-export default function Page() {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+export default function UserSettingsPage() {
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', gender: '', date_of_birth: '' });
+  const [pwd, setPwd] = useState({ current_password: '', new_password: '', confirm_password: '' });
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/user/settings?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
-
   useEffect(() => {
-    load();
-  }, [load]);
+    fetch('/api/user/settings').then((r) => r.json()).then((j) => {
+      if (j?.ok && j.data) setForm({
+        full_name: j.data.full_name || '',
+        email: j.data.email || '',
+        phone: j.data.phone || '',
+        gender: j.data.gender || '',
+        date_of_birth: j.data.date_of_birth ? String(j.data.date_of_birth).slice(0, 10) : '',
+      });
+    });
+  }, []);
+
+  async function saveProfile(e) {
+    e.preventDefault();
+    setNotice(''); setError('');
+    const r = await fetch('/api/user/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'profile', ...form }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) { setError(j.error || 'Could not save profile.'); return; }
+    setNotice('Profile saved.');
+  }
+
+  async function changePassword(e) {
+    e.preventDefault();
+    setNotice(''); setError('');
+    if (pwd.new_password !== pwd.confirm_password) { setError('Passwords do not match.'); return; }
+    const r = await fetch('/api/user/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'password', current_password: pwd.current_password, new_password: pwd.new_password }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) { setError(j.error || 'Password update failed.'); return; }
+    setNotice('Password changed successfully.'); setPwd({ current_password: '', new_password: '', confirm_password: '' });
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Settings</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage settings records.</p>
+    <div className="space-y-5 w-full">
+      <h1 className="text-2xl font-semibold">Account Settings</h1>
+      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+
+      <form onSubmit={saveProfile} className="magic-card p-6 space-y-4">
+        <h2 className="font-semibold">Profile Details</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <input required placeholder="Full Name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
+          <input disabled value={form.email} className="input-style min-w-0 opacity-70" />
+          <input placeholder="Phone (links walk-in POS orders)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
+          <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })} className="input-style min-w-0"><option value="">Gender</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option><option value="prefer_not_to_say">Prefer not to say</option></select>
+          <input type="date" value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} className="input-style min-w-0" />
         </div>
-        
-      </div>
+        <button type="submit" className="magic-btn-primary cursor-pointer">Save Profile</button>
+      </form>
 
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search settings..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
+      <form onSubmit={changePassword} className="magic-card p-6 space-y-4">
+        <h2 className="font-semibold">Change Password</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <input required type="password" placeholder="Current Password" value={pwd.current_password} onChange={(e) => setPwd({ ...pwd, current_password: e.target.value })} className="input-style min-w-0" />
+          <input required type="password" placeholder="New Password (8+ chars)" value={pwd.new_password} onChange={(e) => setPwd({ ...pwd, new_password: e.target.value })} className="input-style min-w-0" />
+          <input required type="password" placeholder="Confirm New Password" value={pwd.confirm_password} onChange={(e) => setPwd({ ...pwd, confirm_password: e.target.value })} className="input-style min-w-0" />
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Group</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Key</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Public</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={3} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={3} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.setting_group ?? '—'}</td>
-                    <td className="px-4 py-3">{row.setting_key ?? '—'}</td>
-                    <td className="px-4 py-3"><span className={row.is_public ? 'magic-pill magic-pill-secondary' : 'magic-pill'}>{row.is_public ? 'Active' : 'Inactive'}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
-          </div>
-        ) : null}
-      </div>
+        <button type="submit" className="magic-btn-primary cursor-pointer">Update Password</button>
+      </form>
     </div>
   );
 }
-

@@ -16,7 +16,6 @@ export default function BranchForm({ initialData = {}, endpoint = '/api/admin/br
     postal_code: initialData.postal_code || '',
     country: initialData.country || 'Bangladesh',
     is_main: Boolean(initialData.is_main),
-    is_warehouse: Boolean(initialData.is_warehouse),
     is_pos_enabled: initialData.is_pos_enabled !== undefined ? Boolean(initialData.is_pos_enabled) : true,
     is_active: initialData.is_active !== undefined ? Boolean(initialData.is_active) : true,
   });
@@ -49,21 +48,20 @@ export default function BranchForm({ initialData = {}, endpoint = '/api/admin/br
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <input required placeholder="Branch Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style" />
-        <input placeholder="Branch Code (auto if empty)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="input-style" />
-        <input type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style" />
-        <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style" />
+        <input required placeholder="Branch Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
+        <input placeholder="Branch Code (auto if empty)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="input-style min-w-0" />
+        <input type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style min-w-0" />
+        <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
         <input placeholder="Address Line 1" value={form.address_line_1} onChange={(e) => setForm({ ...form, address_line_1: e.target.value })} className="input-style sm:col-span-2" />
-        <input placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input-style" />
-        <input placeholder="State / Division" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className="input-style" />
-        <input placeholder="Postal Code" value={form.postal_code} onChange={(e) => setForm({ ...form, postal_code: e.target.value })} className="input-style" />
-        <input placeholder="Country" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="input-style" />
+        <input placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input-style min-w-0" />
+        <input placeholder="State / Division" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className="input-style min-w-0" />
+        <input placeholder="Postal Code" value={form.postal_code} onChange={(e) => setForm({ ...form, postal_code: e.target.value })} className="input-style min-w-0" />
+        <input placeholder="Country" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} className="input-style min-w-0" />
       </div>
       <div className="flex flex-wrap gap-5 text-sm text-[var(--fg-muted)]">
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_main} onChange={(e) => setForm({ ...form, is_main: e.target.checked })} /> Main Branch</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_warehouse} onChange={(e) => setForm({ ...form, is_warehouse: e.target.checked })} /> Warehouse</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_pos_enabled} onChange={(e) => setForm({ ...form, is_pos_enabled: e.target.checked })} /> POS Enabled</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Active</label>
       </div>

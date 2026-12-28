@@ -4,7 +4,10 @@ import { getUserSession } from '@/lib/middlewares/user';
 import UserSidebar from '@/components/user/panel/bars/Sidebar';
 import UserFooter from '@/components/user/panel/bars/Footer';
 
-export const metadata = { title: 'My Account' };
+export const metadata = {
+  title: 'My Account',
+  description: 'Manage your Monihari orders, payments, reviews, wishlist, support tickets, and account settings.',
+};
 export const instant = false;
 
 async function UserAuthGate({ children, params }) {

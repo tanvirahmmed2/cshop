@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { query } from '@/lib/database/db';
 import {
   createUserSession,
-  getUserPermissions,
   getUserSession,
   logUserLogin,
   revokeUserSession,
@@ -70,9 +69,17 @@ export async function POST(request) {
       `UPDATE users SET failed_login_attempts = 0, is_locked = FALSE, locked_until = NULL, last_login_at = NOW(), last_login_ip = $1 WHERE id = $2`,
       [ip, account.id]
     );
+    if (account.phone) {
+      const custRes = await query(
+        `UPDATE customers SET user_id = $1, updated_at = NOW() WHERE phone = $2 AND user_id IS NULL RETURNING id`,
+        [account.id, account.phone]
+      ).catch(() => ({ rows: [] }));
+      if (custRes.rows[0]) {
+        await query(`UPDATE orders SET user_id = $1, updated_at = NOW() WHERE customer_id = $2 AND user_id IS NULL`, [account.id, custRes.rows[0].id]).catch(() => {});
+      }
+    }
     const { sessionId, expiresAt } = await createUserSession(account.id, request);
     await logUserLogin({ accountId: account.id, identifier, status: 'success', sessionId, request });
-    const permissions = [];
     return NextResponse.json({
       ok: true,
       data: {
@@ -82,8 +89,6 @@ export async function POST(request) {
         phone: account.phone,
         username: account.username,
         panel: 'user',
-        branch_id: account.branch_id || null,
-        permissions,
         session_expires_at: expiresAt,
       },
     });

@@ -1,108 +1,46 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 
-export default function Page() {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+export default function StaffMetaChatsPage() {
+  const [chats, setChats] = useState([]);
+  const [activeId, setActiveId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [body, setBody] = useState('');
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const loadList = useCallback(async () => {
     setError('');
-    try {
-      const res = await fetch(`/api/staff/meta-chats?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
+    const r = await fetch('/api/staff/meta-chats');
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) setChats(j.data || []); else setError(j.error || 'Access denied.');
+  }, []);
+  const loadThread = useCallback(async (id) => {
+    setActiveId(id);
+    const r = await fetch(`/api/staff/meta-chats?chat_id=${id}`);
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) setMessages(j.data?.messages || []);
+  }, []);
+  useEffect(() => { loadList(); }, [loadList]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  async function send(e) {
+    e.preventDefault();
+    if (!activeId || !body.trim()) return;
+    const r = await fetch('/api/staff/meta-chats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ meta_chat_id: activeId, body: body.trim() }) });
+    if (r.ok) { setBody(''); loadThread(activeId); loadList(); }
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Meta Chats</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage meta chats records.</p>
+    <div className="space-y-5 w-full">
+      <h1 className="text-2xl font-semibold">Meta Chats</h1>
+      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="magic-card p-3 space-y-2">{chats.map((c) => (<button key={c.id} type="button" onClick={() => loadThread(c.id)} className={`w-full text-left p-3 rounded border cursor-pointer ${activeId === c.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)]'}`}><p className="font-semibold text-xs">{c.external_name || c.external_thread_id} · {c.platform}</p><p className="text-xs text-[var(--fg-muted)] truncate">{c.last_message_preview || '—'}</p></button>))}</div>
+        <div className="magic-card p-4 lg:col-span-2 flex flex-col gap-3">
+          <div className="flex-1 space-y-2 max-h-96 overflow-y-auto">{messages.map((m) => (<div key={m.id} className={`rounded px-3 py-2 text-sm max-w-[80%] ${m.direction === 'inbound' ? 'bg-[var(--surface-muted)]' : 'bg-[var(--primary)] text-white ml-auto'}`}>{m.body}</div>))}</div>
+          {activeId ? <form onSubmit={send} className="flex gap-2"><input value={body} onChange={(e) => setBody(e.target.value)} placeholder="Reply..." className="input-style min-w-0 flex-1" /><button type="submit" className="magic-btn-primary cursor-pointer">Send</button></form> : <p className="text-sm text-[var(--fg-muted)]">Select a conversation.</p>}
         </div>
-        
-      </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search meta chats..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Platform</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Name</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Unread</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.platform ?? '—'}</td>
-                    <td className="px-4 py-3">{row.external_name ?? '—'}</td>
-                    <td className="px-4 py-3">{row.unread_count ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
-          </div>
-        ) : null}
       </div>
     </div>
   );
 }
-

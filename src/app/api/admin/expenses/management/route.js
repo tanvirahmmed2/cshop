@@ -1,51 +1,42 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
-
-const WRITABLE_COLUMNS = ["expense_group","category_name","title","description","amount","expense_date"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 }
+
+const schema = z.object({
+  branch_id: z.string().uuid().nullable().optional(),
+  category_name: z.string().trim().max(120).optional().or(z.literal('')),
+  title: z.string().trim().min(2).max(200),
+  description: z.string().trim().max(2000).optional().or(z.literal('')),
+  amount: z.coerce.number().positive(),
+  expense_date: z.string().optional(),
+  reference_no: z.string().trim().max(120).optional().or(z.literal('')),
+});
 
 export async function GET(request) {
   try {
     const auth = await requireAdminPermission('expenses.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
-    const clauses = [];
+    const branchId = (new URL(request.url).searchParams.get('branch_id') || '').trim();
+    const clauses = ["e.deleted_at IS NULL", "e.expense_group = 'management'"];
     const params = [];
-    clauses.push('deleted_at IS NULL');
-    clauses.push("expense_group = 'management'");
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(expense_number AS TEXT) ILIKE $${params.length} OR CAST(title AS TEXT) ILIKE $${params.length} OR CAST(category_name AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM expenses WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, expense_number, branch_id, expense_group, category_name, title, amount, expense_date, status, created_at FROM expenses WHERE ${where} ORDER BY expense_date DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    if (branchId) { params.push(branchId); clauses.push(`e.branch_id = $${params.length}`); }
+    const res = await query(
+      `SELECT e.id, e.expense_number, e.branch_id, b.name AS branch_name, e.expense_group, e.category_name,
+              e.title, e.description, e.amount, e.currency, e.expense_date, e.reference_no, e.status, e.created_at
+       FROM expenses e LEFT JOIN branches b ON b.id = e.branch_id
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY e.expense_date DESC, e.created_at DESC LIMIT 100`,
       params
     );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/expenses/management/route.js:GET]', err.message);
+    console.error('[api/admin/expenses/management:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,57 +45,40 @@ export async function POST(request) {
   try {
     const auth = await requireAdminPermission('expenses.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
 
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    if (!data.expense_number) data.expense_number = makeCode('EXP');
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO expenses (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, expense_number, branch_id, expense_group, category_name, title, amount, expense_date, status, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    const expense = await withTransaction(async (client) => {
+      const balRes = await client.query(
+        `SELECT id, name, account_type, currency, current_balance FROM balances
+         WHERE (branch_id = $1 OR branch_id IS NULL) AND is_active = TRUE
+         ORDER BY (branch_id = $1) DESC, is_default DESC LIMIT 1 FOR UPDATE`,
+        [d.branch_id || null]
+      );
+      const bal = balRes.rows[0] || null;
+      const eRes = await client.query(
+        `INSERT INTO expenses (expense_number, branch_id, expense_group, category_name, title, description, amount, expense_date, reference_no, balance_id, status, created_by, created_by_type)
+         VALUES ($1,$2,'management',$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8,$9,'approved',$10,'admin')
+         RETURNING id, expense_number, branch_id, expense_group, category_name, title, amount, currency, expense_date, status, created_at`,
+        [makeCode('EXP'), d.branch_id || null, d.category_name || null, d.title, d.description || null, d.amount, d.expense_date || null, d.reference_no || null, bal?.id || null, auth.admin.id]
+      );
+      if (bal) {
+        const after = Number(bal.current_balance) - d.amount;
+        await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bal.id]);
+        await client.query(
+          `INSERT INTO balance_snapshots (balance_id, snapshot_code, snapshot_type, account_name, account_type, currency, balance_amount, reference_type, reference_id, captured_by, captured_by_type)
+           VALUES ($1,$2,'expense',$3,$4,$5,$6,'expenses',$7,$8,'admin')`,
+          [bal.id, makeCode('SNAP'), bal.name, bal.account_type, bal.currency, after, eRes.rows[0].id, auth.admin.id]
+        );
+      }
+      return eRes.rows[0];
+    });
+    await logAdminActivity({ account: auth.admin, branchId: d.branch_id || null, module: 'expenses', action: 'create', entityType: 'expenses', entityId: expense.id, request });
+    return NextResponse.json({ ok: true, data: expense }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/expenses/management/route.js:POST]', err.message);
+    console.error('[api/admin/expenses/management:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireAdminPermission('expenses.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`UPDATE expenses SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/expenses/management/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

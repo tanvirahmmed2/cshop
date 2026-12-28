@@ -126,7 +126,7 @@ export async function getStaffSession() {
   const res = await query(
     `SELECT s.id AS session_id, s.expires_at, s.is_two_factor_verified,
             st.id, st.role_id, st.branch_id, st.manager_id, st.employee_code, st.full_name,
-            st.email, st.phone, st.username, st.avatar_url, st.designation, st.status, st.is_active, st.is_locked,
+            st.email, st.phone, st.username, st.designation, st.status, st.is_active, st.is_locked,
             r.name AS role_name, r.slug AS role_slug, b.name AS branch_name, b.code AS branch_code
      FROM staff_sessions s
      INNER JOIN staff st ON st.id = s.staff_id

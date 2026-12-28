@@ -3,106 +3,39 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 
-export default function Page() {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [error, setError] = useState('');
-
+export default function AdminManagerPermissionsPage() {
+  const [roles, setRoles] = useState([]);
+  const [permissions, setPermissions] = useState([]);
+  const [notice, setNotice] = useState('');
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/admin/managers/permissions?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
+    const res = await fetch('/api/admin/managers/permissions');
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.ok) { setRoles(json.data || []); setPermissions(json.meta?.permissions || []); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  async function togglePerm(role, permId) {
+    const has = (role.permission_ids || []).includes(permId);
+    const next = has ? role.permission_ids.filter((id) => id !== permId) : [...(role.permission_ids || []), permId];
+    const res = await fetch('/api/admin/managers/permissions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role_id: role.id, permission_ids: next }) });
+    if (res.ok) { setNotice(`Updated ${role.name} permissions.`); load(); }
+  }
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Permissions</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage permissions records.</p>
-        </div>
-        
-      </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search permissions..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Code</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Name</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Email</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.employee_code ?? '—'}</td>
-                    <td className="px-4 py-3">{row.full_name ?? '—'}</td>
-                    <td className="px-4 py-3">{row.email ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
+    <div className="space-y-5 w-full">
+      <div className="flex justify-between items-center"><h1 className="text-2xl font-semibold">Manager Permissions</h1><Link href="/admin/managers" className="magic-btn-secondary">Back to Managers</Link></div>
+      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {roles.map((r) => (
+        <div key={r.id} className="magic-card p-5 space-y-3">
+          <h2 className="font-semibold">{r.name}</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            {permissions.map((p) => (
+              <label key={p.id} className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" checked={(r.permission_ids || []).includes(p.id)} onChange={() => togglePerm(r, p.id)} />
+                <span className="font-mono truncate">{p.code}</span>
+              </label>
+            ))}
           </div>
-        ) : null}
-      </div>
+        </div>
+      ))}
     </div>
   );
 }
-

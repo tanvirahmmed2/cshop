@@ -1,108 +1,88 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 
-export default function Page() {
-  const [rows, setRows] = useState([]);
+export default function AdminLiveChatsPage() {
+  const [chats, setChats] = useState([]);
+  const [activeId, setActiveId] = useState(null);
+  const [activeChat, setActiveChat] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [reply, setReply] = useState('');
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
+  const loadList = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
-      const res = await fetch(`/api/admin/live-chats?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
+      const res = await fetch('/api/admin/live-chats');
       const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
+      if (res.ok && json.ok) setChats(json.data || []);
+    } finally { setLoading(false); }
+  }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const loadThread = useCallback(async (id) => {
+    setActiveId(id);
+    const res = await fetch(`/api/admin/live-chats?chat_id=${id}`);
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.ok) {
+      setActiveChat(json.data?.chat || null);
+      setMessages(json.data?.messages || []);
+    }
+  }, []);
+
+  useEffect(() => { loadList(); }, [loadList]);
+
+  async function sendReply(e) {
+    e.preventDefault();
+    if (!activeId || !reply.trim()) return;
+    const res = await fetch('/api/admin/live-chats', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: activeId, message: reply.trim() }),
+    });
+    if (res.ok) { setReply(''); loadThread(activeId); loadList(); }
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Live Chats</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage live chats records.</p>
-        </div>
-        
+    <div className="space-y-5 w-full">
+      <div>
+        <h1 className="text-2xl font-semibold text-[var(--fg)]">Live Chats (24h Anonymous Sessions)</h1>
+        <p className="text-sm text-[var(--fg-muted)]">Guests chat without login for 24 hours; IP and device info are logged.</p>
       </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search live chats..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[60vh]">
+        <div className="magic-card p-3 space-y-2 overflow-y-auto max-h-[70vh]">
+          {loading ? <div className="p-6 text-center"><span className="loader loader-sm" /></div> : chats.length === 0 ? (
+            <p className="p-4 text-sm text-[var(--fg-muted)]">No live chats yet.</p>
+          ) : chats.map((c) => (
+            <button key={c.id} type="button" onClick={() => loadThread(c.id)} className={`w-full text-left rounded-md p-3 border cursor-pointer ${activeId === c.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)] hover:bg-[var(--surface-hover)]'}`}>
+              <div className="flex justify-between text-xs"><span className="font-semibold">{c.guest_name || 'Guest'}</span><span className="magic-pill">{c.status}</span></div>
+              <p className="text-[11px] font-mono text-[var(--fg-subtle)] mt-0.5">IP: {c.ip_address || 'unknown'}</p>
+              <p className="text-xs text-[var(--fg-muted)] truncate mt-1">{c.last_message || '—'}</p>
+            </button>
+          ))}
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Visitor</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Email</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Started</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.guest_name ?? '—'}</td>
-                    <td className="px-4 py-3">{row.guest_email ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
-                    <td className="px-4 py-3 text-[var(--fg-muted)]">{row.created_at ? new Date(row.created_at).toLocaleDateString() : '—'}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+        <div className="magic-card p-4 lg:col-span-2 flex flex-col justify-between gap-4">
+          {!activeChat ? <p className="text-sm text-[var(--fg-muted)] m-auto">Select a chat thread to inspect IP/device info and reply.</p> : (
+            <>
+              <div className="border-b border-[var(--border)] pb-3 text-xs text-[var(--fg-muted)] flex flex-wrap gap-3 justify-between">
+                <div><strong className="text-[var(--fg)]">{activeChat.guest_name || 'Anonymous Guest'}</strong> · IP: <span className="font-mono">{activeChat.ip_address || '—'}</span></div>
+                <div>Expires: {activeChat.expires_at ? new Date(activeChat.expires_at).toLocaleString() : '—'}</div>
+                <div className="w-full truncate">Device: {activeChat.user_agent || '—'}</div>
+              </div>
+              <div className="flex-1 overflow-y-auto space-y-2 max-h-96 pr-1">
+                {messages.map((m) => (
+                  <div key={m.id} className={`rounded-lg px-3 py-2 text-sm max-w-[80%] ${m.sender_type === 'guest' ? 'bg-[var(--surface-muted)] text-[var(--fg)]' : 'bg-[var(--primary)] text-white ml-auto'}`}>
+                    <p className="text-[10px] opacity-75 uppercase mb-0.5">{m.sender_type}</p>
+                    <p>{m.message}</p>
+                  </div>
+                ))}
+              </div>
+              <form onSubmit={sendReply} className="flex gap-2">
+                <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Type reply..." className="input-style min-w-0 flex-1" />
+                <button type="submit" className="magic-btn-primary cursor-pointer">Send</button>
+              </form>
+            </>
+          )}
         </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
-          </div>
-        ) : null}
       </div>
     </div>
   );
 }
-

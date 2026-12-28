@@ -1,110 +1,66 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 
-export default function Page() {
+export default function ManagerPurchasesPage() {
   const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [suppliers, setSuppliers] = useState([]);
+  const [variants, setVariants] = useState([]);
+  const [form, setForm] = useState({ supplier_id: '', status_code: 'received', reference_no: '', paid_amount: 0 });
+  const [items, setItems] = useState([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/manager/purchases?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
+    const r = await fetch('/api/manager/purchases');
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { setRows(j.data || []); setSuppliers(j.meta?.suppliers || []); setVariants(j.meta?.variants || []); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
+  async function onSubmit(e) {
+    e.preventDefault();
+    setError(''); setNotice('');
+    const r = await fetch('/api/manager/purchases', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...form, paid_amount: Number(form.paid_amount || 0), items: items.map((i) => ({ ...i, ordered_quantity: Number(i.ordered_quantity), unit_cost: Number(i.unit_cost) })) }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) { setError(j.error || 'Could not create purchase.'); return; }
+    setNotice('Purchase recorded and branch stock updated.');
+    setItems([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
     load();
-  }, [load]);
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Purchases</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage purchases records.</p>
+    <div className="space-y-5 w-full">
+      <h1 className="text-2xl font-semibold">Branch Purchases</h1>
+      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <select required value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className="input-style min-w-0"><option value="">Supplier *</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.company_name}</option>)}</select>
+          <select value={form.status_code} onChange={(e) => setForm({ ...form, status_code: e.target.value })} className="input-style min-w-0"><option value="received">Received</option><option value="ordered">Ordered</option><option value="pending">Pending</option></select>
+          <input type="number" step="0.01" placeholder="Paid Amount" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} className="input-style min-w-0" />
         </div>
-        
-      </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search purchases..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">PO #</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Date</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Total</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Due</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Payment</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={5} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.purchase_number ?? '—'}</td>
-                    <td className="px-4 py-3 text-[var(--fg-muted)]">{row.purchase_date ? new Date(row.purchase_date).toLocaleDateString() : '—'}</td>
-                    <td className="px-4 py-3">৳{Number(row.total_amount || 0).toLocaleString()}</td>
-                    <td className="px-4 py-3">৳{Number(row.due_amount || 0).toLocaleString()}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
+        {items.map((it, i) => (
+          <div key={i} className="grid grid-cols-1 md:grid-cols-4 gap-2">
+            <select required value={it.variant_id} onChange={(e) => { const v = variants.find((x) => x.variant_id === e.target.value); setItems((p) => p.map((x, idx) => idx === i ? { ...x, variant_id: e.target.value, unit_cost: v ? Number(v.cost_price || 0) : 0 } : x)); }} className="input-style min-w-0 md:col-span-2"><option value="">Select Product Variant *</option>{variants.map((v) => <option key={v.variant_id} value={v.variant_id}>{v.product_name} — {v.variant_name} ({v.sku})</option>)}</select>
+            <input required type="number" min="1" value={it.ordered_quantity} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, ordered_quantity: e.target.value } : x))} className="input-style min-w-0" />
+            <input required type="number" step="0.01" value={it.unit_cost} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, unit_cost: e.target.value } : x))} className="input-style min-w-0" />
           </div>
-        ) : null}
+        ))}
+        <div className="flex justify-between">
+          <button type="button" onClick={() => setItems((p) => [...p, { variant_id: '', ordered_quantity: 1, unit_cost: 0 }])} className="magic-btn-secondary cursor-pointer">+ Add Variant</button>
+          <button type="submit" className="magic-btn-primary cursor-pointer">Save Purchase</button>
+        </div>
+      </form>
+      <div className="magic-card overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]"><tr><th className="px-4 py-3">Purchase #</th><th className="px-4 py-3">Supplier</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Due</th></tr></thead>
+          <tbody className="divide-y divide-[var(--border)]">{rows.map((p) => (<tr key={p.id}><td className="px-4 py-2.5 font-mono text-xs">{p.purchase_number}</td><td className="px-4 py-2.5">{p.supplier_name}</td><td className="px-4 py-2.5 text-xs">{p.status_name}</td><td className="px-4 py-2.5">৳{Number(p.total_amount).toFixed(2)}</td><td className="px-4 py-2.5">৳{Number(p.due_amount).toFixed(2)}</td></tr>))}</tbody>
+        </table>
       </div>
     </div>
   );
 }
-

@@ -1,51 +1,35 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireManagerPermission, requireManager, logManagerActivity } from '@/lib/middlewares/manager';
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { hashManagerPassword, requireManagerPermission } from '@/lib/middlewares/manager';
 
-const WRITABLE_COLUMNS = ["designation","salary","shift","status","is_active"];
+const createSchema = z.object({
+  role_id: z.string().uuid(),
+  full_name: z.string().trim().min(2).max(150),
+  email: z.string().trim().email(),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  password: z.string().min(6),
+  designation: z.string().trim().max(120).optional().or(z.literal('')),
+  salary: z.coerce.number().min(0).default(0),
+});
 
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
-
-export async function GET(request) {
+export async function GET() {
   try {
     const auth = await requireManagerPermission('staff.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
-    const clauses = [];
-    const params = [];
-    clauses.push('deleted_at IS NULL');
-    
-    params.push(account.branch_id); clauses.push(`branch_id = $${params.length}`);
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(full_name AS TEXT) ILIKE $${params.length} OR CAST(email AS TEXT) ILIKE $${params.length} OR CAST(phone AS TEXT) ILIKE $${params.length} OR CAST(employee_code AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM staff WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, role_id, branch_id, employee_code, full_name, email, phone, designation, salary, shift, status, is_active, created_at FROM staff WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    const branchId = auth.manager.branch_id;
+    const [rowsRes, rolesRes] = await Promise.all([
+      query(
+        `SELECT s.id, s.full_name, s.email, s.phone, s.designation, s.salary, s.status, r.name AS role_name
+         FROM staff s LEFT JOIN staff_roles r ON r.id = s.role_id
+         WHERE s.branch_id = $1 AND s.deleted_at IS NULL ORDER BY s.created_at DESC`,
+        [branchId]
+      ),
+      query(`SELECT id, name FROM staff_roles ORDER BY name ASC`),
+    ]);
+    return NextResponse.json({ ok: true, data: rowsRes.rows, meta: { roles: rolesRes.rows } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/manager/staffs/route.js:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,57 +38,26 @@ export async function POST(request) {
   try {
     const auth = await requireManagerPermission('staff.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 400 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    data.branch_id = account.branch_id;
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO staff (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, role_id, branch_id, employee_code, full_name, email, phone, designation, salary, shift, status, is_active, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
+    const hash = await hashManagerPassword(d.password);
+    const created = await withTransaction(async (client) => {
+      const r = await client.query(
+        `INSERT INTO staff (branch_id, manager_id, role_id, full_name, email, phone, password, designation, salary, status, is_active, created_by, created_by_type)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',TRUE,$2,'manager')
+         RETURNING id, branch_id, full_name, email, phone, designation, salary, status`,
+        [branchId, auth.manager.id, d.role_id, d.full_name, d.email.toLowerCase(), d.phone || null, hash, d.designation || null, d.salary]
+      );
+      await client.query(`INSERT INTO staff_branches (staff_id, branch_id, is_primary, assigned_by, assigned_by_type) VALUES ($1,$2,TRUE,$3,'manager') ON CONFLICT DO NOTHING`, [r.rows[0].id, branchId, auth.manager.id]);
+      return r.rows[0];
+    });
+    return NextResponse.json({ ok: true, data: created }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/manager/staffs/route.js:POST]', err.message);
+    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Email or phone already exists.' }, { status: 409 });
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireManagerPermission('staff.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.manager;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    vals.push(account.branch_id); clauses.push(`branch_id = $${vals.length}`);
-    
-    await query(`UPDATE staff SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/manager/staffs/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

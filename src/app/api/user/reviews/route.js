@@ -1,51 +1,35 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireUser, logUserActivity } from '@/lib/middlewares/user';
+import { logUserActivity, requireUser } from '@/lib/middlewares/user';
 
-const WRITABLE_COLUMNS = ["product_id","rating","title","comment"];
+const createSchema = z.object({
+  product_id: z.string().uuid('Please select a product.'),
+  rating: z.coerce.number().int().min(1).max(5),
+  title: z.string().trim().max(150).optional().or(z.literal('')),
+  comment: z.string().trim().min(3, 'Review comment is required.').max(2000),
+});
 
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
-
-export async function GET(request) {
+export async function GET() {
   try {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
-    const account = auth.user;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
-
-    const clauses = [];
-    const params = [];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    params.push(account.id); clauses.push(`user_id = $${params.length}`);
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(reviewer_name AS TEXT) ILIKE $${params.length} OR CAST(title AS TEXT) ILIKE $${params.length} OR CAST(comment AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM reviews WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, product_id, reviewer_name, rating, title, comment, is_verified_purchase, status, created_at FROM reviews WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    const [reviewsRes, productsRes] = await Promise.all([
+      query(
+        `SELECT r.id, r.product_id, p.name AS product_name, p.slug AS product_slug,
+                r.reviewer_name, r.rating, r.title, r.comment, r.is_verified_purchase, r.status, r.created_at
+         FROM reviews r
+         LEFT JOIN products p ON p.id = r.product_id
+         WHERE r.user_id = $1 AND r.deleted_at IS NULL
+         ORDER BY r.created_at DESC`,
+        [auth.user.id]
+      ),
+      query(`SELECT id, name, slug FROM products WHERE deleted_at IS NULL AND status = 'active' ORDER BY name ASC LIMIT 100`),
+    ]);
+    return NextResponse.json({ ok: true, data: reviewsRes.rows, meta: { products: productsRes.rows } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/user/reviews/route.js:GET]', err.message);
+    console.error('[api/user/reviews:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -54,36 +38,31 @@ export async function POST(request) {
   try {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
-    const account = auth.user;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
 
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    
-    data.user_id = account.id;
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO reviews (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, product_id, reviewer_name, rating, title, comment, is_verified_purchase, status, created_at`,
-      values
+    const purchasedRes = await query(
+      `SELECT 1 FROM order_items oi
+       INNER JOIN orders o ON o.id = oi.order_id
+       WHERE oi.product_id = $1 AND (o.user_id = $2 OR o.customer_id IN (SELECT id FROM customers WHERE user_id = $2))
+       LIMIT 1`,
+      [d.product_id, auth.user.id]
     );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    const isVerified = purchasedRes.rowCount > 0;
+
+    const res = await query(
+      `INSERT INTO reviews (product_id, user_id, reviewer_name, rating, title, comment, is_verified_purchase, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'approved')
+       RETURNING id, product_id, reviewer_name, rating, title, comment, is_verified_purchase, status, created_at`,
+      [d.product_id, auth.user.id, auth.user.full_name, d.rating, d.title || null, d.comment, isVerified]
+    );
+    await logUserActivity({ account: auth.user, module: 'reviews', action: 'create', entityType: 'reviews', entityId: res.rows[0].id, request });
+    return NextResponse.json({ ok: true, message: 'Review submitted.', data: res.rows[0] }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/user/reviews/route.js:POST]', err.message);
+    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Product not found.' }, { status: 400 });
+    console.error('[api/user/reviews:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
@@ -92,19 +71,12 @@ export async function DELETE(request) {
   try {
     const auth = await requireUser();
     if (!auth.ok) return auth.response;
-    const account = auth.user;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    vals.push(account.id); clauses.push(`user_id = $${vals.length}`);
-    await query(`UPDATE reviews SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
+    const id = new URL(request.url).searchParams.get('id');
+    if (!id) return NextResponse.json({ ok: false, error: 'Review id required.' }, { status: 400 });
+    await query(`UPDATE reviews SET deleted_at = NOW() WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, [id, auth.user.id]);
     return NextResponse.json({ ok: true, data: { deleted: true } });
   } catch (err) {
-    console.error('[api/user/reviews/route.js:DELETE]', err.message);
+    console.error('[api/user/reviews:DELETE]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-

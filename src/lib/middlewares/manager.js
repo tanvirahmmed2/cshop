@@ -126,7 +126,7 @@ export async function getManagerSession() {
   const res = await query(
     `SELECT s.id AS session_id, s.expires_at, s.is_two_factor_verified,
             m.id, m.role_id, m.branch_id, m.employee_code, m.full_name, m.email, m.phone, m.username,
-            m.avatar_url, m.designation, m.status, m.is_active, m.is_locked,
+            m.designation, m.status, m.is_active, m.is_locked,
             r.name AS role_name, r.slug AS role_slug, b.name AS branch_name, b.code AS branch_code
      FROM manager_sessions s
      INNER JOIN managers m ON m.id = s.manager_id

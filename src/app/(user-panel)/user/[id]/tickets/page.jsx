@@ -1,108 +1,62 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 
-export default function Page() {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [error, setError] = useState('');
+export default function UserTicketsPage() {
+  const [tickets, setTickets] = useState([]);
+  const [activeId, setActiveId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [form, setForm] = useState({ category: 'order', subject: '', priority: 'normal', message: '' });
+  const [reply, setReply] = useState('');
+  const [notice, setNotice] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/user/tickets?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
-      } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
-      }
-    } catch {
-      setError('Network error while loading data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search]);
+  const loadList = useCallback(async () => {
+    const r = await fetch('/api/user/tickets');
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) setTickets(j.data || []);
+  }, []);
+  const loadThread = useCallback(async (id) => {
+    setActiveId(id);
+    const r = await fetch(`/api/user/tickets?ticket_id=${id}`);
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) setMessages(j.data?.messages || []);
+  }, []);
+  useEffect(() => { loadList(); }, [loadList]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  async function createTicket(e) {
+    e.preventDefault();
+    setNotice('');
+    const r = await fetch('/api/user/tickets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { setNotice('Ticket created.'); setForm({ category: 'order', subject: '', priority: 'normal', message: '' }); loadList(); }
+  }
+
+  async function sendReply(e) {
+    e.preventDefault();
+    if (!activeId || !reply.trim()) return;
+    const r = await fetch('/api/user/tickets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket_id: activeId, message: reply.trim() }) });
+    if (r.ok) { setReply(''); loadThread(activeId); }
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Tickets</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage tickets records.</p>
+    <div className="space-y-5 w-full">
+      <h1 className="text-2xl font-semibold">Support Tickets</h1>
+      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      <form onSubmit={createTicket} className="magic-card p-5 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style min-w-0"><option value="order">Order</option><option value="payment">Payment</option><option value="delivery">Delivery</option><option value="product">Product</option><option value="general">General</option></select>
+          <input required placeholder="Subject *" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="input-style min-w-0 md:col-span-2" />
         </div>
-        
-      </div>
-
-      {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
-
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search tickets..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
+        <textarea required rows={3} placeholder="Describe your issue..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input-style min-w-0" />
+        <button type="submit" className="magic-btn-primary cursor-pointer">Open Ticket</button>
+      </form>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="magic-card p-3 space-y-2">{tickets.map((t) => (<button key={t.id} type="button" onClick={() => loadThread(t.id)} className={`w-full text-left p-3 rounded border cursor-pointer ${activeId === t.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)]'}`}><p className="font-mono text-[11px]">{t.ticket_number}</p><p className="font-semibold text-sm">{t.subject}</p><span className="magic-pill capitalize mt-1">{t.status}</span></button>))}</div>
+        <div className="magic-card p-4 lg:col-span-2 flex flex-col gap-3">
+          <div className="flex-1 space-y-2 max-h-80 overflow-y-auto">{messages.map((m) => (<div key={m.id} className={`rounded px-3 py-2 text-sm max-w-[80%] ${m.sender_type === 'user' ? 'bg-[var(--primary)] text-white ml-auto' : 'bg-[var(--surface-muted)]'}`}>{m.message}</div>))}</div>
+          {activeId ? <form onSubmit={sendReply} className="flex gap-2"><input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Write reply..." className="input-style min-w-0 flex-1" /><button type="submit" className="magic-btn-primary cursor-pointer">Send</button></form> : <p className="text-sm text-[var(--fg-muted)]">Select a ticket to view messages.</p>}
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Ticket #</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Subject</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Priority</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={4} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.ticket_number ?? '—'}</td>
-                    <td className="px-4 py-3">{row.subject ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.priority || '—').replace(/_/g, ' ')}</span></td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
-            </div>
-          </div>
-        ) : null}
       </div>
     </div>
   );
 }
-

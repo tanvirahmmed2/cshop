@@ -1,110 +1,69 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
-
-const WRITABLE_COLUMNS = ["full_name","email","phone","address","status"];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 }
 
-export async function GET(request) {
-  try {
-    const auth = await requireAdminPermission('shareholders.manage');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
-    const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
+const createSchema = z.object({
+  full_name: z.string().trim().min(2).max(150),
+  email: z.string().trim().email().optional().or(z.literal('')),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  national_id: z.string().trim().max(50).optional().or(z.literal('')),
+  address: z.string().trim().max(1000).optional().or(z.literal('')),
+  ownership_percentage: z.coerce.number().min(0).max(100).default(0),
+  notes: z.string().trim().max(1000).optional().or(z.literal('')),
+});
 
-    const clauses = [];
-    const params = [];
-    clauses.push('deleted_at IS NULL');
-    
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(shareholder_code AS TEXT) ILIKE $${params.length} OR CAST(full_name AS TEXT) ILIKE $${params.length} OR CAST(email AS TEXT) ILIKE $${params.length} OR CAST(phone AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM shareholders WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, shareholder_code, full_name, email, phone, total_shares, ownership_percentage, total_invested, total_withdrawn, current_equity_balance, status, created_at FROM shareholders WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
+export async function GET() {
+  try {
+    const auth = await requireAdminPermission('shares.manage');
+    if (!auth.ok) return auth.response;
+    const res = await query(
+      `SELECT id, shareholder_code, full_name, email, phone, national_id, total_shares, ownership_percentage,
+              total_invested, total_withdrawn, total_profit_earned, total_loss_allocated, current_equity_balance,
+              joined_date, status, notes, created_at
+       FROM shareholders WHERE deleted_at IS NULL ORDER BY created_at DESC`
     );
-    const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/shares-holders/route.js:GET]', err.message);
+    console.error('[api/admin/shares-holders:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
 export async function POST(request) {
   try {
-    const auth = await requireAdminPermission('shareholders.manage');
+    const auth = await requireAdminPermission('shares.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
     const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    if (!data.shareholder_code) data.shareholder_code = makeCode('SH');
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    const d = parsed.data;
     const res = await query(
-      `INSERT INTO shareholders (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, shareholder_code, full_name, email, phone, total_shares, ownership_percentage, total_invested, total_withdrawn, current_equity_balance, status, created_at`,
-      values
+      `INSERT INTO shareholders (shareholder_code, full_name, email, phone, national_id, address, ownership_percentage, notes, status, created_by, created_by_type)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active',$9,'admin')
+       RETURNING id, shareholder_code, full_name, email, phone, ownership_percentage, status, created_at`,
+      [makeCode('SH'), d.full_name, d.email || null, d.phone || null, d.national_id || null, d.address || null, d.ownership_percentage, d.notes || null, auth.admin.id]
     );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
+    await logAdminActivity({ account: auth.admin, module: 'shares-holders', action: 'create', entityType: 'shareholders', entityId: res.rows[0].id, request });
+    return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
   } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/shares-holders/route.js:POST]', err.message);
+    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Shareholder already exists.' }, { status: 409 });
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
 export async function DELETE(request) {
   try {
-    const auth = await requireAdminPermission('shareholders.manage');
+    const auth = await requireAdminPermission('shares.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`UPDATE shareholders SET deleted_at = NOW() WHERE ${clauses.join(' AND ')} AND deleted_at IS NULL`, vals);
+    const id = new URL(request.url).searchParams.get('id');
+    if (!id) return NextResponse.json({ ok: false, error: 'id required.' }, { status: 400 });
+    await query(`UPDATE shareholders SET deleted_at = NOW(), status = 'inactive' WHERE id = $1`, [id]);
     return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/shares-holders/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
+  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
 }
-

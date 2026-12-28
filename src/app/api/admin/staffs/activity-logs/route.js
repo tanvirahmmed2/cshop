@@ -1,110 +1,45 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/database/db';
-import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
-
-const WRITABLE_COLUMNS = [];
-
-function toSlug(value) {
-  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-function makeCode(prefix) {
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
+import { requireAdminPermission } from '@/lib/middlewares/admin';
 
 export async function GET(request) {
   try {
-    const auth = await requireAdminPermission('logs.view');
+    const auth = await requireAdminPermission('staff.manage');
     if (!auth.ok) return auth.response;
-    const account = auth.admin;
+
     const { searchParams } = new URL(request.url);
+    const branchId = (searchParams.get('branch_id') || '').trim();
+    const staffId = (searchParams.get('staff_id') || '').trim();
+    const moduleFilter = (searchParams.get('module') || '').trim();
     const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
-    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 30)) || 30));
     const offset = (page - 1) * limit;
-    const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
 
     const clauses = [];
     const params = [];
-    
-    
-    
-    
-    if (search) { params.push(`%${search}%`); clauses.push(`(CAST(actor_name AS TEXT) ILIKE $${params.length} OR CAST(module AS TEXT) ILIKE $${params.length} OR CAST(action AS TEXT) ILIKE $${params.length} OR CAST(description AS TEXT) ILIKE $${params.length})`); }
-    const where = clauses.length > 0 ? clauses.join(' AND ') : 'TRUE';
-    const countRes = await query(`SELECT COUNT(*)::int AS total FROM admin_activity_logs WHERE ${where}`, params);
-    params.push(limit, offset);
-    const rowsRes = await query(
-      `SELECT id, actor_name, module, action, entity_type, description, ip_address, created_at FROM admin_activity_logs WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
+    if (branchId) { params.push(branchId); clauses.push(`l.branch_id = $${params.length}`); }
+    if (staffId) { params.push(staffId); clauses.push(`l.staff_id = $${params.length}`); }
+    if (moduleFilter) { params.push(moduleFilter); clauses.push(`l.module = $${params.length}`); }
+    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+
+    const [countRes, rowsRes] = await Promise.all([
+      query(`SELECT COUNT(*)::int AS total FROM staff_activity_logs l ${whereSql}`, params),
+      query(
+        `SELECT l.id, l.staff_id, l.actor_name, l.branch_id, b.name AS branch_name, l.module, l.action,
+                l.entity_type, l.entity_id, l.description, l.ip_address::text AS ip_address, l.created_at
+         FROM staff_activity_logs l
+         LEFT JOIN branches b ON b.id = l.branch_id
+         ${whereSql}
+         ORDER BY l.created_at DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+    ]);
     const total = countRes.rows[0]?.total || 0;
-    return NextResponse.json({
-      ok: true,
-      data: rowsRes.rows,
-      meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
-    });
+    return NextResponse.json({ ok: true, data: rowsRes.rows, meta: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
-    console.error('[api/admin/staffs/activity-logs/route.js:GET]', err.message);
+    console.error('[api/admin/staffs/activity-logs:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-
-export async function POST(request) {
-  try {
-    const auth = await requireAdminPermission('logs.view');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    if (WRITABLE_COLUMNS.length === 0) return NextResponse.json({ ok: false, error: 'Creation not supported.' }, { status: 405 });
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON body.' }, { status: 400 });
-
-    const data = {};
-    for (const col of WRITABLE_COLUMNS) {
-      if (body[col] !== undefined && body[col] !== '') data[col] = body[col];
-    }
-    
-    
-    
-    
-    
-    
-
-    const keys = Object.keys(data);
-    if (keys.length === 0) return NextResponse.json({ ok: false, error: 'No valid fields provided.' }, { status: 400 });
-    const placeholders = keys.map((_, i) => `$${i + 1}`);
-    const values = keys.map((k) => data[k]);
-    const res = await query(
-      `INSERT INTO admin_activity_logs (${keys.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id, actor_name, module, action, entity_type, description, ip_address, created_at`,
-      values
-    );
-    return NextResponse.json({ ok: true, message: 'Created successfully.', data: res.rows[0] }, { status: 201 });
-  } catch (err) {
-    if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate value already exists.' }, { status: 409 });
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced record does not exist.' }, { status: 400 });
-    if (err?.code === '22P02') return NextResponse.json({ ok: false, error: 'Invalid input format.' }, { status: 400 });
-    console.error('[api/admin/staffs/activity-logs/route.js:POST]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-
-export async function DELETE(request) {
-  try {
-    const auth = await requireAdminPermission('logs.view');
-    if (!auth.ok) return auth.response;
-    const account = auth.admin;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ ok: false, error: 'Record id is required.' }, { status: 400 });
-    const vals = [id];
-    const clauses = ['id = $1'];
-    
-    
-    await query(`DELETE FROM admin_activity_logs WHERE ${clauses.join(' AND ')}`, vals);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch (err) {
-    console.error('[api/admin/staffs/activity-logs/route.js:DELETE]', err.message);
-    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-  }
-}
-

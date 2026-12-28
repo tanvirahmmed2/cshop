@@ -75,7 +75,7 @@ export async function getUserSession() {
 
   const res = await query(
     `SELECT s.id AS session_id, s.expires_at, s.is_two_factor_verified,
-            u.id, u.full_name, u.email, u.phone, u.username, u.avatar_url,
+            u.id, u.full_name, u.email, u.phone, u.username, u.gender, u.date_of_birth,
             u.loyalty_points, u.total_orders, u.total_spent, u.is_active, u.is_locked
      FROM user_sessions s
      INNER JOIN users u ON u.id = s.user_id
