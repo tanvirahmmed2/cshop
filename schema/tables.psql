@@ -1,0 +1,2114 @@
+-- =============================================================================
+-- CShop / Monihari — E-Commerce & Multi-Branch Offline POS Database Schema
+-- Target: PostgreSQL 15+ (Supabase Raw SQL)
+-- =============================================================================
+-- Modules:
+--   1. Extensions & Utility Trigger Functions
+--   2. Roles & Permissions (Separate for Admin, Manager, Staff)
+--   3. Branches, Admins, Managers, Staff, Users & Customers
+--   4. Separate Admin / Manager / Staff / User Security Tables
+--      (Permission Overrides, 2FA Settings, Verifications, Backup Codes, Sessions)
+--   5. Separate Activity Logs & Login Logs (Admin, Manager, Staff, User)
+--   6. Catalog & Multi-Branch Inventory (Brands, Categories, Products, Variants)
+--   7. Suppliers & Purchases
+--   8. Orders (Online E-Commerce & Offline POS)
+--   9. Balances, Payments & Transactions (Financial Ledger)
+--  10. Shareholders, Shares, Investments, Withdrawals, Profits & Losses
+--  11. Automatic updated_at Triggers
+--  12. Default Seed Data (Roles, Permissions, Purchase/Order Statuses)
+-- =============================================================================
+
+-- =============================================================================
+-- 1. EXTENSIONS & UTILITY FUNCTIONS
+-- =============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- Automatically updates `updated_at` on row modification
+CREATE OR REPLACE FUNCTION set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- =============================================================================
+-- 2. ROLES & PERMISSIONS (SEPARATE FOR ADMIN, MANAGER, AND STAFF)
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS admin_roles (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(100) NOT NULL,
+    slug            VARCHAR(100) NOT NULL,
+    description     TEXT,
+    is_system       BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at      TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admin_roles_slug_active
+    ON admin_roles (slug) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS manager_roles (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(100) NOT NULL,
+    slug            VARCHAR(100) NOT NULL,
+    description     TEXT,
+    is_system       BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at      TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_manager_roles_slug_active
+    ON manager_roles (slug) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS staff_roles (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(100) NOT NULL,
+    slug            VARCHAR(100) NOT NULL,
+    description     TEXT,
+    is_system       BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at      TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_roles_slug_active
+    ON staff_roles (slug) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS permissions (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    module          VARCHAR(80) NOT NULL,
+    action          VARCHAR(80) NOT NULL,
+    code            VARCHAR(160) NOT NULL UNIQUE, -- e.g. 'products.create', 'pos.sale'
+    name            VARCHAR(150) NOT NULL,
+    description     TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_permissions_module ON permissions (module);
+
+CREATE TABLE IF NOT EXISTS admin_role_permissions (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    role_id         UUID NOT NULL REFERENCES admin_roles(id) ON DELETE CASCADE,
+    permission_id   UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_admin_role_permissions UNIQUE (role_id, permission_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_role_permissions_role ON admin_role_permissions (role_id);
+CREATE INDEX IF NOT EXISTS idx_admin_role_permissions_permission ON admin_role_permissions (permission_id);
+
+CREATE TABLE IF NOT EXISTS manager_role_permissions (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    role_id         UUID NOT NULL REFERENCES manager_roles(id) ON DELETE CASCADE,
+    permission_id   UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_manager_role_permissions UNIQUE (role_id, permission_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_manager_role_permissions_role ON manager_role_permissions (role_id);
+CREATE INDEX IF NOT EXISTS idx_manager_role_permissions_permission ON manager_role_permissions (permission_id);
+
+CREATE TABLE IF NOT EXISTS staff_role_permissions (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    role_id         UUID NOT NULL REFERENCES staff_roles(id) ON DELETE CASCADE,
+    permission_id   UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_staff_role_permissions UNIQUE (role_id, permission_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_role_permissions_role ON staff_role_permissions (role_id);
+CREATE INDEX IF NOT EXISTS idx_staff_role_permissions_permission ON staff_role_permissions (permission_id);
+
+-- =============================================================================
+-- 3. BRANCHES, ADMINS, MANAGERS, STAFF & CUSTOMERS (SEPARATE ACCOUNTS)
+-- =============================================================================
+-- Each account type maintains its own credentials, verification, lockout,
+-- and login metadata directly. `supabase_auth_id` is nullable so you can use
+-- either custom raw-SQL auth or link each row to Supabase's `auth.users(id)`.
+
+CREATE TABLE IF NOT EXISTS branches (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code            VARCHAR(30) NOT NULL,
+    name            VARCHAR(150) NOT NULL,
+    slug            VARCHAR(160) NOT NULL,
+    email           VARCHAR(255),
+    phone           VARCHAR(30),
+    address_line_1  VARCHAR(255),
+    address_line_2  VARCHAR(255),
+    city            VARCHAR(100),
+    state           VARCHAR(100),
+    postal_code     VARCHAR(30),
+    country         VARCHAR(100) NOT NULL DEFAULT 'Bangladesh',
+    latitude        NUMERIC(10, 7),
+    longitude       NUMERIC(10, 7),
+    manager_id      UUID, -- FK added after `managers` table is created
+    is_main         BOOLEAN NOT NULL DEFAULT FALSE,
+    is_warehouse    BOOLEAN NOT NULL DEFAULT FALSE,
+    is_pos_enabled  BOOLEAN NOT NULL DEFAULT TRUE,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    opening_hours   JSONB NOT NULL DEFAULT '{}'::JSONB,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at      TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_branches_code_active
+    ON branches (code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_branches_slug_active
+    ON branches (slug) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_branches_active
+    ON branches (is_active) WHERE deleted_at IS NULL;
+
+-- Admin accounts
+CREATE TABLE IF NOT EXISTS admins (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supabase_auth_id        UUID UNIQUE,
+    role_id                 UUID NOT NULL REFERENCES admin_roles(id) ON DELETE RESTRICT,
+    employee_code           VARCHAR(40),
+    full_name               VARCHAR(150) NOT NULL,
+    email                   VARCHAR(255),
+    phone                   VARCHAR(30),
+    username                VARCHAR(100),
+    password           TEXT,
+    email_verified_at       TIMESTAMPTZ,
+    phone_verified_at       TIMESTAMPTZ,
+    avatar_url              TEXT,
+    designation             VARCHAR(100),
+    is_super_admin          BOOLEAN NOT NULL DEFAULT FALSE,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'active'
+                                CHECK (status IN ('active', 'inactive', 'suspended')),
+    is_active               BOOLEAN NOT NULL DEFAULT TRUE,
+    is_locked               BOOLEAN NOT NULL DEFAULT FALSE,
+    locked_until            TIMESTAMPTZ,
+    failed_login_attempts   INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
+    last_login_at           TIMESTAMPTZ,
+    last_login_ip           INET,
+    password_changed_at     TIMESTAMPTZ,
+    must_change_password    BOOLEAN NOT NULL DEFAULT FALSE,
+    notes                   TEXT,
+    created_by              UUID REFERENCES admins(id) ON DELETE SET NULL,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at              TIMESTAMPTZ,
+    CONSTRAINT chk_admins_identifier CHECK (
+        email IS NOT NULL OR phone IS NOT NULL OR username IS NOT NULL
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_email_active
+    ON admins (LOWER(email)) WHERE email IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_phone_active
+    ON admins (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_username_active
+    ON admins (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_employee_code
+    ON admins (employee_code) WHERE employee_code IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_admins_role ON admins (role_id);
+
+-- Manager accounts (branch-based)
+CREATE TABLE IF NOT EXISTS managers (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supabase_auth_id        UUID UNIQUE,
+    role_id                 UUID NOT NULL REFERENCES manager_roles(id) ON DELETE RESTRICT,
+    branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+    employee_code           VARCHAR(40),
+    full_name               VARCHAR(150) NOT NULL,
+    email                   VARCHAR(255),
+    phone                   VARCHAR(30),
+    username                VARCHAR(100),
+    password           TEXT,
+    email_verified_at       TIMESTAMPTZ,
+    phone_verified_at       TIMESTAMPTZ,
+    avatar_url              TEXT,
+    designation             VARCHAR(100),
+    national_id             VARCHAR(50),
+    address                 TEXT,
+    salary                  NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (salary >= 0),
+    joining_date            DATE,
+    emergency_contact       JSONB NOT NULL DEFAULT '{}'::JSONB,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'active'
+                                CHECK (status IN ('active', 'inactive', 'suspended', 'terminated')),
+    is_active               BOOLEAN NOT NULL DEFAULT TRUE,
+    is_locked               BOOLEAN NOT NULL DEFAULT FALSE,
+    locked_until            TIMESTAMPTZ,
+    failed_login_attempts   INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
+    last_login_at           TIMESTAMPTZ,
+    last_login_ip           INET,
+    password_changed_at     TIMESTAMPTZ,
+    must_change_password    BOOLEAN NOT NULL DEFAULT FALSE,
+    notes                   TEXT,
+    created_by              UUID,
+    created_by_type         VARCHAR(20)
+                                CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at              TIMESTAMPTZ,
+    CONSTRAINT chk_managers_identifier CHECK (
+        email IS NOT NULL OR phone IS NOT NULL OR username IS NOT NULL
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_email_active
+    ON managers (LOWER(email)) WHERE email IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_phone_active
+    ON managers (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_username_active
+    ON managers (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_employee_code
+    ON managers (employee_code) WHERE employee_code IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_managers_branch ON managers (branch_id);
+CREATE INDEX IF NOT EXISTS idx_managers_role ON managers (role_id);
+
+-- Close the circular reference between branches and managers
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'fk_branches_manager'
+    ) THEN
+        ALTER TABLE branches
+            ADD CONSTRAINT fk_branches_manager
+            FOREIGN KEY (manager_id) REFERENCES managers(id) ON DELETE SET NULL;
+    END IF;
+END $$;
+
+-- Staff accounts (branch-based)
+CREATE TABLE IF NOT EXISTS staff (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supabase_auth_id        UUID UNIQUE,
+    role_id                 UUID NOT NULL REFERENCES staff_roles(id) ON DELETE RESTRICT,
+    branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+    manager_id              UUID REFERENCES managers(id) ON DELETE SET NULL,
+    employee_code           VARCHAR(40),
+    full_name               VARCHAR(150) NOT NULL,
+    email                   VARCHAR(255),
+    phone                   VARCHAR(30),
+    username                VARCHAR(100),
+    password           TEXT,
+    email_verified_at       TIMESTAMPTZ,
+    phone_verified_at       TIMESTAMPTZ,
+    avatar_url              TEXT,
+    designation             VARCHAR(100),
+    national_id             VARCHAR(50),
+    address                 TEXT,
+    salary                  NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (salary >= 0),
+    joining_date            DATE,
+    shift                   VARCHAR(50), -- morning, evening, night, full_time
+    emergency_contact       JSONB NOT NULL DEFAULT '{}'::JSONB,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'active'
+                                CHECK (status IN ('active', 'inactive', 'suspended', 'terminated')),
+    is_active               BOOLEAN NOT NULL DEFAULT TRUE,
+    is_locked               BOOLEAN NOT NULL DEFAULT FALSE,
+    locked_until            TIMESTAMPTZ,
+    failed_login_attempts   INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
+    last_login_at           TIMESTAMPTZ,
+    last_login_ip           INET,
+    password_changed_at     TIMESTAMPTZ,
+    must_change_password    BOOLEAN NOT NULL DEFAULT FALSE,
+    notes                   TEXT,
+    created_by              UUID,
+    created_by_type         VARCHAR(20)
+                                CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at              TIMESTAMPTZ,
+    CONSTRAINT chk_staff_identifier CHECK (
+        email IS NOT NULL OR phone IS NOT NULL OR username IS NOT NULL
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_email_active
+    ON staff (LOWER(email)) WHERE email IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_phone_active
+    ON staff (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_username_active
+    ON staff (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_employee_code
+    ON staff (employee_code) WHERE employee_code IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_staff_branch ON staff (branch_id);
+CREATE INDEX IF NOT EXISTS idx_staff_manager ON staff (manager_id);
+CREATE INDEX IF NOT EXISTS idx_staff_role ON staff (role_id);
+
+-- Customers (minimal walk-in / POS / order customer record)
+CREATE TABLE IF NOT EXISTS customers (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(150) NOT NULL,
+    phone           VARCHAR(30) NOT NULL,
+    total_orders    INTEGER NOT NULL DEFAULT 0 CHECK (total_orders >= 0),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_customers_phone ON customers (phone);
+
+-- Registered website user accounts
+CREATE TABLE IF NOT EXISTS users (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supabase_auth_id        UUID UNIQUE,
+    full_name               VARCHAR(150) NOT NULL,
+    email                   VARCHAR(255),
+    phone                   VARCHAR(30),
+    username                VARCHAR(100),
+    password                TEXT,
+    email_verified_at       TIMESTAMPTZ,
+    phone_verified_at       TIMESTAMPTZ,
+    gender                  VARCHAR(20)
+                                CHECK (gender IS NULL OR gender IN ('male', 'female', 'other', 'prefer_not_to_say')),
+    date_of_birth           DATE,
+    avatar_url              TEXT,
+    loyalty_points          NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (loyalty_points >= 0),
+    total_orders            INTEGER NOT NULL DEFAULT 0 CHECK (total_orders >= 0),
+    total_spent             NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (total_spent >= 0),
+    is_active               BOOLEAN NOT NULL DEFAULT TRUE,
+    is_locked               BOOLEAN NOT NULL DEFAULT FALSE,
+    locked_until            TIMESTAMPTZ,
+    failed_login_attempts   INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
+    last_login_at           TIMESTAMPTZ,
+    last_login_ip           INET,
+    password_changed_at     TIMESTAMPTZ,
+    must_change_password    BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at              TIMESTAMPTZ,
+    CONSTRAINT chk_users_identifier CHECK (
+        email IS NOT NULL OR phone IS NOT NULL OR username IS NOT NULL
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_active
+    ON users (LOWER(email)) WHERE email IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_phone_active
+    ON users (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_active
+    ON users (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS user_addresses (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id             UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    label               VARCHAR(60) NOT NULL DEFAULT 'Home', -- Home, Office, Warehouse
+    recipient_name      VARCHAR(150) NOT NULL,
+    phone               VARCHAR(30) NOT NULL,
+    address_line_1      VARCHAR(255) NOT NULL,
+    address_line_2      VARCHAR(255),
+    city                VARCHAR(100) NOT NULL,
+    state               VARCHAR(100),
+    postal_code         VARCHAR(30),
+    country             VARCHAR(100) NOT NULL DEFAULT 'Bangladesh',
+    is_default_shipping BOOLEAN NOT NULL DEFAULT FALSE,
+    is_default_billing  BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_addresses_user ON user_addresses (user_id);
+
+-- =============================================================================
+-- 4. PERMISSION OVERRIDES, 2FA & SESSIONS (SEPARATE PER ACCOUNT TYPE)
+-- =============================================================================
+-- Note: store hashed values for `password`, `code`, and `refresh_token`.
+
+-- -----------------------------------------------------------------------------
+-- 4A. PERMISSION OVERRIDES (GRANT / REVOKE BEYOND ROLE DEFAULTS)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admin_permissions (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id        UUID NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+    permission_id   UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+    effect          VARCHAR(10) NOT NULL DEFAULT 'allow'
+                        CHECK (effect IN ('allow', 'deny')),
+    granted_by      UUID REFERENCES admins(id) ON DELETE SET NULL,
+    expires_at      TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_admin_permissions UNIQUE (admin_id, permission_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_permissions_admin ON admin_permissions (admin_id);
+
+CREATE TABLE IF NOT EXISTS manager_permissions (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    manager_id      UUID NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
+    permission_id   UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+    effect          VARCHAR(10) NOT NULL DEFAULT 'allow'
+                        CHECK (effect IN ('allow', 'deny')),
+    granted_by      UUID,
+    granted_by_type VARCHAR(20)
+                        CHECK (granted_by_type IS NULL OR granted_by_type IN ('admin', 'manager', 'system')),
+    expires_at      TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_manager_permissions UNIQUE (manager_id, permission_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_manager_permissions_manager ON manager_permissions (manager_id);
+
+CREATE TABLE IF NOT EXISTS staff_permissions (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id        UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+    permission_id   UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+    effect          VARCHAR(10) NOT NULL DEFAULT 'allow'
+                        CHECK (effect IN ('allow', 'deny')),
+    granted_by      UUID,
+    granted_by_type VARCHAR(20)
+                        CHECK (granted_by_type IS NULL OR granted_by_type IN ('admin', 'manager', 'staff', 'system')),
+    expires_at      TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_staff_permissions UNIQUE (staff_id, permission_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_permissions_staff ON staff_permissions (staff_id);
+
+-- -----------------------------------------------------------------------------
+-- 4B. TWO-FACTOR AUTHENTICATION SETTINGS
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admin_two_factor_settings (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id                UUID NOT NULL UNIQUE REFERENCES admins(id) ON DELETE CASCADE,
+    is_enabled              BOOLEAN NOT NULL DEFAULT FALSE,
+    primary_method          VARCHAR(20) NOT NULL DEFAULT 'totp'
+                                CHECK (primary_method IN ('totp', 'email', 'sms')),
+    totp_secret_encrypted   TEXT,
+    totp_verified_at        TIMESTAMPTZ,
+    email_enabled           BOOLEAN NOT NULL DEFAULT FALSE,
+    sms_enabled             BOOLEAN NOT NULL DEFAULT FALSE,
+    recovery_email          VARCHAR(255),
+    recovery_phone          VARCHAR(30),
+    last_verified_at        TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS manager_two_factor_settings (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    manager_id              UUID NOT NULL UNIQUE REFERENCES managers(id) ON DELETE CASCADE,
+    is_enabled              BOOLEAN NOT NULL DEFAULT FALSE,
+    primary_method          VARCHAR(20) NOT NULL DEFAULT 'totp'
+                                CHECK (primary_method IN ('totp', 'email', 'sms')),
+    totp_secret_encrypted   TEXT,
+    totp_verified_at        TIMESTAMPTZ,
+    email_enabled           BOOLEAN NOT NULL DEFAULT FALSE,
+    sms_enabled             BOOLEAN NOT NULL DEFAULT FALSE,
+    recovery_email          VARCHAR(255),
+    recovery_phone          VARCHAR(30),
+    last_verified_at        TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS staff_two_factor_settings (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id                UUID NOT NULL UNIQUE REFERENCES staff(id) ON DELETE CASCADE,
+    is_enabled              BOOLEAN NOT NULL DEFAULT FALSE,
+    primary_method          VARCHAR(20) NOT NULL DEFAULT 'totp'
+                                CHECK (primary_method IN ('totp', 'email', 'sms')),
+    totp_secret_encrypted   TEXT,
+    totp_verified_at        TIMESTAMPTZ,
+    email_enabled           BOOLEAN NOT NULL DEFAULT FALSE,
+    sms_enabled             BOOLEAN NOT NULL DEFAULT FALSE,
+    recovery_email          VARCHAR(255),
+    recovery_phone          VARCHAR(30),
+    last_verified_at        TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS user_two_factor_settings (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id                 UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    is_enabled              BOOLEAN NOT NULL DEFAULT FALSE,
+    primary_method          VARCHAR(20) NOT NULL DEFAULT 'totp'
+                                CHECK (primary_method IN ('totp', 'email', 'sms')),
+    totp_secret_encrypted   TEXT,
+    totp_verified_at        TIMESTAMPTZ,
+    email_enabled           BOOLEAN NOT NULL DEFAULT FALSE,
+    sms_enabled             BOOLEAN NOT NULL DEFAULT FALSE,
+    recovery_email          VARCHAR(255),
+    recovery_phone          VARCHAR(30),
+    last_verified_at        TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- -----------------------------------------------------------------------------
+-- 4C. TWO-FACTOR OTP / CHALLENGE VERIFICATIONS
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admin_two_factor_verifications (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id        UUID NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+    purpose         VARCHAR(30) NOT NULL
+                        CHECK (purpose IN (
+                            'login', 'enable_2fa', 'disable_2fa', 'password_reset',
+                            'email_verification', 'phone_verification', 'sensitive_action'
+                        )),
+    method          VARCHAR(20) NOT NULL
+                        CHECK (method IN ('totp', 'email', 'sms', 'backup_code')),
+    code            TEXT NOT NULL,
+    target          VARCHAR(255), -- masked email or phone sent to
+    attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    max_attempts    INTEGER NOT NULL DEFAULT 5 CHECK (max_attempts > 0),
+    expires_at      TIMESTAMPTZ NOT NULL,
+    verified_at     TIMESTAMPTZ,
+    consumed_at     TIMESTAMPTZ,
+    ip_address      INET,
+    user_agent      TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_2fa_verifications_lookup
+    ON admin_two_factor_verifications (admin_id, purpose, expires_at DESC);
+
+CREATE TABLE IF NOT EXISTS manager_two_factor_verifications (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    manager_id      UUID NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
+    purpose         VARCHAR(30) NOT NULL
+                        CHECK (purpose IN (
+                            'login', 'enable_2fa', 'disable_2fa', 'password_reset',
+                            'email_verification', 'phone_verification', 'sensitive_action'
+                        )),
+    method          VARCHAR(20) NOT NULL
+                        CHECK (method IN ('totp', 'email', 'sms', 'backup_code')),
+    code            TEXT NOT NULL,
+    target          VARCHAR(255),
+    attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    max_attempts    INTEGER NOT NULL DEFAULT 5 CHECK (max_attempts > 0),
+    expires_at      TIMESTAMPTZ NOT NULL,
+    verified_at     TIMESTAMPTZ,
+    consumed_at     TIMESTAMPTZ,
+    ip_address      INET,
+    user_agent      TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_manager_2fa_verifications_lookup
+    ON manager_two_factor_verifications (manager_id, purpose, expires_at DESC);
+
+CREATE TABLE IF NOT EXISTS staff_two_factor_verifications (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id        UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+    purpose         VARCHAR(30) NOT NULL
+                        CHECK (purpose IN (
+                            'login', 'enable_2fa', 'disable_2fa', 'password_reset',
+                            'email_verification', 'phone_verification', 'sensitive_action'
+                        )),
+    method          VARCHAR(20) NOT NULL
+                        CHECK (method IN ('totp', 'email', 'sms', 'backup_code')),
+    code            TEXT NOT NULL,
+    target          VARCHAR(255),
+    attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    max_attempts    INTEGER NOT NULL DEFAULT 5 CHECK (max_attempts > 0),
+    expires_at      TIMESTAMPTZ NOT NULL,
+    verified_at     TIMESTAMPTZ,
+    consumed_at     TIMESTAMPTZ,
+    ip_address      INET,
+    user_agent      TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_2fa_verifications_lookup
+    ON staff_two_factor_verifications (staff_id, purpose, expires_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_two_factor_verifications (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose         VARCHAR(30) NOT NULL
+                        CHECK (purpose IN (
+                            'login', 'enable_2fa', 'disable_2fa', 'password_reset',
+                            'email_verification', 'phone_verification', 'sensitive_action'
+                        )),
+    method          VARCHAR(20) NOT NULL
+                        CHECK (method IN ('totp', 'email', 'sms', 'backup_code')),
+    code            TEXT NOT NULL,
+    target          VARCHAR(255),
+    attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    max_attempts    INTEGER NOT NULL DEFAULT 5 CHECK (max_attempts > 0),
+    expires_at      TIMESTAMPTZ NOT NULL,
+    verified_at     TIMESTAMPTZ,
+    consumed_at     TIMESTAMPTZ,
+    ip_address      INET,
+    user_agent      TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_2fa_verifications_lookup
+    ON user_two_factor_verifications (user_id, purpose, expires_at DESC);
+
+-- -----------------------------------------------------------------------------
+-- 4D. TWO-FACTOR BACKUP / RECOVERY CODES
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admin_two_factor_backup_codes (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id        UUID NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+    code            TEXT NOT NULL,
+    used_at         TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_2fa_backup_codes_unused
+    ON admin_two_factor_backup_codes (admin_id) WHERE used_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS manager_two_factor_backup_codes (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    manager_id      UUID NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
+    code            TEXT NOT NULL,
+    used_at         TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_manager_2fa_backup_codes_unused
+    ON manager_two_factor_backup_codes (manager_id) WHERE used_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS staff_two_factor_backup_codes (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id        UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+    code            TEXT NOT NULL,
+    used_at         TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_2fa_backup_codes_unused
+    ON staff_two_factor_backup_codes (staff_id) WHERE used_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS user_two_factor_backup_codes (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code            TEXT NOT NULL,
+    used_at         TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_2fa_backup_codes_unused
+    ON user_two_factor_backup_codes (user_id) WHERE used_at IS NULL;
+
+-- -----------------------------------------------------------------------------
+-- 4E. ACTIVE SESSIONS / TRUSTED DEVICES
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id                UUID NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+    refresh_token           TEXT UNIQUE,
+    device_name             VARCHAR(150),
+    device_type             VARCHAR(50), -- desktop, mobile, tablet, pos_terminal
+    browser                 VARCHAR(100),
+    os                      VARCHAR(100),
+    ip_address              INET,
+    user_agent              TEXT,
+    is_two_factor_verified  BOOLEAN NOT NULL DEFAULT FALSE,
+    last_activity_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at              TIMESTAMPTZ NOT NULL,
+    revoked_at              TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_active
+    ON admin_sessions (admin_id) WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires
+    ON admin_sessions (expires_at);
+
+CREATE TABLE IF NOT EXISTS manager_sessions (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    manager_id              UUID NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
+    refresh_token           TEXT UNIQUE,
+    device_name             VARCHAR(150),
+    device_type             VARCHAR(50),
+    browser                 VARCHAR(100),
+    os                      VARCHAR(100),
+    ip_address              INET,
+    user_agent              TEXT,
+    is_two_factor_verified  BOOLEAN NOT NULL DEFAULT FALSE,
+    last_activity_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at              TIMESTAMPTZ NOT NULL,
+    revoked_at              TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_manager_sessions_active
+    ON manager_sessions (manager_id) WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_manager_sessions_expires
+    ON manager_sessions (expires_at);
+
+CREATE TABLE IF NOT EXISTS staff_sessions (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id                UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+    refresh_token           TEXT UNIQUE,
+    device_name             VARCHAR(150),
+    device_type             VARCHAR(50),
+    browser                 VARCHAR(100),
+    os                      VARCHAR(100),
+    ip_address              INET,
+    user_agent              TEXT,
+    is_two_factor_verified  BOOLEAN NOT NULL DEFAULT FALSE,
+    last_activity_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at              TIMESTAMPTZ NOT NULL,
+    revoked_at              TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_sessions_active
+    ON staff_sessions (staff_id) WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_staff_sessions_expires
+    ON staff_sessions (expires_at);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id                 UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    refresh_token           TEXT UNIQUE,
+    device_name             VARCHAR(150),
+    device_type             VARCHAR(50),
+    browser                 VARCHAR(100),
+    os                      VARCHAR(100),
+    ip_address              INET,
+    user_agent              TEXT,
+    is_two_factor_verified  BOOLEAN NOT NULL DEFAULT FALSE,
+    last_activity_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at              TIMESTAMPTZ NOT NULL,
+    revoked_at              TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_active
+    ON user_sessions (user_id) WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expires
+    ON user_sessions (expires_at);
+
+-- =============================================================================
+-- 5. ACTIVITY LOGS & LOGIN LOGS (SEPARATE PER ACCOUNT TYPE)
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 5A. ACTIVITY LOGS
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admin_activity_logs (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id        UUID REFERENCES admins(id) ON DELETE SET NULL,
+    actor_name      VARCHAR(150),
+    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
+    module          VARCHAR(80) NOT NULL,
+    action          VARCHAR(80) NOT NULL,
+    entity_type     VARCHAR(80),
+    entity_id       UUID,
+    description     TEXT,
+    old_values      JSONB,
+    new_values      JSONB,
+    metadata        JSONB NOT NULL DEFAULT '{}'::JSONB,
+    ip_address      INET,
+    user_agent      TEXT,
+    request_id      VARCHAR(100),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_admin
+    ON admin_activity_logs (admin_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_entity
+    ON admin_activity_logs (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_module_action
+    ON admin_activity_logs (module, action, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS manager_activity_logs (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    manager_id      UUID REFERENCES managers(id) ON DELETE SET NULL,
+    actor_name      VARCHAR(150),
+    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
+    module          VARCHAR(80) NOT NULL,
+    action          VARCHAR(80) NOT NULL,
+    entity_type     VARCHAR(80),
+    entity_id       UUID,
+    description     TEXT,
+    old_values      JSONB,
+    new_values      JSONB,
+    metadata        JSONB NOT NULL DEFAULT '{}'::JSONB,
+    ip_address      INET,
+    user_agent      TEXT,
+    request_id      VARCHAR(100),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_manager_activity_logs_manager
+    ON manager_activity_logs (manager_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_manager_activity_logs_branch
+    ON manager_activity_logs (branch_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_manager_activity_logs_entity
+    ON manager_activity_logs (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_manager_activity_logs_module_action
+    ON manager_activity_logs (module, action, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS staff_activity_logs (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id        UUID REFERENCES staff(id) ON DELETE SET NULL,
+    actor_name      VARCHAR(150),
+    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
+    module          VARCHAR(80) NOT NULL,
+    action          VARCHAR(80) NOT NULL,
+    entity_type     VARCHAR(80),
+    entity_id       UUID,
+    description     TEXT,
+    old_values      JSONB,
+    new_values      JSONB,
+    metadata        JSONB NOT NULL DEFAULT '{}'::JSONB,
+    ip_address      INET,
+    user_agent      TEXT,
+    request_id      VARCHAR(100),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_activity_logs_staff
+    ON staff_activity_logs (staff_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_activity_logs_branch
+    ON staff_activity_logs (branch_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_activity_logs_entity
+    ON staff_activity_logs (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_staff_activity_logs_module_action
+    ON staff_activity_logs (module, action, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_activity_logs (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID REFERENCES users(id) ON DELETE SET NULL,
+    actor_name      VARCHAR(150),
+    module          VARCHAR(80) NOT NULL,
+    action          VARCHAR(80) NOT NULL,
+    entity_type     VARCHAR(80),
+    entity_id       UUID,
+    description     TEXT,
+    old_values      JSONB,
+    new_values      JSONB,
+    metadata        JSONB NOT NULL DEFAULT '{}'::JSONB,
+    ip_address      INET,
+    user_agent      TEXT,
+    request_id      VARCHAR(100),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_activity_logs_user
+    ON user_activity_logs (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_user_activity_logs_entity
+    ON user_activity_logs (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_user_activity_logs_module_action
+    ON user_activity_logs (module, action, created_at DESC);
+
+-- -----------------------------------------------------------------------------
+-- 5B. LOGIN LOGS
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admin_login_logs (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id            UUID REFERENCES admins(id) ON DELETE SET NULL,
+    identifier          VARCHAR(255) NOT NULL, -- email, phone, or username attempted
+    status              VARCHAR(20) NOT NULL
+                            CHECK (status IN ('success', 'failed', 'blocked', '2fa_required', '2fa_failed', 'logout')),
+    failure_reason      VARCHAR(255),
+    two_factor_used     BOOLEAN NOT NULL DEFAULT FALSE,
+    two_factor_method   VARCHAR(20)
+                            CHECK (two_factor_method IS NULL OR two_factor_method IN ('totp', 'email', 'sms', 'backup_code')),
+    session_id          UUID REFERENCES admin_sessions(id) ON DELETE SET NULL,
+    ip_address          INET,
+    user_agent          TEXT,
+    device_name         VARCHAR(150),
+    device_type         VARCHAR(50),
+    browser             VARCHAR(100),
+    os                  VARCHAR(100),
+    country             VARCHAR(100),
+    city                VARCHAR(100),
+    logged_out_at       TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_login_logs_admin
+    ON admin_login_logs (admin_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_login_logs_identifier
+    ON admin_login_logs (LOWER(identifier), created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_login_logs_status
+    ON admin_login_logs (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_login_logs_ip
+    ON admin_login_logs (ip_address, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS manager_login_logs (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    manager_id          UUID REFERENCES managers(id) ON DELETE SET NULL,
+    identifier          VARCHAR(255) NOT NULL,
+    status              VARCHAR(20) NOT NULL
+                            CHECK (status IN ('success', 'failed', 'blocked', '2fa_required', '2fa_failed', 'logout')),
+    failure_reason      VARCHAR(255),
+    two_factor_used     BOOLEAN NOT NULL DEFAULT FALSE,
+    two_factor_method   VARCHAR(20)
+                            CHECK (two_factor_method IS NULL OR two_factor_method IN ('totp', 'email', 'sms', 'backup_code')),
+    session_id          UUID REFERENCES manager_sessions(id) ON DELETE SET NULL,
+    ip_address          INET,
+    user_agent          TEXT,
+    device_name         VARCHAR(150),
+    device_type         VARCHAR(50),
+    browser             VARCHAR(100),
+    os                  VARCHAR(100),
+    country             VARCHAR(100),
+    city                VARCHAR(100),
+    logged_out_at       TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_manager_login_logs_manager
+    ON manager_login_logs (manager_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_manager_login_logs_identifier
+    ON manager_login_logs (LOWER(identifier), created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_manager_login_logs_status
+    ON manager_login_logs (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_manager_login_logs_ip
+    ON manager_login_logs (ip_address, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS staff_login_logs (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    staff_id            UUID REFERENCES staff(id) ON DELETE SET NULL,
+    identifier          VARCHAR(255) NOT NULL,
+    status              VARCHAR(20) NOT NULL
+                            CHECK (status IN ('success', 'failed', 'blocked', '2fa_required', '2fa_failed', 'logout')),
+    failure_reason      VARCHAR(255),
+    two_factor_used     BOOLEAN NOT NULL DEFAULT FALSE,
+    two_factor_method   VARCHAR(20)
+                            CHECK (two_factor_method IS NULL OR two_factor_method IN ('totp', 'email', 'sms', 'backup_code')),
+    session_id          UUID REFERENCES staff_sessions(id) ON DELETE SET NULL,
+    ip_address          INET,
+    user_agent          TEXT,
+    device_name         VARCHAR(150),
+    device_type         VARCHAR(50),
+    browser             VARCHAR(100),
+    os                  VARCHAR(100),
+    country             VARCHAR(100),
+    city                VARCHAR(100),
+    logged_out_at       TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_login_logs_staff
+    ON staff_login_logs (staff_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_login_logs_identifier
+    ON staff_login_logs (LOWER(identifier), created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_login_logs_status
+    ON staff_login_logs (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_login_logs_ip
+    ON staff_login_logs (ip_address, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_login_logs (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id             UUID REFERENCES users(id) ON DELETE SET NULL,
+    identifier          VARCHAR(255) NOT NULL,
+    status              VARCHAR(20) NOT NULL
+                            CHECK (status IN ('success', 'failed', 'blocked', '2fa_required', '2fa_failed', 'logout')),
+    failure_reason      VARCHAR(255),
+    two_factor_used     BOOLEAN NOT NULL DEFAULT FALSE,
+    two_factor_method   VARCHAR(20)
+                            CHECK (two_factor_method IS NULL OR two_factor_method IN ('totp', 'email', 'sms', 'backup_code')),
+    session_id          UUID REFERENCES user_sessions(id) ON DELETE SET NULL,
+    ip_address          INET,
+    user_agent          TEXT,
+    device_name         VARCHAR(150),
+    device_type         VARCHAR(50),
+    browser             VARCHAR(100),
+    os                  VARCHAR(100),
+    country             VARCHAR(100),
+    city                VARCHAR(100),
+    logged_out_at       TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_login_logs_user
+    ON user_login_logs (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_user_login_logs_identifier
+    ON user_login_logs (LOWER(identifier), created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_user_login_logs_status
+    ON user_login_logs (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_user_login_logs_ip
+    ON user_login_logs (ip_address, created_at DESC);
+
+-- =============================================================================
+-- 6. CATALOG & MULTI-BRANCH INVENTORY
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS brands (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(150) NOT NULL,
+    slug            VARCHAR(160) NOT NULL,
+    logo_url        TEXT,
+    logo_public_id  TEXT,
+    website_url     TEXT,
+    description     TEXT,
+    is_featured     BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at      TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_brands_slug_active
+    ON brands (slug) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_brands_active ON brands (is_active, sort_order) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS categories (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    parent_id           UUID REFERENCES categories(id) ON DELETE SET NULL,
+    name                VARCHAR(150) NOT NULL,
+    slug                VARCHAR(160) NOT NULL,
+    description         TEXT,
+    image_url           TEXT,
+    image_public_id     TEXT,
+    icon_url            TEXT,
+    is_featured         BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order          INTEGER NOT NULL DEFAULT 0,
+    meta_title          VARCHAR(255),
+    meta_description    TEXT,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at          TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_categories_slug_active
+    ON categories (slug) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories (parent_id);
+CREATE INDEX IF NOT EXISTS idx_categories_active ON categories (is_active, sort_order) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS products (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    brand_id            UUID REFERENCES brands(id) ON DELETE SET NULL,
+    category_id         UUID REFERENCES categories(id) ON DELETE SET NULL,
+    name                VARCHAR(255) NOT NULL,
+    slug                VARCHAR(260) NOT NULL,
+    sku_prefix          VARCHAR(60),
+    short_description   TEXT,
+    description         TEXT,
+    product_type        VARCHAR(20) NOT NULL DEFAULT 'physical'
+                            CHECK (product_type IN ('physical', 'digital', 'service')),
+    unit                VARCHAR(30) NOT NULL DEFAULT 'pcs', -- pcs, kg, g, liter, box, pack
+    tax_rate            NUMERIC(6, 3) NOT NULL DEFAULT 0 CHECK (tax_rate >= 0 AND tax_rate <= 100),
+    is_tax_inclusive    BOOLEAN NOT NULL DEFAULT FALSE,
+    has_variants        BOOLEAN NOT NULL DEFAULT FALSE,
+    is_featured         BOOLEAN NOT NULL DEFAULT FALSE,
+    is_online_visible   BOOLEAN NOT NULL DEFAULT TRUE,
+    is_pos_visible      BOOLEAN NOT NULL DEFAULT TRUE,
+    status              VARCHAR(20) NOT NULL DEFAULT 'active'
+                            CHECK (status IN ('draft', 'active', 'inactive', 'archived')),
+    tags                TEXT[] NOT NULL DEFAULT '{}',
+    meta_title          VARCHAR(255),
+    meta_description    TEXT,
+    created_by          UUID,
+    created_by_type     VARCHAR(20)
+                            CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    updated_by          UUID,
+    updated_by_type     VARCHAR(20)
+                            CHECK (updated_by_type IS NULL OR updated_by_type IN ('admin', 'manager', 'staff', 'system')),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at          TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_products_slug_active
+    ON products (slug) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_products_brand ON products (brand_id);
+CREATE INDEX IF NOT EXISTS idx_products_category ON products (category_id);
+CREATE INDEX IF NOT EXISTS idx_products_status ON products (status) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_products_tags ON products USING GIN (tags);
+
+CREATE TABLE IF NOT EXISTS product_variants (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id          UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    sku                 VARCHAR(100) NOT NULL,
+    barcode             VARCHAR(100), -- EAN / UPC / internal barcode for offline POS
+    name                VARCHAR(255) NOT NULL,
+    attributes          JSONB NOT NULL DEFAULT '{}'::JSONB, -- e.g. {"color":"Black","size":"XL"}
+    cost_price          NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
+    selling_price       NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (selling_price >= 0),
+    compare_at_price    NUMERIC(14, 2) CHECK (compare_at_price IS NULL OR compare_at_price >= 0),
+    wholesale_price     NUMERIC(14, 2) CHECK (wholesale_price IS NULL OR wholesale_price >= 0),
+    min_selling_price   NUMERIC(14, 2) CHECK (min_selling_price IS NULL OR min_selling_price >= 0),
+    weight_grams        NUMERIC(10, 2) CHECK (weight_grams IS NULL OR weight_grams >= 0),
+    dimensions_cm       JSONB NOT NULL DEFAULT '{}'::JSONB, -- {"length":0,"width":0,"height":0}
+    is_default          BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order          INTEGER NOT NULL DEFAULT 0,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at          TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_product_variants_sku_active
+    ON product_variants (sku) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_product_variants_barcode_active
+    ON product_variants (barcode) WHERE barcode IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants (product_id);
+CREATE INDEX IF NOT EXISTS idx_product_variants_attributes ON product_variants USING GIN (attributes);
+
+CREATE TABLE IF NOT EXISTS product_variant_images (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    variant_id      UUID NOT NULL REFERENCES product_variants(id) ON DELETE CASCADE,
+    product_id      UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    image_url       TEXT NOT NULL,
+    public_id       TEXT, -- Cloudinary public_id or storage path
+    alt_text        VARCHAR(255),
+    is_primary      BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_variant_images_variant ON product_variant_images (variant_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_variant_images_product ON product_variant_images (product_id);
+
+-- Branch-level stock for each product variant
+CREATE TABLE IF NOT EXISTS product_variant_stocks (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+    variant_id              UUID NOT NULL REFERENCES product_variants(id) ON DELETE CASCADE,
+    quantity                INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+    reserved_quantity       INTEGER NOT NULL DEFAULT 0 CHECK (reserved_quantity >= 0),
+    available_quantity      INTEGER GENERATED ALWAYS AS (quantity - reserved_quantity) STORED,
+    damaged_quantity        INTEGER NOT NULL DEFAULT 0 CHECK (damaged_quantity >= 0),
+    low_stock_threshold     INTEGER NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
+    reorder_quantity        INTEGER NOT NULL DEFAULT 10 CHECK (reorder_quantity >= 0),
+    rack_location           VARCHAR(100),
+    last_restocked_at       TIMESTAMPTZ,
+    last_counted_at         TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_branch_variant_stock UNIQUE (branch_id, variant_id),
+    CONSTRAINT chk_reserved_lte_quantity CHECK (reserved_quantity <= quantity)
+);
+
+CREATE INDEX IF NOT EXISTS idx_variant_stocks_variant ON product_variant_stocks (variant_id);
+CREATE INDEX IF NOT EXISTS idx_variant_stocks_branch ON product_variant_stocks (branch_id);
+CREATE INDEX IF NOT EXISTS idx_variant_stocks_low
+    ON product_variant_stocks (branch_id, variant_id)
+    WHERE (quantity - reserved_quantity) <= low_stock_threshold;
+
+-- Immutable audit ledger for every stock change
+CREATE TABLE IF NOT EXISTS stock_movements (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+    variant_id          UUID NOT NULL REFERENCES product_variants(id) ON DELETE RESTRICT,
+    movement_type       VARCHAR(30) NOT NULL
+                            CHECK (movement_type IN (
+                                'opening_stock',
+                                'purchase_in',
+                                'sale_out',
+                                'return_in',
+                                'purchase_return_out',
+                                'transfer_in',
+                                'transfer_out',
+                                'adjustment_in',
+                                'adjustment_out',
+                                'damage',
+                                'reservation',
+                                'reservation_release'
+                            )),
+    quantity_change     INTEGER NOT NULL, -- positive for in, negative for out
+    quantity_before     INTEGER NOT NULL,
+    quantity_after      INTEGER NOT NULL,
+    unit_cost           NUMERIC(14, 2) CHECK (unit_cost IS NULL OR unit_cost >= 0),
+    reference_type      VARCHAR(60), -- 'order', 'purchase', 'transfer', 'manual_adjustment'
+    reference_id        UUID,
+    note                TEXT,
+    created_by          UUID,
+    created_by_type     VARCHAR(20)
+                            CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'user', 'system')),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_movements_branch_variant
+    ON stock_movements (branch_id, variant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_reference
+    ON stock_movements (reference_type, reference_id);
+
+-- =============================================================================
+-- 7. SUPPLIERS & PURCHASES
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS suppliers (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supplier_code       VARCHAR(40),
+    company_name        VARCHAR(200) NOT NULL,
+    contact_person      VARCHAR(150),
+    email               VARCHAR(255),
+    phone               VARCHAR(30),
+    alt_phone           VARCHAR(30),
+    tax_id              VARCHAR(80),
+    website_url         TEXT,
+    address_line_1      VARCHAR(255),
+    address_line_2      VARCHAR(255),
+    city                VARCHAR(100),
+    state               VARCHAR(100),
+    postal_code         VARCHAR(30),
+    country             VARCHAR(100) NOT NULL DEFAULT 'Bangladesh',
+    payment_terms_days  INTEGER NOT NULL DEFAULT 0 CHECK (payment_terms_days >= 0),
+    opening_balance     NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    current_balance     NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    bank_details        JSONB NOT NULL DEFAULT '{}'::JSONB,
+    notes               TEXT,
+    is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by          UUID,
+    created_by_type     VARCHAR(20)
+                            CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at          TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_suppliers_code_active
+    ON suppliers (supplier_code) WHERE supplier_code IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers (company_name) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS purchase_statuses (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code            VARCHAR(40) NOT NULL UNIQUE, -- draft, pending, ordered, partially_received, received, cancelled, returned
+    name            VARCHAR(80) NOT NULL,
+    description     TEXT,
+    color           VARCHAR(30) DEFAULT '#64748b',
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    is_terminal     BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS purchases (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    purchase_number         VARCHAR(60) NOT NULL,
+    branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+    supplier_id             UUID NOT NULL REFERENCES suppliers(id) ON DELETE RESTRICT,
+    status_id               UUID NOT NULL REFERENCES purchase_statuses(id) ON DELETE RESTRICT,
+    reference_no            VARCHAR(100), -- supplier invoice / challan number
+    purchase_date           DATE NOT NULL DEFAULT CURRENT_DATE,
+    expected_delivery_date  DATE,
+    received_at             TIMESTAMPTZ,
+    currency                VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    subtotal                NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
+    discount_type           VARCHAR(15) NOT NULL DEFAULT 'fixed'
+                                CHECK (discount_type IN ('fixed', 'percentage')),
+    discount_value          NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_value >= 0),
+    discount_amount         NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+    tax_amount              NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+    shipping_cost           NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (shipping_cost >= 0),
+    other_charges           NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (other_charges >= 0),
+    total_amount            NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+    paid_amount             NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
+    due_amount              NUMERIC(14, 2) GENERATED ALWAYS AS (GREATEST(total_amount - paid_amount, 0)) STORED,
+    payment_status          VARCHAR(20) NOT NULL DEFAULT 'unpaid'
+                                CHECK (payment_status IN ('unpaid', 'partial', 'paid', 'refunded')),
+    notes                   TEXT,
+    attachment_url          TEXT,
+    created_by              UUID,
+    created_by_type         VARCHAR(20)
+                                CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    approved_by             UUID,
+    approved_by_type        VARCHAR(20)
+                                CHECK (approved_by_type IS NULL OR approved_by_type IN ('admin', 'manager', 'system')),
+    approved_at             TIMESTAMPTZ,
+    received_by             UUID,
+    received_by_type        VARCHAR(20)
+                                CHECK (received_by_type IS NULL OR received_by_type IN ('admin', 'manager', 'staff', 'system')),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at              TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_purchases_number_active
+    ON purchases (purchase_number) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_purchases_branch ON purchases (branch_id, purchase_date DESC);
+CREATE INDEX IF NOT EXISTS idx_purchases_supplier ON purchases (supplier_id, purchase_date DESC);
+CREATE INDEX IF NOT EXISTS idx_purchases_status ON purchases (status_id);
+CREATE INDEX IF NOT EXISTS idx_purchases_payment_status ON purchases (payment_status);
+
+CREATE TABLE IF NOT EXISTS purchase_items (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    purchase_id         UUID NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+    product_id          UUID NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    variant_id          UUID NOT NULL REFERENCES product_variants(id) ON DELETE RESTRICT,
+    ordered_quantity    INTEGER NOT NULL CHECK (ordered_quantity > 0),
+    received_quantity   INTEGER NOT NULL DEFAULT 0 CHECK (received_quantity >= 0),
+    damaged_quantity    INTEGER NOT NULL DEFAULT 0 CHECK (damaged_quantity >= 0),
+    unit_cost           NUMERIC(14, 2) NOT NULL CHECK (unit_cost >= 0),
+    discount_amount     NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+    tax_rate            NUMERIC(6, 3) NOT NULL DEFAULT 0 CHECK (tax_rate >= 0 AND tax_rate <= 100),
+    tax_amount          NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+    line_total          NUMERIC(14, 2) NOT NULL CHECK (line_total >= 0),
+    batch_number        VARCHAR(100),
+    expiry_date         DATE,
+    notes               TEXT,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase ON purchase_items (purchase_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_items_variant ON purchase_items (variant_id);
+
+CREATE TABLE IF NOT EXISTS purchase_status_history (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    purchase_id     UUID NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+    from_status_id  UUID REFERENCES purchase_statuses(id) ON DELETE RESTRICT,
+    to_status_id    UUID NOT NULL REFERENCES purchase_statuses(id) ON DELETE RESTRICT,
+    changed_by      UUID,
+    changed_by_type VARCHAR(20)
+                        CHECK (changed_by_type IS NULL OR changed_by_type IN ('admin', 'manager', 'staff', 'user', 'system')),
+    note            TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_purchase_status_history_purchase
+    ON purchase_status_history (purchase_id, created_at DESC);
+
+-- =============================================================================
+-- 8. ORDERS (ONLINE E-COMMERCE & OFFLINE POS)
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS order_statuses (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code            VARCHAR(40) NOT NULL UNIQUE, -- pending, confirmed, processing, packed, shipped, delivered, completed, cancelled, returned, refunded
+    name            VARCHAR(80) NOT NULL,
+    description     TEXT,
+    color           VARCHAR(30) DEFAULT '#64748b',
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    is_terminal     BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+    id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_number                VARCHAR(60) NOT NULL,
+    invoice_number              VARCHAR(60),
+    channel                     VARCHAR(20) NOT NULL DEFAULT 'online'
+                                    CHECK (channel IN ('online', 'pos', 'phone', 'social')),
+    branch_id                   UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+    user_id                     UUID REFERENCES users(id) ON DELETE SET NULL, -- Registered online user
+    customer_id                 UUID REFERENCES customers(id) ON DELETE SET NULL, -- Walk-in / POS customer record
+    status_id                   UUID NOT NULL REFERENCES order_statuses(id) ON DELETE RESTRICT,
+    sold_by                     UUID, -- cashier / staff / manager / admin
+    sold_by_type                VARCHAR(20)
+                                    CHECK (sold_by_type IS NULL OR sold_by_type IN ('admin', 'manager', 'staff', 'system')),
+    shipping_address_id         UUID REFERENCES user_addresses(id) ON DELETE SET NULL,
+    billing_address_id          UUID REFERENCES user_addresses(id) ON DELETE SET NULL,
+    shipping_address_snapshot   JSONB,
+    billing_address_snapshot    JSONB,
+    customer_name_snapshot      VARCHAR(150),
+    customer_phone_snapshot     VARCHAR(30),
+    customer_email_snapshot     VARCHAR(255),
+    currency                    VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    subtotal                    NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
+    discount_type               VARCHAR(15) NOT NULL DEFAULT 'fixed'
+                                    CHECK (discount_type IN ('fixed', 'percentage')),
+    discount_value              NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_value >= 0),
+    discount_amount             NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+    coupon_code                 VARCHAR(60),
+    tax_amount                  NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+    shipping_charge             NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (shipping_charge >= 0),
+    rounding_adjustment         NUMERIC(10, 2) NOT NULL DEFAULT 0,
+    total_amount                NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+    paid_amount                 NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
+    change_amount               NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (change_amount >= 0), -- POS cash change
+    due_amount                  NUMERIC(14, 2) GENERATED ALWAYS AS (GREATEST(total_amount - paid_amount, 0)) STORED,
+    payment_status              VARCHAR(25) NOT NULL DEFAULT 'unpaid'
+                                    CHECK (payment_status IN ('unpaid', 'partial', 'paid', 'partially_refunded', 'refunded')),
+    delivery_method             VARCHAR(50), -- courier, pickup, pos_handover
+    courier_name                VARCHAR(100),
+    tracking_number             VARCHAR(120),
+    customer_note               TEXT,
+    internal_note               TEXT,
+    placed_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    confirmed_at                TIMESTAMPTZ,
+    shipped_at                  TIMESTAMPTZ,
+    delivered_at                TIMESTAMPTZ,
+    completed_at                TIMESTAMPTZ,
+    cancelled_at                TIMESTAMPTZ,
+    cancellation_reason         TEXT,
+    returned_at                 TIMESTAMPTZ,
+    created_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at                  TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_number_active
+    ON orders (order_number) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_invoice_active
+    ON orders (invoice_number) WHERE invoice_number IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_orders_branch ON orders (branch_id, placed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders (user_id, placed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders (customer_id, placed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status_id);
+CREATE INDEX IF NOT EXISTS idx_orders_channel ON orders (channel, placed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders (payment_status);
+
+CREATE TABLE IF NOT EXISTS order_items (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id                UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    product_id              UUID NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    variant_id              UUID NOT NULL REFERENCES product_variants(id) ON DELETE RESTRICT,
+    product_name_snapshot   VARCHAR(255) NOT NULL,
+    variant_name_snapshot   VARCHAR(255) NOT NULL,
+    sku_snapshot            VARCHAR(100) NOT NULL,
+    quantity                INTEGER NOT NULL CHECK (quantity > 0),
+    returned_quantity       INTEGER NOT NULL DEFAULT 0 CHECK (returned_quantity >= 0),
+    unit_price              NUMERIC(14, 2) NOT NULL CHECK (unit_price >= 0),
+    unit_cost               NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (unit_cost >= 0), -- COGS snapshot for profit reports
+    discount_amount         NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+    tax_rate                NUMERIC(6, 3) NOT NULL DEFAULT 0 CHECK (tax_rate >= 0 AND tax_rate <= 100),
+    tax_amount              NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+    line_total              NUMERIC(14, 2) NOT NULL CHECK (line_total >= 0),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_order_items_returned_lte_qty CHECK (returned_quantity <= quantity)
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_variant ON order_items (variant_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items (product_id);
+
+CREATE TABLE IF NOT EXISTS order_status_history (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id        UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    from_status_id  UUID REFERENCES order_statuses(id) ON DELETE RESTRICT,
+    to_status_id    UUID NOT NULL REFERENCES order_statuses(id) ON DELETE RESTRICT,
+    changed_by      UUID,
+    changed_by_type VARCHAR(20)
+                        CHECK (changed_by_type IS NULL OR changed_by_type IN ('admin', 'manager', 'staff', 'user', 'system')),
+    note            TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_status_history_order
+    ON order_status_history (order_id, created_at DESC);
+
+-- =============================================================================
+-- 9. BALANCES, PAYMENTS & TRANSACTIONS
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS balances (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code                VARCHAR(40) NOT NULL UNIQUE,
+    name                VARCHAR(150) NOT NULL,
+    account_type        VARCHAR(30) NOT NULL
+                            CHECK (account_type IN (
+                                'cash',
+                                'branch_cash',
+                                'bank',
+                                'mobile_banking',
+                                'payment_gateway',
+                                'reserve',
+                                'equity'
+                            )),
+    branch_id           UUID REFERENCES branches(id) ON DELETE SET NULL, -- NULL = central / company balance
+    currency            VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    account_holder_name VARCHAR(150),
+    account_number      VARCHAR(100),
+    bank_name           VARCHAR(150),
+    routing_number      VARCHAR(60),
+    opening_balance     NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    current_balance     NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    is_default          BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+    notes               TEXT,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_balances_branch ON balances (branch_id);
+CREATE INDEX IF NOT EXISTS idx_balances_type ON balances (account_type) WHERE is_active = TRUE;
+
+CREATE TABLE IF NOT EXISTS payments (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    payment_number      VARCHAR(60) NOT NULL UNIQUE,
+    branch_id           UUID REFERENCES branches(id) ON DELETE RESTRICT,
+    balance_id          UUID REFERENCES balances(id) ON DELETE SET NULL,
+    direction           VARCHAR(10) NOT NULL
+                            CHECK (direction IN ('inflow', 'outflow')),
+    reference_type      VARCHAR(30) NOT NULL
+                            CHECK (reference_type IN (
+                                'order',
+                                'purchase',
+                                'refund',
+                                'investment',
+                                'withdrawal',
+                                'expense',
+                                'salary',
+                                'other'
+                            )),
+    order_id            UUID REFERENCES orders(id) ON DELETE SET NULL,
+    purchase_id         UUID REFERENCES purchases(id) ON DELETE SET NULL,
+    user_id             UUID REFERENCES users(id) ON DELETE SET NULL,
+    customer_id         UUID REFERENCES customers(id) ON DELETE SET NULL,
+    supplier_id         UUID REFERENCES suppliers(id) ON DELETE SET NULL,
+    payment_method      VARCHAR(30) NOT NULL
+                            CHECK (payment_method IN (
+                                'cash',
+                                'card',
+                                'bank_transfer',
+                                'mobile_banking',
+                                'bkash',
+                                'nagad',
+                                'rocket',
+                                'sslcommerz',
+                                'stripe',
+                                'check',
+                                'store_credit',
+                                'other'
+                            )),
+    payment_provider    VARCHAR(100),
+    amount              NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
+    currency            VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    status              VARCHAR(20) NOT NULL DEFAULT 'completed'
+                            CHECK (status IN ('pending', 'processing', 'completed', 'failed', 'cancelled', 'refunded')),
+    gateway_reference   VARCHAR(150),
+    gateway_response    JSONB,
+    received_or_paid_by      UUID,
+    received_or_paid_by_type VARCHAR(20)
+                                CHECK (received_or_paid_by_type IS NULL OR received_or_paid_by_type IN ('admin', 'manager', 'staff', 'user', 'system')),
+    paid_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    notes               TEXT,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_payments_branch ON payments (branch_id, paid_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payments_order ON payments (order_id);
+CREATE INDEX IF NOT EXISTS idx_payments_purchase ON payments (purchase_id);
+CREATE INDEX IF NOT EXISTS idx_payments_user ON payments (user_id);
+CREATE INDEX IF NOT EXISTS idx_payments_customer ON payments (customer_id);
+CREATE INDEX IF NOT EXISTS idx_payments_supplier ON payments (supplier_id);
+CREATE INDEX IF NOT EXISTS idx_payments_status ON payments (status, paid_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payments_method ON payments (payment_method);
+
+-- Immutable financial ledger
+CREATE TABLE IF NOT EXISTS transactions (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    transaction_number  VARCHAR(60) NOT NULL UNIQUE,
+    branch_id           UUID REFERENCES branches(id) ON DELETE RESTRICT,
+    balance_id          UUID NOT NULL REFERENCES balances(id) ON DELETE RESTRICT,
+    payment_id          UUID REFERENCES payments(id) ON DELETE SET NULL,
+    transaction_type    VARCHAR(30) NOT NULL
+                            CHECK (transaction_type IN (
+                                'opening_balance',
+                                'sale',
+                                'purchase',
+                                'refund',
+                                'expense',
+                                'salary',
+                                'investment',
+                                'share_purchase',
+                                'withdrawal',
+                                'dividend',
+                                'profit_distribution',
+                                'loss_allocation',
+                                'transfer_in',
+                                'transfer_out',
+                                'adjustment'
+                            )),
+    direction           VARCHAR(10) NOT NULL
+                            CHECK (direction IN ('credit', 'debit')),
+    amount              NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
+    balance_before      NUMERIC(16, 2) NOT NULL,
+    balance_after       NUMERIC(16, 2) NOT NULL,
+    currency            VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    reference_type      VARCHAR(60), -- e.g. 'orders', 'purchases', 'investments', 'withdrawals'
+    reference_id        UUID,
+    description         TEXT,
+    metadata            JSONB NOT NULL DEFAULT '{}'::JSONB,
+    transacted_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by          UUID,
+    created_by_type     VARCHAR(20)
+                            CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_transactions_balance ON transactions (balance_id, transacted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transactions_branch ON transactions (branch_id, transacted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transactions_payment ON transactions (payment_id);
+CREATE INDEX IF NOT EXISTS idx_transactions_type ON transactions (transaction_type, transacted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transactions_reference ON transactions (reference_type, reference_id);
+
+-- =============================================================================
+-- 10. SHAREHOLDERS, SHARES, INVESTMENTS, WITHDRAWALS, PROFITS & LOSSES
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS shareholders (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shareholder_code        VARCHAR(40) NOT NULL,
+    full_name               VARCHAR(150) NOT NULL,
+    email                   VARCHAR(255),
+    phone                   VARCHAR(30),
+    national_id             VARCHAR(50),
+    address                 TEXT,
+    bank_details            JSONB NOT NULL DEFAULT '{}'::JSONB,
+    total_shares            NUMERIC(14, 4) NOT NULL DEFAULT 0 CHECK (total_shares >= 0),
+    ownership_percentage    NUMERIC(7, 4) NOT NULL DEFAULT 0
+                                CHECK (ownership_percentage >= 0 AND ownership_percentage <= 100),
+    total_invested          NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_invested >= 0),
+    total_withdrawn         NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_withdrawn >= 0),
+    total_profit_earned     NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_profit_earned >= 0),
+    total_loss_allocated    NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_loss_allocated >= 0),
+    current_equity_balance  NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    joined_date             DATE NOT NULL DEFAULT CURRENT_DATE,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'active'
+                                CHECK (status IN ('active', 'inactive', 'exited')),
+    notes                   TEXT,
+    created_by              UUID,
+    created_by_type         VARCHAR(20)
+                                CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at              TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shareholders_code_active
+    ON shareholders (shareholder_code) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_shareholders_status ON shareholders (status) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS shares (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    share_code              VARCHAR(60) NOT NULL UNIQUE,
+    shareholder_id          UUID NOT NULL REFERENCES shareholders(id) ON DELETE RESTRICT,
+    branch_id               UUID REFERENCES branches(id) ON DELETE SET NULL, -- NULL = company-wide share
+    share_class             VARCHAR(20) NOT NULL DEFAULT 'common'
+                                CHECK (share_class IN ('founder', 'common', 'preferred', 'silent')),
+    transaction_type        VARCHAR(20) NOT NULL DEFAULT 'issuance'
+                                CHECK (transaction_type IN ('issuance', 'transfer_in', 'transfer_out', 'buyback', 'bonus', 'split')),
+    quantity                NUMERIC(14, 4) NOT NULL CHECK (quantity > 0),
+    unit_price              NUMERIC(14, 2) NOT NULL CHECK (unit_price >= 0),
+    total_value             NUMERIC(16, 2) GENERATED ALWAYS AS (quantity * unit_price) STORED,
+    ownership_percentage    NUMERIC(7, 4) NOT NULL DEFAULT 0
+                                CHECK (ownership_percentage >= 0 AND ownership_percentage <= 100),
+    certificate_number      VARCHAR(80) UNIQUE,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'active'
+                                CHECK (status IN ('active', 'transferred', 'redeemed', 'cancelled')),
+    issued_date             DATE NOT NULL DEFAULT CURRENT_DATE,
+    maturity_date           DATE,
+    notes                   TEXT,
+    approved_by             UUID,
+    approved_by_type        VARCHAR(20)
+                                CHECK (approved_by_type IS NULL OR approved_by_type IN ('admin', 'manager', 'system')),
+    approved_at             TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_shares_shareholder ON shares (shareholder_id);
+CREATE INDEX IF NOT EXISTS idx_shares_branch ON shares (branch_id);
+CREATE INDEX IF NOT EXISTS idx_shares_status ON shares (status);
+
+CREATE TABLE IF NOT EXISTS investments (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    investment_number       VARCHAR(60) NOT NULL UNIQUE,
+    shareholder_id          UUID REFERENCES shareholders(id) ON DELETE RESTRICT,
+    share_id                UUID REFERENCES shares(id) ON DELETE SET NULL,
+    branch_id               UUID REFERENCES branches(id) ON DELETE SET NULL,
+    balance_id              UUID REFERENCES balances(id) ON DELETE SET NULL,
+    payment_id              UUID REFERENCES payments(id) ON DELETE SET NULL,
+    transaction_id          UUID REFERENCES transactions(id) ON DELETE SET NULL,
+    investment_type         VARCHAR(30) NOT NULL DEFAULT 'equity'
+                                CHECK (investment_type IN ('equity', 'capital_injection', 'loan', 'branch_funding', 'reinvestment', 'other')),
+    title                   VARCHAR(200) NOT NULL,
+    amount                  NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
+    currency                VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    payment_method          VARCHAR(30),
+    expected_return_rate    NUMERIC(7, 4) CHECK (expected_return_rate IS NULL OR expected_return_rate >= 0),
+    investment_date         DATE NOT NULL DEFAULT CURRENT_DATE,
+    maturity_date           DATE,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'pending'
+                                CHECK (status IN ('pending', 'approved', 'received', 'cancelled', 'refunded')),
+    attachment_url          TEXT,
+    notes                   TEXT,
+    created_by              UUID,
+    created_by_type         VARCHAR(20)
+                                CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    approved_by             UUID,
+    approved_by_type        VARCHAR(20)
+                                CHECK (approved_by_type IS NULL OR approved_by_type IN ('admin', 'manager', 'system')),
+    approved_at             TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_investments_shareholder ON investments (shareholder_id, investment_date DESC);
+CREATE INDEX IF NOT EXISTS idx_investments_branch ON investments (branch_id);
+CREATE INDEX IF NOT EXISTS idx_investments_status ON investments (status);
+
+CREATE TABLE IF NOT EXISTS withdrawals (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    withdrawal_number       VARCHAR(60) NOT NULL UNIQUE,
+    branch_id               UUID REFERENCES branches(id) ON DELETE SET NULL,
+    shareholder_id          UUID REFERENCES shareholders(id) ON DELETE RESTRICT,
+    requested_by            UUID,
+    requested_by_type       VARCHAR(20)
+                                CHECK (requested_by_type IS NULL OR requested_by_type IN ('admin', 'manager', 'staff', 'user', 'system')),
+    balance_id              UUID REFERENCES balances(id) ON DELETE SET NULL,
+    payment_id              UUID REFERENCES payments(id) ON DELETE SET NULL,
+    transaction_id          UUID REFERENCES transactions(id) ON DELETE SET NULL,
+    withdrawal_type         VARCHAR(30) NOT NULL DEFAULT 'profit_share'
+                                CHECK (withdrawal_type IN (
+                                    'profit_share',
+                                    'dividend',
+                                    'owner_draw',
+                                    'capital_return',
+                                    'branch_cash_out',
+                                    'refund',
+                                    'other'
+                                )),
+    amount                  NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
+    currency                VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    payment_method          VARCHAR(30),
+    destination_details     JSONB NOT NULL DEFAULT '{}'::JSONB,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'pending'
+                                CHECK (status IN ('pending', 'approved', 'rejected', 'processing', 'completed', 'cancelled')),
+    reason                  TEXT,
+    rejection_reason        TEXT,
+    requested_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    approved_by             UUID,
+    approved_by_type        VARCHAR(20)
+                                CHECK (approved_by_type IS NULL OR approved_by_type IN ('admin', 'manager', 'system')),
+    approved_at             TIMESTAMPTZ,
+    completed_at            TIMESTAMPTZ,
+    notes                   TEXT,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_withdrawals_shareholder ON withdrawals (shareholder_id, requested_at DESC);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_branch ON withdrawals (branch_id, requested_at DESC);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_status ON withdrawals (status);
+
+CREATE TABLE IF NOT EXISTS profits (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    profit_code             VARCHAR(60) NOT NULL UNIQUE,
+    branch_id               UUID REFERENCES branches(id) ON DELETE SET NULL, -- NULL = consolidated
+    order_id                UUID REFERENCES orders(id) ON DELETE SET NULL,
+    period_type             VARCHAR(20) NOT NULL DEFAULT 'monthly'
+                                CHECK (period_type IN ('order', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'custom')),
+    period_start            DATE,
+    period_end              DATE,
+    total_revenue           NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    total_cost_of_goods     NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    gross_profit            NUMERIC(16, 2) GENERATED ALWAYS AS (total_revenue - total_cost_of_goods) STORED,
+    total_expenses          NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    other_income            NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    tax_amount              NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    net_profit              NUMERIC(16, 2) GENERATED ALWAYS AS (
+                                total_revenue - total_cost_of_goods - total_expenses + other_income - tax_amount
+                            ) STORED,
+    currency                VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    distribution_status     VARCHAR(25) NOT NULL DEFAULT 'undistributed'
+                                CHECK (distribution_status IN ('undistributed', 'partially_distributed', 'distributed')),
+    distributed_amount      NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (distributed_amount >= 0),
+    retained_amount         NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (retained_amount >= 0),
+    notes                   TEXT,
+    calculated_by           UUID,
+    calculated_by_type      VARCHAR(20)
+                                CHECK (calculated_by_type IS NULL OR calculated_by_type IN ('admin', 'manager', 'staff', 'system')),
+    approved_by             UUID,
+    approved_by_type        VARCHAR(20)
+                                CHECK (approved_by_type IS NULL OR approved_by_type IN ('admin', 'manager', 'system')),
+    approved_at             TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_profits_period CHECK (
+        period_end IS NULL OR period_start IS NULL OR period_end >= period_start
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_profits_branch_period ON profits (branch_id, period_start DESC, period_end DESC);
+CREATE INDEX IF NOT EXISTS idx_profits_distribution_status ON profits (distribution_status);
+
+CREATE TABLE IF NOT EXISTS profit_allocations (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    profit_id               UUID NOT NULL REFERENCES profits(id) ON DELETE CASCADE,
+    shareholder_id          UUID NOT NULL REFERENCES shareholders(id) ON DELETE RESTRICT,
+    ownership_percentage    NUMERIC(7, 4) NOT NULL
+                                CHECK (ownership_percentage >= 0 AND ownership_percentage <= 100),
+    allocated_amount        NUMERIC(16, 2) NOT NULL CHECK (allocated_amount >= 0),
+    withdrawal_id           UUID REFERENCES withdrawals(id) ON DELETE SET NULL,
+    transaction_id          UUID REFERENCES transactions(id) ON DELETE SET NULL,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'pending'
+                                CHECK (status IN ('pending', 'credited', 'withdrawn', 'reinvested')),
+    allocated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_profit_allocations UNIQUE (profit_id, shareholder_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_profit_allocations_shareholder ON profit_allocations (shareholder_id);
+
+CREATE TABLE IF NOT EXISTS losses (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    loss_code           VARCHAR(60) NOT NULL UNIQUE,
+    branch_id           UUID REFERENCES branches(id) ON DELETE SET NULL, -- NULL = consolidated
+    order_id            UUID REFERENCES orders(id) ON DELETE SET NULL,
+    purchase_id         UUID REFERENCES purchases(id) ON DELETE SET NULL,
+    variant_id          UUID REFERENCES product_variants(id) ON DELETE SET NULL,
+    loss_category       VARCHAR(30) NOT NULL
+                            CHECK (loss_category IN (
+                                'damaged_stock',
+                                'expired_stock',
+                                'theft_shrinkage',
+                                'bad_debt',
+                                'refund_loss',
+                                'operational',
+                                'period_net_loss',
+                                'currency_loss',
+                                'other'
+                            )),
+    title               VARCHAR(200) NOT NULL,
+    description         TEXT,
+    quantity            INTEGER CHECK (quantity IS NULL OR quantity >= 0),
+    amount              NUMERIC(16, 2) NOT NULL CHECK (amount >= 0),
+    recovered_amount    NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (recovered_amount >= 0),
+    currency            VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    loss_date           DATE NOT NULL DEFAULT CURRENT_DATE,
+    period_start        DATE,
+    period_end          DATE,
+    status              VARCHAR(20) NOT NULL DEFAULT 'recorded'
+                            CHECK (status IN ('recorded', 'verified', 'allocated', 'written_off', 'recovered', 'cancelled')),
+    attachment_url      TEXT,
+    reported_by         UUID,
+    reported_by_type    VARCHAR(20)
+                            CHECK (reported_by_type IS NULL OR reported_by_type IN ('admin', 'manager', 'staff', 'system')),
+    approved_by         UUID,
+    approved_by_type    VARCHAR(20)
+                            CHECK (approved_by_type IS NULL OR approved_by_type IN ('admin', 'manager', 'system')),
+    approved_at         TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_losses_period CHECK (
+        period_end IS NULL OR period_start IS NULL OR period_end >= period_start
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_losses_branch_date ON losses (branch_id, loss_date DESC);
+CREATE INDEX IF NOT EXISTS idx_losses_category ON losses (loss_category);
+CREATE INDEX IF NOT EXISTS idx_losses_status ON losses (status);
+
+CREATE TABLE IF NOT EXISTS loss_allocations (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    loss_id                 UUID NOT NULL REFERENCES losses(id) ON DELETE CASCADE,
+    shareholder_id          UUID NOT NULL REFERENCES shareholders(id) ON DELETE RESTRICT,
+    ownership_percentage    NUMERIC(7, 4) NOT NULL
+                                CHECK (ownership_percentage >= 0 AND ownership_percentage <= 100),
+    allocated_amount        NUMERIC(16, 2) NOT NULL CHECK (allocated_amount >= 0),
+    transaction_id          UUID REFERENCES transactions(id) ON DELETE SET NULL,
+    status                  VARCHAR(20) NOT NULL DEFAULT 'pending'
+                                CHECK (status IN ('pending', 'deducted', 'waived')),
+    allocated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_loss_allocations UNIQUE (loss_id, shareholder_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_loss_allocations_shareholder ON loss_allocations (shareholder_id);
+
+-- =============================================================================
+-- 11. AUTOMATIC updated_at TRIGGERS
+-- =============================================================================
+
+DO $$
+DECLARE
+    tbl TEXT;
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY[
+        'admin_roles',
+        'manager_roles',
+        'staff_roles',
+        'permissions',
+        'branches',
+        'admins',
+        'managers',
+        'staff',
+        'customers',
+        'users',
+        'user_addresses',
+        'admin_permissions',
+        'manager_permissions',
+        'staff_permissions',
+        'admin_two_factor_settings',
+        'manager_two_factor_settings',
+        'staff_two_factor_settings',
+        'user_two_factor_settings',
+        'brands',
+        'categories',
+        'products',
+        'product_variants',
+        'product_variant_images',
+        'product_variant_stocks',
+        'suppliers',
+        'purchase_statuses',
+        'purchases',
+        'purchase_items',
+        'order_statuses',
+        'orders',
+        'order_items',
+        'balances',
+        'payments',
+        'shareholders',
+        'shares',
+        'investments',
+        'withdrawals',
+        'profits',
+        'profit_allocations',
+        'losses',
+        'loss_allocations'
+    ]
+    LOOP
+        EXECUTE format('DROP TRIGGER IF EXISTS trg_%I_updated_at ON %I;', tbl, tbl);
+        EXECUTE format(
+            'CREATE TRIGGER trg_%I_updated_at BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION set_updated_at();',
+            tbl, tbl
+        );
+    END LOOP;
+END $$;
+
+-- =============================================================================
+-- 12. DEFAULT SEED DATA
+-- =============================================================================
+
+-- Default admin roles
+INSERT INTO admin_roles (name, slug, description, is_system) VALUES
+    ('Super Admin',    'super_admin',    'Full unrestricted system access across all branches and finances.', TRUE),
+    ('Admin',          'admin',          'Administrative access across catalog, orders, branches, and reports.', TRUE)
+ON CONFLICT DO NOTHING;
+
+-- Default manager roles
+INSERT INTO manager_roles (name, slug, description, is_system) VALUES
+    ('Branch Manager', 'branch_manager', 'Manages a specific branch including staff, stock, purchases, and POS sales.', TRUE)
+ON CONFLICT DO NOTHING;
+
+-- Default staff roles
+INSERT INTO staff_roles (name, slug, description, is_system) VALUES
+    ('Staff',          'staff',          'Handles branch operations, order processing, and customer support.', TRUE),
+    ('Cashier',        'cashier',        'Handles offline POS sales, receipts, and basic customer lookup.', TRUE)
+ON CONFLICT DO NOTHING;
+
+-- Core system permissions
+INSERT INTO permissions (module, action, code, name) VALUES
+    ('roles',        'manage',  'roles.manage',        'Manage Roles & Permissions'),
+    ('admins',       'manage',  'admins.manage',       'Manage Admins'),
+    ('managers',     'manage',  'managers.manage',     'Manage Managers'),
+    ('staff',        'manage',  'staff.manage',        'Manage Staff'),
+    ('branches',     'manage',  'branches.manage',     'Manage Branches'),
+    ('branches',     'view',    'branches.view',       'View Branches'),
+    ('customers',    'manage',  'customers.manage',    'Manage Customers'),
+    ('customers',    'view',    'customers.view',      'View Customers'),
+    ('brands',       'manage',  'brands.manage',       'Manage Brands'),
+    ('categories',   'manage',  'categories.manage',   'Manage Categories'),
+    ('products',     'manage',  'products.manage',     'Manage Products & Variants'),
+    ('products',     'view',    'products.view',       'View Products & Variants'),
+    ('inventory',    'manage',  'inventory.manage',    'Manage Branch Stock'),
+    ('inventory',    'view',    'inventory.view',      'View Branch Stock'),
+    ('suppliers',    'manage',  'suppliers.manage',    'Manage Suppliers'),
+    ('purchases',    'manage',  'purchases.manage',    'Manage Purchases'),
+    ('purchases',    'view',    'purchases.view',      'View Purchases'),
+    ('orders',       'manage',  'orders.manage',       'Manage Orders'),
+    ('orders',       'view',    'orders.view',         'View Orders'),
+    ('pos',          'sale',    'pos.sale',            'Create Offline POS Sales'),
+    ('payments',     'manage',  'payments.manage',     'Manage Payments'),
+    ('transactions', 'view',    'transactions.view',   'View Transactions'),
+    ('balances',     'manage',  'balances.manage',     'Manage Balances'),
+    ('shareholders', 'manage',  'shareholders.manage', 'Manage Shareholders'),
+    ('shares',       'manage',  'shares.manage',       'Manage Shares'),
+    ('investments',  'manage',  'investments.manage',  'Manage Investments'),
+    ('withdrawals',  'manage',  'withdrawals.manage',  'Manage Withdrawals'),
+    ('profits',      'manage',  'profits.manage',      'Manage Profits'),
+    ('losses',       'manage',  'losses.manage',       'Manage Losses'),
+    ('reports',      'view',    'reports.view',        'View Reports'),
+    ('logs',         'view',    'logs.view',           'View Activity & Login Logs'),
+    ('settings',     'manage',  'settings.manage',     'Manage System Settings')
+ON CONFLICT (code) DO NOTHING;
+
+-- Super Admin gets all permissions
+INSERT INTO admin_role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM admin_roles r
+CROSS JOIN permissions p
+WHERE r.slug = 'super_admin'
+ON CONFLICT DO NOTHING;
+
+-- Admin gets operational & financial permissions (excluding role/admin takeover)
+INSERT INTO admin_role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM admin_roles r
+JOIN permissions p ON p.code NOT IN ('roles.manage', 'admins.manage')
+WHERE r.slug = 'admin'
+ON CONFLICT DO NOTHING;
+
+-- Branch Manager permissions
+INSERT INTO manager_role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM manager_roles r
+JOIN permissions p ON p.code IN (
+    'staff.manage', 'branches.view', 'customers.manage', 'customers.view',
+    'products.view', 'inventory.manage', 'inventory.view', 'suppliers.manage',
+    'purchases.manage', 'purchases.view', 'orders.manage', 'orders.view',
+    'pos.sale', 'payments.manage', 'transactions.view', 'reports.view', 'logs.view'
+)
+WHERE r.slug = 'branch_manager'
+ON CONFLICT DO NOTHING;
+
+-- Staff permissions
+INSERT INTO staff_role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM staff_roles r
+JOIN permissions p ON p.code IN (
+    'customers.view', 'products.view', 'inventory.view',
+    'orders.manage', 'orders.view', 'pos.sale'
+)
+WHERE r.slug = 'staff'
+ON CONFLICT DO NOTHING;
+
+-- Cashier permissions
+INSERT INTO staff_role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM staff_roles r
+JOIN permissions p ON p.code IN (
+    'customers.view', 'products.view', 'inventory.view', 'orders.view', 'pos.sale'
+)
+WHERE r.slug = 'cashier'
+ON CONFLICT DO NOTHING;
+
+-- Default purchase statuses
+INSERT INTO purchase_statuses (code, name, description, color, sort_order, is_terminal) VALUES
+    ('draft',              'Draft',              'Purchase order is being prepared.',             '#94a3b8', 1, FALSE),
+    ('pending',            'Pending',            'Awaiting approval before ordering.',            '#f59e0b', 2, FALSE),
+    ('ordered',            'Ordered',            'Purchase order sent to supplier.',              '#3b82f6', 3, FALSE),
+    ('partially_received', 'Partially Received', 'Some purchased items have arrived.',            '#8b5cf6', 4, FALSE),
+    ('received',           'Received',           'All items received into branch stock.',         '#10b981', 5, TRUE),
+    ('cancelled',          'Cancelled',          'Purchase order was cancelled.',                 '#ef4444', 6, TRUE),
+    ('returned',           'Returned',           'Purchased items returned to supplier.',         '#f97316', 7, TRUE)
+ON CONFLICT (code) DO NOTHING;
+
+-- Default order statuses
+INSERT INTO order_statuses (code, name, description, color, sort_order, is_terminal) VALUES
+    ('pending',          'Pending',          'Order placed and awaiting confirmation.',       '#f59e0b',  1, FALSE),
+    ('confirmed',        'Confirmed',        'Order confirmed by staff or system.',           '#3b82f6',  2, FALSE),
+    ('processing',       'Processing',       'Order is being prepared.',                      '#6366f1',  3, FALSE),
+    ('packed',           'Packed',           'Order is packed and ready for dispatch.',       '#8b5cf6',  4, FALSE),
+    ('shipped',          'Shipped',          'Order handed over to courier.',                 '#0ea5e9',  5, FALSE),
+    ('out_for_delivery', 'Out for Delivery', 'Courier is delivering the order.',              '#14b8a6',  6, FALSE),
+    ('delivered',        'Delivered',        'Order delivered to customer.',                  '#22c55e',  7, FALSE),
+    ('completed',        'Completed',        'Order fully completed and settled (incl. POS).','#10b981',  8, TRUE),
+    ('cancelled',        'Cancelled',        'Order was cancelled.',                          '#ef4444',  9, TRUE),
+    ('returned',         'Returned',         'Order items returned by customer.',             '#f97316', 10, TRUE),
+    ('refunded',         'Refunded',         'Order amount refunded to customer.',            '#64748b', 11, TRUE)
+ON CONFLICT (code) DO NOTHING;
+
+-- =============================================================================
+-- NOTE ON SUPABASE ROW LEVEL SECURITY (RLS)
+-- =============================================================================
+-- If you access these tables only from Next.js server routes using a Postgres
+-- connection / service role key, keep RLS enabled with NO public anon policies
+-- so the Supabase Data API cannot expose sensitive tables accidentally.
+-- Enable RLS per table before exposing any table directly to the browser client.
