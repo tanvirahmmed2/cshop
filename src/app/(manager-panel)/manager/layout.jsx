@@ -14,7 +14,7 @@ export default async function ManagerLayout({ children }) {
   return (
     <ManagerContextProvider>
       <div className="min-h-screen flex bg-[var(--bg-subtle)] text-[var(--fg)]">
-        <ManagerSidebar />
+        <ManagerSidebar modules={manager.allowedModules || []} />
         <div className="flex-1 min-w-0 flex flex-col">
           <ManagerNavbar manager={manager} />
           <main className="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto">{children}</main>

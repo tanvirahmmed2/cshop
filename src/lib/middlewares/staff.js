@@ -94,6 +94,30 @@ export async function getStaffPermissions(staff) {
   return Array.from(perms);
 }
 
+export async function getStaffAllowedModules(permissions) {
+  const res = await query(
+    `SELECT m.id, m.code, m.name, m.slug, m.group_name, m.route_path, m.icon, m.sort_order,
+            p.code AS permission_code,
+            ARRAY_REMOVE(ARRAY_AGG(mp_p.code), NULL) AS linked_permission_codes
+     FROM staff_modules m
+     LEFT JOIN permissions p ON p.id = m.permission_id
+     LEFT JOIN staff_module_permissions mp ON mp.module_id = m.id
+     LEFT JOIN permissions mp_p ON mp_p.id = mp.permission_id
+     WHERE m.is_active = TRUE
+     GROUP BY m.id, p.code
+     ORDER BY m.sort_order ASC, m.name ASC`
+  );
+  return res.rows.filter((mod) => {
+    const required = new Set(mod.linked_permission_codes || []);
+    if (mod.permission_code) required.add(mod.permission_code);
+    if (required.size === 0) return true;
+    for (const code of required) {
+      if (permissions.includes(code)) return true;
+    }
+    return false;
+  });
+}
+
 export async function getStaffSession() {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(COOKIE_NAME)?.value;
@@ -123,7 +147,8 @@ export async function getStaffSession() {
 
   query(`UPDATE staff_sessions SET last_activity_at = NOW() WHERE id = $1`, [row.session_id]).catch(() => {});
   const permissions = await getStaffPermissions(row);
-  return { ...row, panel: 'staff', permissions };
+  const allowedModules = await getStaffAllowedModules(permissions);
+  return { ...row, panel: 'staff', permissions, allowedModules };
 }
 
 export async function verifyStaffCredential(permission = null) {

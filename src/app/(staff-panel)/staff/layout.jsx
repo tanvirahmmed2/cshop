@@ -14,7 +14,7 @@ export default async function StaffLayout({ children }) {
   return (
     <StaffContextProvider>
       <div className="min-h-screen flex bg-[var(--bg-subtle)] text-[var(--fg)]">
-        <StaffSidebar />
+        <StaffSidebar modules={staff.allowedModules || []} />
         <div className="flex-1 min-w-0 flex flex-col">
           <StaffNavbar staff={staff} />
           <main className="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto">{children}</main>

@@ -14,7 +14,7 @@ export default async function AdminLayout({ children }) {
   return (
     <AdminContextProvider>
       <div className="min-h-screen flex bg-[var(--bg-subtle)] text-[var(--fg)]">
-        <AdminSidebar />
+        <AdminSidebar modules={admin.allowedModules || []} />
         <div className="flex-1 min-w-0 flex flex-col">
           <AdminNavbar admin={admin} />
           <main className="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto">{children}</main>

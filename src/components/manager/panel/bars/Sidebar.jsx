@@ -1,69 +1,27 @@
 'use client';
 
-import { useContext } from 'react';
+import { useContext, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BiX } from 'react-icons/bi';
 import { SITE_NAME } from '@/lib/database/secret';
 import { ManagerContext } from '@/components/manager/Context';
 
-const MANAGER_GROUPS = [
-  {
-    label: 'Branch Operations',
-    items: [
-      { label: 'Dashboard', href: '/manager' },
-      { label: 'POS Sale', href: '/manager/sale' },
-      { label: 'Orders', href: '/manager/orders' },
-      { label: 'Customers', href: '/manager/customers' },
-      { label: 'Users', href: '/manager/users' },
-    ],
-  },
-  {
-    label: 'Inventory',
-    items: [
-      { label: 'Items', href: '/manager/items' },
-      { label: 'Categories', href: '/manager/category' },
-      { label: 'Brands', href: '/manager/brands' },
-      { label: 'Warehouse', href: '/manager/warehouse' },
-      { label: 'Suppliers', href: '/manager/suppliers' },
-      { label: 'Purchases', href: '/manager/purchases' },
-    ],
-  },
-  {
-    label: 'Team & Finance',
-    items: [
-      { label: 'Staff', href: '/manager/staffs' },
-      { label: 'Payments', href: '/manager/payments' },
-      { label: 'Expenses', href: '/manager/expenses' },
-      { label: 'Vouchers', href: '/manager/vouchers' },
-      { label: 'Reports', href: '/manager/reports' },
-    ],
-  },
-  {
-    label: 'Comms & Profile',
-    items: [
-      { label: 'Tickets', href: '/manager/tickets' },
-      { label: 'Contacts', href: '/manager/contacts' },
-      { label: 'Live Chats', href: '/manager/live-chats' },
-      { label: 'Meta Chats', href: '/manager/meta-chats' },
-      { label: 'Issues', href: '/manager/issues' },
-      { label: 'Notices', href: '/manager/notices' },
-      { label: 'Internal Notice', href: '/manager/internal-notice' },
-      { label: 'Notes', href: '/manager/notes' },
-      { label: 'Mails', href: '/manager/mails' },
-      { label: 'Login Logs', href: '/manager/login-logs' },
-      { label: 'Devices', href: '/manager/devices' },
-      { label: 'Spam Devices', href: '/manager/spam-devices' },
-      { label: 'Profile', href: '/manager/profile' },
-    ],
-  },
-];
-
-export default function ManagerSidebar() {
+export default function ManagerSidebar({ modules = [] }) {
   const pathname = usePathname();
   const ctx = useContext(ManagerContext);
   const open = Boolean(ctx?.sidebarOpen);
   const close = () => ctx?.setSidebarOpen?.(false);
+
+  const groups = useMemo(() => {
+    const map = new Map();
+    for (const mod of modules) {
+      const g = mod.group_name || 'General';
+      if (!map.has(g)) map.set(g, []);
+      map.get(g).push(mod);
+    }
+    return Array.from(map.entries());
+  }, [modules]);
 
   return (
     <>
@@ -84,28 +42,35 @@ export default function ManagerSidebar() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {MANAGER_GROUPS.map((group) => (
-            <div key={group.label} className="space-y-1">
-              <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">{group.label}</p>
-              {group.items.map((item) => {
-                const active = pathname === item.href || (item.href !== '/manager' && pathname.startsWith(`${item.href}/`));
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={close}
-                    className={`block rounded-md px-2.5 py-2 text-sm transition-colors ${
-                      active
-                        ? 'bg-[var(--primary-soft)] text-[var(--primary)] font-medium'
-                        : 'text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]'
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+          {groups.length === 0 ? (
+            <p className="px-2.5 text-xs text-[var(--fg-muted)]">No modules assigned to your role.</p>
+          ) : (
+            groups.map(([groupLabel, items]) => (
+              <div key={groupLabel} className="space-y-1">
+                <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">
+                  {groupLabel}
+                </p>
+                {items.map((item) => {
+                  const href = item.route_path;
+                  const active = pathname === href || (href !== '/manager' && pathname.startsWith(`${href}/`));
+                  return (
+                    <Link
+                      key={item.id || href}
+                      href={href}
+                      onClick={close}
+                      className={`block rounded-md px-2.5 py-2 text-sm transition-colors ${
+                        active
+                          ? 'bg-[var(--primary-soft)] text-[var(--primary)] font-medium'
+                          : 'text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]'
+                      }`}
+                    >
+                      {item.name}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))
+          )}
         </nav>
       </aside>
     </>

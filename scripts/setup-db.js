@@ -45,7 +45,7 @@ async function main() {
   try {
     console.log('Connecting to PostgreSQL / Supabase...');
     await client.connect();
-    const files = ['schema/tables.psql', 'schema/additional_tables.psql'];
+    const files = ['schema/tables.psql'];
 
     for (const rel of files) {
       const full = path.join(process.cwd(), rel);
