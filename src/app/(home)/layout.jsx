@@ -16,7 +16,7 @@ export const metadata = {
 const layout = ({ children }) => {
   return (
     <ContextProvider>
-      <div className='w-full overflow-hidden relative pt-14 md:pt-28 min-h-screen flex flex-col items-center justify-between'>
+      <div className='w-full overflow-x-clip relative pt-14 min-h-screen flex flex-col items-center justify-between'>
         <Navbar />
         <Sidebar />
         <Wishlist />

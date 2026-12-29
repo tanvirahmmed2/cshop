@@ -55,10 +55,6 @@ export default function StaffNavbar({ staff, modules = [] }) {
   }, [modules, search]);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [search]);
-
-  useEffect(() => {
     function onKeyDown(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -112,55 +108,52 @@ export default function StaffNavbar({ staff, modules = [] }) {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-sm px-4 lg:px-6 w-full">
+    <header className="sticky top-0 z-30 flex h-14 w-full items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)] px-4 lg:px-6">
       <div className="flex items-center gap-3 shrink-0">
         <button
           type="button"
           onClick={() => ctx?.setSidebarOpen?.(!ctx?.sidebarOpen)}
-          className="lg:hidden text-2xl text-[var(--fg)] cursor-pointer"
+          className="lg:hidden text-xl text-[var(--fg)] cursor-pointer"
           aria-label="Toggle staff sidebar"
         >
           <BiMenu />
         </button>
-        <span className="text-sm font-semibold text-[var(--fg)]">Staff Workspace</span>
+        <span className="text-sm font-medium text-[var(--fg)]">Staff</span>
         {staff?.branch_name ? (
-          <span className="magic-pill-secondary hidden md:inline-flex">{staff.branch_name}</span>
+          <span className="hidden md:inline text-xs text-[var(--fg-subtle)]">{staff.branch_name}</span>
         ) : null}
       </div>
 
-      <div ref={wrapRef} className="relative flex-1 max-w-md hidden sm:block">
+      <div ref={wrapRef} className="relative hidden sm:block flex-1 max-w-sm">
         <div className="relative flex items-center">
-          <BiSearch className="absolute left-3 text-[var(--fg-subtle)] pointer-events-none" />
+          <BiSearch className="pointer-events-none absolute left-3 text-sm text-[var(--fg-subtle)]" />
           <input
             ref={inputRef}
             type="search"
             value={search}
             onFocus={() => setOpen(true)}
-            onChange={(e) => { setSearch(e.target.value); setOpen(true); }}
+            onChange={(e) => { setSearch(e.target.value); setActiveIndex(0); setOpen(true); }}
             onKeyDown={handleInputKeyDown}
             placeholder="Search modules..."
-            className="input-style min-w-0 py-1.5 pl-9 pr-16 text-sm"
+            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-8 text-sm text-[var(--fg)] placeholder:text-[var(--fg-subtle)] outline-none focus:border-[var(--primary)]"
             aria-label="Search staff modules"
           />
           {search ? (
             <button
               type="button"
-              onClick={() => { setSearch(''); inputRef.current?.focus(); }}
-              className="absolute right-12 text-[var(--fg-subtle)] hover:text-[var(--fg)] cursor-pointer"
+              onClick={() => { setSearch(''); setActiveIndex(0); inputRef.current?.focus(); }}
+              className="absolute right-2.5 text-[var(--fg-subtle)] hover:text-[var(--fg)] cursor-pointer"
               aria-label="Clear module search"
             >
               <BiX className="text-base" />
             </button>
           ) : null}
-          <kbd className="pointer-events-none absolute right-2 rounded border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-mono text-[var(--fg-subtle)]">
-            Ctrl+K
-          </kbd>
         </div>
 
         {open ? (
-          <div className="absolute left-0 right-0 top-full mt-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-xl overflow-hidden z-50 max-h-80 overflow-y-auto">
+          <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--bg)]">
             {filtered.length === 0 ? (
-              <p className="px-4 py-3 text-xs text-[var(--fg-muted)]">No matching allowed modules.</p>
+              <p className="px-3 py-2.5 text-xs text-[var(--fg-muted)]">No matching modules.</p>
             ) : (
               filtered.map((mod, idx) => (
                 <button
@@ -168,17 +161,14 @@ export default function StaffNavbar({ staff, modules = [] }) {
                   type="button"
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => navigateTo(mod)}
-                  className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left text-sm cursor-pointer transition-colors ${
+                  className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm cursor-pointer transition-colors ${
                     idx === activeIndex
-                      ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
+                      ? 'bg-[var(--surface-hover)] text-[var(--primary)]'
                       : 'text-[var(--fg)] hover:bg-[var(--surface-hover)]'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <p className="font-medium truncate">{mod.name}</p>
-                    <p className="text-[11px] text-[var(--fg-subtle)] truncate">{mod.group_name} • {mod.route_path}</p>
-                  </div>
-                  <span className="text-[10px] font-mono text-[var(--fg-subtle)] shrink-0">↵</span>
+                  <span className="truncate">{mod.name}</span>
+                  <span className="shrink-0 text-xs text-[var(--fg-subtle)]">{mod.group_name}</span>
                 </button>
               ))
             )}
@@ -188,28 +178,28 @@ export default function StaffNavbar({ staff, modules = [] }) {
 
       <div className="flex items-center gap-3 shrink-0">
         {staff ? (
-          <div className="hidden xl:block text-right">
-            <p className="text-sm font-medium leading-tight text-[var(--fg)]">{staff.full_name}</p>
-            <p className="text-[11px] text-[var(--fg-subtle)]">{staff.role_name || staff.email}</p>
-          </div>
+          <span className="hidden xl:inline text-xs text-[var(--fg-muted)]">{staff.full_name}</span>
         ) : null}
         <button
           type="button"
           onClick={toggleTheme}
-          className="magic-btn-secondary py-1.5 px-2.5 text-sm cursor-pointer"
+          className="p-1.5 text-lg text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer transition-colors"
           aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {theme === 'dark' ? <BiSun /> : <BiMoon />}
         </button>
-        <Link href="/" className="magic-btn-secondary py-1.5 px-3 text-xs">Store</Link>
+        <Link href="/" className="text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] transition-colors">
+          Store
+        </Link>
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
+          className="inline-flex items-center gap-1 text-xs text-[var(--fg-muted)] hover:text-[var(--primary)] cursor-pointer transition-colors"
+          aria-label="Sign out"
         >
-          <BiLogOut className="text-sm" />
-          <span className="hidden sm:inline">Sign Out</span>
+          <BiLogOut className="text-base" />
+          <span className="hidden sm:inline">Sign out</span>
         </button>
       </div>
     </header>

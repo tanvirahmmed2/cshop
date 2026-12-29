@@ -30,7 +30,7 @@ export default function AdminInternalNoticePage() {
 
   return (
     <div className="space-y-5 w-full">
-      <h1 className="text-2xl font-semibold text-[var(--fg)]">Internal Notices</h1>
+      <h1 className="panel-title">Internal Notices</h1>
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <input required placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
@@ -52,7 +52,7 @@ export default function AdminInternalNoticePage() {
       <div className="space-y-2">
         {loading ? <span className="loader loader-sm" /> : rows.map((n) => (
           <div key={n.id} className="magic-card p-4 flex justify-between gap-4">
-            <div><span className="magic-pill-secondary mr-2">{n.target_audience}</span><span>{n.priority}</span><h3 className="font-semibold mt-1">{n.title}</h3><p className="text-sm text-[var(--fg-muted)]">{n.content}</p></div>
+            <div><span className="panel-badge mr-2">{n.target_audience}</span><span>{n.priority}</span><h3 className="font-medium mt-1">{n.title}</h3><p className="text-sm text-[var(--fg-muted)]">{n.content}</p></div>
             <button type="button" onClick={async () => { await fetch(`/api/admin/internal-notice?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer shrink-0">Delete</button>
           </div>
         ))}

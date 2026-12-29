@@ -54,18 +54,18 @@ export default function AdminBranchesPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Branches</h1>
+          <h1 className="panel-title">Branches</h1>
           <p className="text-sm text-[var(--fg-muted)]">Manage store branches for POS, stock, managers, and staff.</p>
         </div>
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search branches..." className="input-style min-w-0 sm:w-64" />
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
 
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold">{editingId ? 'Update Branch' : 'Create Branch'}</h2>
+          <h2 className="font-medium">{editingId ? 'Update Branch' : 'Create Branch'}</h2>
           {editingId ? <button type="button" onClick={() => { setEditingId(null); setForm({ code: '', name: '', email: '', phone: '', address_line_1: '', city: '', is_main: false, is_pos_enabled: true, is_active: true }); }} className="text-xs text-[var(--fg-muted)] hover:underline cursor-pointer">Cancel Edit</button> : null}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -88,8 +88,8 @@ export default function AdminBranchesPage() {
 
       <div className="magic-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Code</th>
                 <th className="px-4 py-3">Branch</th>
@@ -108,7 +108,7 @@ export default function AdminBranchesPage() {
                   <td className="px-4 py-3 text-xs">{b.city || '—'}</td>
                   <td className="px-4 py-3 space-x-1">
                     {b.is_main ? <span>Main</span> : null}
-                    <span className={`${b.is_active ? 'magic-pill-secondary' : ''}`}>{b.is_active ? 'Active' : 'Inactive'}</span>
+                    <span className={`${b.is_active ? 'panel-badge' : ''}`}>{b.is_active ? 'Active' : 'Inactive'}</span>
                   </td>
                   <td className="px-4 py-3 text-right space-x-3">
                     <button type="button" onClick={() => startEdit(b)} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">Edit</button>

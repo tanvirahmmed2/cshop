@@ -46,7 +46,7 @@ export default function AdminContactsPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Contacts & Requests</h1>
+          <h1 className="panel-title">Contacts & Requests</h1>
           <p className="text-sm text-[var(--fg-muted)]">View customer messages and reply directly (assignment fields removed).</p>
         </div>
         <div className="flex gap-2">
@@ -61,8 +61,8 @@ export default function AdminContactsPage() {
         </div>
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
 
       <div className="space-y-3">
         {loading ? <div className="magic-card p-10 text-center"><span className="loader loader-sm" /></div> : rows.length === 0 ? (
@@ -72,18 +72,18 @@ export default function AdminContactsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="font-mono text-xs text-[var(--fg-subtle)]">{c.request_code}</span>
-                <h3 className="font-semibold text-[var(--fg)]">{c.subject}</h3>
+                <h3 className="font-medium text-[var(--fg)]">{c.subject}</h3>
                 <p className="text-xs text-[var(--fg-muted)]">{c.full_name} · {c.phone || '—'} · {c.email || '—'}</p>
               </div>
               <div className="flex gap-2">
                 <span className="capitalize">{c.contact_type}</span>
-                <span className={`capitalize ${c.status === 'replied' || c.status === 'resolved' ? 'magic-pill-secondary' : ''}`}>{c.status}</span>
+                <span className={`capitalize ${c.status === 'replied' || c.status === 'resolved' ? 'panel-badge' : ''}`}>{c.status}</span>
               </div>
             </div>
             <p className="text-sm text-[var(--fg)] whitespace-pre-line">{c.message}</p>
             {c.reply_text ? (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50/70 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                <p className="text-[11px] uppercase font-semibold mb-1">Replied ({c.replied_by_type})</p>
+              <div className="rounded-md border border-[var(--border)] p-3 text-sm text-emerald-900 dark:text-emerald-200">
+                <p className="text-[11px] font-medium mb-1">Replied ({c.replied_by_type})</p>
                 <p>{c.reply_text}</p>
               </div>
             ) : null}

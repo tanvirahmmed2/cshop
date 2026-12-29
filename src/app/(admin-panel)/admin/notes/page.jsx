@@ -27,7 +27,7 @@ export default function AdminNotesPage() {
   return (
     <div className="space-y-5 w-full">
       <div>
-        <h1 className="text-2xl font-semibold text-[var(--fg)]">My Private Notes</h1>
+        <h1 className="panel-title">My Private Notes</h1>
         <p className="text-sm text-[var(--fg-muted)]">These notes are strictly private and visible only to your account.</p>
       </div>
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
@@ -39,7 +39,7 @@ export default function AdminNotesPage() {
         {loading ? <span className="loader loader-sm" /> : rows.map((n) => (
           <div key={n.id} className="magic-card p-4 space-y-2">
             <div className="flex justify-between gap-2">
-              <h3 className="font-semibold">{n.title}</h3>
+              <h3 className="font-medium">{n.title}</h3>
               <button type="button" onClick={async () => { await fetch(`/api/admin/notes?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer">Delete</button>
             </div>
             <p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{n.content}</p>

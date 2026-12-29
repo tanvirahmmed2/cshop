@@ -56,7 +56,7 @@ export default function ModuleForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800">{error}</div> : null}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <select value={form.panel} onChange={(e) => setForm({ ...form, panel: e.target.value })} className="input-style">
           <option value="admin">Admin Module</option>

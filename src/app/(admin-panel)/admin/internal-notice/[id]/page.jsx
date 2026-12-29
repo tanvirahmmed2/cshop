@@ -38,22 +38,22 @@ function InternalNoticeDetailInner({ params }) {
         router.push('/admin/internal-notice');
     }
     if (error && !item)
-        return <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
+        return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
     if (!item)
         return <div className="py-10 text-center"><span className="loader loader-sm"/></div>;
     return (<div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--fg)]">Edit Internal Notice</h1>
+        <h1 className="panel-title">Edit Internal Notice</h1>
         <div className="flex gap-2"><Link href="/admin/internal-notice" className="magic-btn-secondary">Back</Link><button type="button" onClick={onDelete} className="magic-btn-secondary text-rose-600 cursor-pointer">Delete</button></div>
       </div>
-      {notice ? <div className="rounded-md border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
       <form onSubmit={onSave} className="magic-card p-6 space-y-4">
-        <div><label className="block text-xs font-medium mb-1">Title</label><input className="input-style min-w-0" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required/></div>
+        <div><label className="panel-label">Title</label><input className="input-style min-w-0" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required/></div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div><label className="block text-xs font-medium mb-1">Audience</label><select className="input-style min-w-0" value={form.target_audience} onChange={(e) => setForm({ ...form, target_audience: e.target.value })}><option value="all">all</option><option value="admin">admin</option><option value="manager">manager</option><option value="staff">staff</option><option value="managers_and_staff">managers_and_staff</option></select></div>
-          <div><label className="block text-xs font-medium mb-1">Priority</label><select className="input-style min-w-0" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option value="low">low</option><option value="normal">normal</option><option value="high">high</option><option value="urgent">urgent</option></select></div>
+          <div><label className="panel-label">Audience</label><select className="input-style min-w-0" value={form.target_audience} onChange={(e) => setForm({ ...form, target_audience: e.target.value })}><option value="all">all</option><option value="admin">admin</option><option value="manager">manager</option><option value="staff">staff</option><option value="managers_and_staff">managers_and_staff</option></select></div>
+          <div><label className="panel-label">Priority</label><select className="input-style min-w-0" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option value="low">low</option><option value="normal">normal</option><option value="high">high</option><option value="urgent">urgent</option></select></div>
         </div>
-        <div><label className="block text-xs font-medium mb-1">Content</label><textarea rows={6} className="input-style min-w-0" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required/></div>
+        <div><label className="panel-label">Content</label><textarea rows={6} className="input-style min-w-0" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required/></div>
         <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_pinned} onChange={(e) => setForm({ ...form, is_pinned: e.target.checked })}/> Pinned</label>
         <div><button type="submit" className="magic-btn-primary cursor-pointer">Save Changes</button></div>
       </form>

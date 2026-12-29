@@ -14,12 +14,12 @@ function StaffMailInner({ params }) {
         }).catch(() => setError('Failed to load mail.'));
     }, [id]);
     if (error)
-        return <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
+        return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
     if (!mail)
         return <div className="py-10 text-center"><span className="loader loader-sm"/></div>;
     return (<div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-semibold text-[var(--fg)]">{mail.subject}</h1><p className="text-sm text-[var(--fg-muted)]">From: {mail.from_email} · {new Date(mail.created_at).toLocaleString()}</p></div>
+        <div><h1 className="panel-title">{mail.subject}</h1><p className="text-sm text-[var(--fg-muted)]">From: {mail.from_email} · {new Date(mail.created_at).toLocaleString()}</p></div>
         <Link href="/staff/mails" className="magic-btn-secondary">Back</Link>
       </div>
       <div className="magic-card p-6 text-sm whitespace-pre-wrap">{mail.body_text || '—'}</div>

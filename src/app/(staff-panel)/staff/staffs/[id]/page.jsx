@@ -5,7 +5,7 @@ function StaffMemberNoticeInner({ params }) {
     const { id } = use(params);
     return (<div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--fg)]">Staff Access Restricted</h1>
+        <h1 className="panel-title">Staff Access Restricted</h1>
         <Link href="/staff/profile" className="magic-btn-secondary">Go to My Profile</Link>
       </div>
       <div className="magic-card p-6 text-sm text-[var(--fg-muted)]">

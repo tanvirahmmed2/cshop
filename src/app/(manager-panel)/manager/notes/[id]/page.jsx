@@ -38,18 +38,18 @@ function ManagerNoteInner({ params }) {
         router.push('/manager/notes');
     }
     if (error && !note)
-        return <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
+        return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
     if (!note)
         return <div className="py-10 text-center"><span className="loader loader-sm"/></div>;
     return (<div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--fg)]">Private Note</h1>
+        <h1 className="panel-title">Private Note</h1>
         <div className="flex gap-2"><Link href="/manager/notes" className="magic-btn-secondary">Back</Link><button type="button" onClick={onDelete} className="magic-btn-secondary text-rose-600 cursor-pointer">Delete</button></div>
       </div>
-      {notice ? <div className="rounded-md border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
       <form onSubmit={onSave} className="magic-card p-6 space-y-4">
-        <div><label className="block text-xs font-medium mb-1">Title</label><input className="input-style min-w-0" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required/></div>
-        <div><label className="block text-xs font-medium mb-1">Content</label><textarea rows={8} className="input-style min-w-0" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required/></div>
+        <div><label className="panel-label">Title</label><input className="input-style min-w-0" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required/></div>
+        <div><label className="panel-label">Content</label><textarea rows={8} className="input-style min-w-0" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required/></div>
         <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_pinned} onChange={(e) => setForm({ ...form, is_pinned: e.target.checked })}/> Pinned</label>
         <div><button type="submit" className="magic-btn-primary cursor-pointer">Save Note</button></div>
       </form>

@@ -139,6 +139,7 @@ export async function POST(request) {
       );
       const product = pRes.rows[0];
       const variants = [];
+      const hasDefault = d.variants.some((item) => Boolean(item.is_default));
       for (let i = 0; i < d.variants.length; i++) {
         const v = d.variants[i];
         const vRes = await client.query(
@@ -154,7 +155,7 @@ export async function POST(request) {
             v.cost_price,
             v.wholesale_price ?? null,
             v.selling_price,
-            i === 0 ? true : Boolean(v.is_default),
+            Boolean(v.is_default) || (!hasDefault && i === 0),
             v.is_active,
             i,
           ]

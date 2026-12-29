@@ -36,7 +36,7 @@ export default function AdminSigninForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
       <div className="space-y-1">
         <label className="text-xs font-medium text-[var(--fg-muted)]">Email, phone, or username</label>
         <input type="text" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="admin@monihari.com" className="input-style min-w-0" />

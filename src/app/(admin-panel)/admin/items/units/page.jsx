@@ -42,14 +42,14 @@ export default function AdminProductUnitsPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Product Units</h1>
+          <h1 className="panel-title">Product Units</h1>
           <p className="text-sm text-[var(--fg-muted)]">Manage product measurement units (id, name, slug, type) linked to products.</p>
         </div>
         <Link href="/admin/items" className="magic-btn-secondary">Back to Products</Link>
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
 
       <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-3 gap-3">
         <input required placeholder="Unit Name (e.g. Bottle) *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
@@ -65,8 +65,8 @@ export default function AdminProductUnitsPage() {
       </form>
 
       <div className="magic-card overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+        <table className="panel-table">
+          <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
             <tr>
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Slug</th>

@@ -86,11 +86,11 @@ export default function SalePage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold text-[var(--fg)]">POS Billing</h1>
+        <h1 className="panel-title">POS Billing</h1>
         <p className="text-sm text-[var(--fg-muted)]">Scan barcode or search SKU to create an offline sale.</p>
       </div>
       {message ? (
-        <div className={`rounded-md border px-4 py-2.5 text-sm ${message.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>
+        <div className={`rounded-md border px-4 py-2.5 text-sm ${message.type === 'success' ? 'border-[var(--border)] text-emerald-800' : 'border-[var(--border)] text-rose-800'}`}>
           {message.text}
         </div>
       ) : null}
@@ -103,14 +103,14 @@ export default function SalePage() {
                 <button key={p.variant_id} type="button" onClick={() => addItem(p)} className="magic-card p-3.5 text-left hover:border-[var(--primary)] cursor-pointer space-y-1">
                   <p className="font-medium text-sm truncate">{p.product_name}</p>
                   <p className="text-xs text-[var(--fg-subtle)]">{p.sku} • Stock: {p.available_stock}</p>
-                  <p className="text-base font-semibold text-[var(--primary)]">৳{Number(p.selling_price).toLocaleString()}</p>
+                  <p className="text-base font-medium text-[var(--primary)]">৳{Number(p.selling_price).toLocaleString()}</p>
                 </button>
               ))}
             </div>
           )}
         </div>
         <div className="magic-card p-4 space-y-4 h-fit">
-          <h2 className="font-semibold border-b border-[var(--border)] pb-2">Bill Summary</h2>
+          <h2 className="font-medium border-b border-[var(--border)] pb-2">Bill Summary</h2>
           <div className="space-y-2 max-h-60 overflow-y-auto">
             {cart.length === 0 ? <p className="text-xs text-[var(--fg-muted)] py-4 text-center">Cart is empty.</p> : cart.map((i) => (
               <div key={i.variant_id} className="flex items-center justify-between gap-2 text-sm">
@@ -136,14 +136,14 @@ export default function SalePage() {
           </div>
           <div className="space-y-1 border-t border-[var(--border)] pt-3 text-sm">
             <div className="flex justify-between text-[var(--fg-muted)]"><span>Subtotal</span><span>৳{subtotal.toLocaleString()}</span></div>
-            <div className="flex justify-between font-bold text-base"><span>Total</span><span className="text-[var(--primary)]">৳{total.toLocaleString()}</span></div>
+            <div className="flex justify-between font-medium text-base"><span>Total</span><span className="text-[var(--primary)]">৳{total.toLocaleString()}</span></div>
           </div>
           <button type="button" onClick={checkout} disabled={submitting} className="magic-btn-primary w-full py-2.5 cursor-pointer disabled:opacity-50">
             {submitting ? 'Processing...' : 'Complete Sale'}
           </button>
           {receipt ? (
-            <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
-              <p className="font-semibold">Invoice: {receipt.order_number}</p>
+            <div className="rounded-md border border-[var(--border)] p-3 text-xs text-emerald-900">
+              <p className="font-medium">Invoice: {receipt.order_number}</p>
               <p>Total: ৳{Number(receipt.total_amount).toLocaleString()} | Paid: ৳{Number(receipt.paid_amount).toLocaleString()}</p>
             </div>
           ) : null}

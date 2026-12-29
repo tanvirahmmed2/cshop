@@ -40,11 +40,11 @@ export default function UserSidebar({ user }) {
 
   const items = [
     { label: 'Overview', href: base },
-    { label: 'My Orders', href: `${base}/orders` },
+    { label: 'Orders', href: `${base}/orders` },
     { label: 'Payments', href: `${base}/payments` },
     { label: 'Wishlist', href: `${base}/wishlist` },
-    { label: 'My Reviews', href: `${base}/review` },
-    { label: 'Support Tickets', href: `${base}/tickets` },
+    { label: 'Reviews', href: `${base}/review` },
+    { label: 'Tickets', href: `${base}/tickets` },
     { label: 'Settings', href: `${base}/settings` },
   ];
 
@@ -55,28 +55,33 @@ export default function UserSidebar({ user }) {
   }
 
   return (
-    <aside className="w-full md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-screen md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-[var(--border)] bg-[var(--surface)] flex flex-col justify-between p-4 gap-4">
-      <div className="flex flex-col gap-4 md:flex-1 md:min-h-0">
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] pb-3">
-          <Link href="/" className="text-lg font-bold text-[var(--primary)]">{SITE_NAME}</Link>
+    <aside className="w-full md:fixed md:inset-y-0 md:left-0 md:z-40 md:h-screen md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-[var(--border)] bg-[var(--bg)] flex flex-col justify-between">
+      <div className="flex flex-col md:flex-1 md:min-h-0">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] px-5">
+          <Link href="/" className="text-base font-medium text-[var(--fg)] hover:text-[var(--primary)] transition-colors">
+            {SITE_NAME}
+          </Link>
         </div>
+
         {user ? (
-          <div className="shrink-0 px-1">
-            <p className="text-sm font-semibold text-[var(--fg)] truncate">{user.full_name}</p>
+          <div className="shrink-0 px-5 pt-4 pb-2">
+            <p className="text-sm font-medium text-[var(--fg)] truncate">{user.full_name}</p>
             <p className="text-xs text-[var(--fg-subtle)] truncate">{user.email}</p>
           </div>
         ) : null}
-        <nav className="flex flex-row md:flex-col gap-1 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto md:flex-1 md:min-h-0">
+
+        <nav className="flex flex-row md:flex-col gap-0.5 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto md:flex-1 md:min-h-0 px-3 py-3">
           {items.map((item) => {
             const active = pathname === item.href || (item.href !== base && pathname.startsWith(`${item.href}/`));
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors ${active
-                    ? 'bg-[var(--primary-soft)] text-[var(--primary)] font-medium'
-                    : 'text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]'
-                  }`}
+                className={`whitespace-nowrap border-b-2 md:border-b-0 md:border-l-2 py-1.5 px-3 text-sm transition-colors ${
+ active
+ ? 'border-[var(--primary)] text-[var(--primary)] font-medium'
+ : 'border-transparent text-[var(--fg-muted)] hover:text-[var(--fg)]'
+ }`}
               >
                 {item.label}
               </Link>
@@ -84,26 +89,27 @@ export default function UserSidebar({ user }) {
           })}
         </nav>
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-        <div className="flex items-center gap-2">
+
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] px-5 py-3 text-xs">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={toggleTheme}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-1 text-xs text-[var(--fg)] hover:bg-[var(--surface-hover)] cursor-pointer"
+            className="inline-flex items-center gap-1 text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
-            {theme === 'dark' ? <BiSun /> : <BiMoon />}
+            {theme === 'dark' ? <BiSun className="text-sm" /> : <BiMoon className="text-sm" />}
             <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
           </button>
-          <Link href="/" className="text-xs text-[var(--fg-muted)] hover:text-[var(--primary)]">Storefront</Link>
+          <Link href="/" className="text-[var(--fg-muted)] hover:text-[var(--fg)]">Store</Link>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:underline cursor-pointer"
+          className="inline-flex items-center gap-1 text-[var(--fg-muted)] hover:text-[var(--primary)] cursor-pointer"
         >
-          <BiLogOut />
-          <span>Sign Out</span>
+          <BiLogOut className="text-sm" />
+          <span>Sign out</span>
         </button>
       </div>
     </aside>

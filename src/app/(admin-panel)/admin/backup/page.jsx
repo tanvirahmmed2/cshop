@@ -64,7 +64,7 @@ export default function AdminBackupPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Database Backup</h1>
+          <h1 className="panel-title">Database Backup</h1>
           <p className="text-sm text-[var(--fg-muted)]">Download a full Supabase-compatible PostgreSQL SQL dump of all {tables.length} public tables.</p>
         </div>
         <button type="button" onClick={downloadBackup} disabled={downloading} className="magic-btn-primary cursor-pointer disabled:opacity-60">
@@ -72,14 +72,14 @@ export default function AdminBackupPage() {
         </button>
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
 
       <div className="magic-card overflow-hidden">
         <div className="border-b border-[var(--border)] px-4 py-3 font-medium text-sm">Backup History</div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Code</th>
                 <th className="px-4 py-3">Type</th>
@@ -102,7 +102,7 @@ export default function AdminBackupPage() {
                   <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">{b.file_path}</td>
                   <td className="px-4 py-3 text-xs">{b.file_size_bytes ? `${(Number(b.file_size_bytes) / 1024).toFixed(1)} KB` : '—'}</td>
                   <td className="px-4 py-3 text-xs">{b.triggered_by_name || 'System'}</td>
-                  <td className="px-4 py-3"><span className="magic-pill-secondary capitalize">{b.status}</span></td>
+                  <td className="px-4 py-3"><span className="panel-badge capitalize">{b.status}</span></td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{new Date(b.created_at).toLocaleString()}</td>
                 </tr>
               ))}

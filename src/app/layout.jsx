@@ -1,5 +1,6 @@
 import "./globals.css";
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/database/secret";
+import Toaster from "@/components/ui/Toaster";
 
 export const metadata = {
   title: {
@@ -29,6 +30,7 @@ export default function RootLayout({ children }) {
       </head>
       <body className="min-h-full flex flex-col">
         <main>{children}</main>
+        <Toaster />
       </body>
     </html>
   );

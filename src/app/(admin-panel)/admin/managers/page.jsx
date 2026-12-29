@@ -38,7 +38,7 @@ export default function AdminManagersPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Managers</h1>
+          <h1 className="panel-title">Managers</h1>
           <p className="text-sm text-[var(--fg-muted)]">Branch assignment is mandatory for every manager.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -49,11 +49,11 @@ export default function AdminManagersPage() {
         </div>
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
 
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
-        <h2 className="font-semibold">Create Manager</h2>
+        <h2 className="font-medium">Create Manager</h2>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <select required value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: e.target.value })} className="input-style min-w-0">
             <option value="">Assign Branch *</option>
@@ -75,8 +75,8 @@ export default function AdminManagersPage() {
 
       <div className="magic-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Manager</th>
                 <th className="px-4 py-3">Branch</th>
@@ -93,7 +93,7 @@ export default function AdminManagersPage() {
                   <td className="px-4 py-3">{m.branch_name || '—'}</td>
                   <td className="px-4 py-3">{m.role_name || '—'}</td>
                   <td className="px-4 py-3">৳{Number(m.salary || 0).toFixed(2)}</td>
-                  <td className="px-4 py-3"><span className="magic-pill-secondary capitalize">{m.status}</span></td>
+                  <td className="px-4 py-3"><span className="panel-badge capitalize">{m.status}</span></td>
                   <td className="px-4 py-3 text-right"><button type="button" onClick={async () => { await fetch(`/api/admin/managers?id=${m.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer">Delete</button></td>
                 </tr>
               ))}

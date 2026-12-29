@@ -39,14 +39,14 @@ export default function Page() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Notices</h1>
+          <h1 className="panel-title">Notices</h1>
           <p className="text-sm text-[var(--fg-muted)]">Manage notices records.</p>
         </div>
         <Link href="/manager/notices/new" className="magic-btn-primary">+ Add New</Link>
       </div>
 
       {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
+        <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800">{error}</div>
       ) : null}
 
       <div className="magic-card overflow-hidden">
@@ -64,8 +64,8 @@ export default function Page() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Title</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Type</th>
@@ -82,7 +82,7 @@ export default function Page() {
                   <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
                     <td className="px-4 py-3">{row.title ?? '—'}</td>
                     <td className="px-4 py-3">{row.notice_type ?? '—'}</td>
-                    <td className="px-4 py-3"><span className={row.is_published ? 'magic-pill-secondary' : ''}>{row.is_published ? 'Active' : 'Inactive'}</span></td>
+                    <td className="px-4 py-3"><span className={row.is_published ? 'panel-badge' : ''}>{row.is_published ? 'Active' : 'Inactive'}</span></td>
                   </tr>
                 ))
               )}

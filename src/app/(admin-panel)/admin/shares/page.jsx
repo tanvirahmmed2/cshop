@@ -29,7 +29,7 @@ export default function AdminEquityPage() {
     return (<div className="space-y-5 w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Shares, Equity & Balance Snapshots</h1>
+          <h1 className="panel-title">Shares, Equity & Balance Snapshots</h1>
           <p className="text-sm text-[var(--fg-muted)]">Manage shareholders, shares, investments, withdrawals, profits, losses, and balance snapshots.</p>
         </div>
         <button type="button" onClick={() => submit('snapshot', { notes: 'Manual snapshot' })} className="magic-btn-primary cursor-pointer">
@@ -38,10 +38,10 @@ export default function AdminEquityPage() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {data.balances.map((b) => (<div key={b.id} className="magic-card p-4">
-            <p className="text-xs uppercase text-[var(--fg-subtle)]">{b.account_type}</p>
-            <p className="font-semibold text-sm">{b.name}</p>
-            <p className="text-2xl font-bold text-[var(--primary)] mt-1">৳{Number(b.current_balance).toFixed(2)}</p>
+        {data.balances.map((b) => (<div key={b.id} className="panel-card">
+            <p className="text-xs text-[var(--fg-subtle)]">{b.account_type}</p>
+            <p className="font-medium text-sm">{b.name}</p>
+            <p className="panel-title text-[var(--primary)] mt-1">৳{Number(b.current_balance).toFixed(2)}</p>
           </div>))}
       </div>
 
@@ -49,8 +49,8 @@ export default function AdminEquityPage() {
         {['snapshots', 'shareholders', 'shares', 'investments', 'withdrawals', 'profits', 'losses'].map((t) => (<button key={t} type="button" onClick={() => setTab(t)} className={`cursor-pointer capitalize ${tab === t ? 'magic-btn-primary' : 'magic-btn-secondary'}`}>{t}</button>))}
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
 
       {tab === 'shareholders' ? (<form onSubmit={(e) => { e.preventDefault(); submit('shareholder', form); }} className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
           <input required placeholder="Full Name *" value={form.full_name || ''} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0"/>
@@ -111,8 +111,8 @@ export default function AdminEquityPage() {
 
       <div className="magic-card overflow-hidden">
         <div className="overflow-x-auto p-4">
-          {tab === 'snapshots' ? (<table className="w-full text-left text-sm">
-              <thead><tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--fg-muted)]"><th className="py-2 pr-4">Code</th><th className="py-2 pr-4">Type</th><th className="py-2 pr-4">Account</th><th className="py-2 pr-4">Balance</th><th className="py-2">Captured</th></tr></thead>
+          {tab === 'snapshots' ? (<table className="panel-table">
+              <thead><tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]"><th className="py-2 pr-4">Code</th><th className="py-2 pr-4">Type</th><th className="py-2 pr-4">Account</th><th className="py-2 pr-4">Balance</th><th className="py-2">Captured</th></tr></thead>
               <tbody className="divide-y divide-[var(--border)]">{data.snapshots.map((s) => (<tr key={s.id}><td className="py-2 pr-4 font-mono text-xs">{s.snapshot_code}</td><td className="py-2 pr-4 capitalize">{s.snapshot_type}</td><td className="py-2 pr-4">{s.account_name}</td><td className="py-2 pr-4 font-medium">৳{Number(s.balance_amount).toFixed(2)}</td><td className="py-2 text-xs text-[var(--fg-muted)]">{new Date(s.captured_at).toLocaleString()}</td></tr>))}</tbody>
             </table>) : (<pre className="text-xs overflow-auto max-h-96">{JSON.stringify(data[tab] || [], null, 2)}</pre>)}
         </div>

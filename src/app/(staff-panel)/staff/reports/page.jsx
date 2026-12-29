@@ -14,18 +14,18 @@ export default function StaffReportsPage() {
   }, []);
   return (
     <div className="space-y-5 w-full">
-      <h1 className="text-2xl font-semibold">Branch Reports</h1>
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      <h1 className="panel-title">Branch Reports</h1>
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
       {summary ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="magic-card p-4"><p className="text-xs text-[var(--fg-subtle)]">Branch Sales</p><p className="text-2xl font-bold text-[var(--primary)]">৳{Number(summary.sales?.total || 0).toFixed(2)}</p></div>
-          <div className="magic-card p-4"><p className="text-xs text-[var(--fg-subtle)]">Branch Stock Qty</p><p className="text-2xl font-bold">{summary.stocks?.total_qty || 0}</p></div>
-          <div className="magic-card p-4"><p className="text-xs text-[var(--fg-subtle)]">Payments In</p><p className="text-2xl font-bold text-emerald-700">৳{Number(summary.payments?.inflow || 0).toFixed(2)}</p></div>
+          <div className="panel-card"><p className="text-xs text-[var(--fg-subtle)]">Branch Sales</p><p className="panel-title text-[var(--primary)]">৳{Number(summary.sales?.total || 0).toFixed(2)}</p></div>
+          <div className="panel-card"><p className="text-xs text-[var(--fg-subtle)]">Branch Stock Qty</p><p className="panel-title">{summary.stocks?.total_qty || 0}</p></div>
+          <div className="panel-card"><p className="text-xs text-[var(--fg-subtle)]">Payments In</p><p className="panel-title text-emerald-700">৳{Number(summary.payments?.inflow || 0).toFixed(2)}</p></div>
         </div>
       ) : null}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Link href="/staff/reports/sales" className="magic-card p-5"><h2 className="font-semibold">Sales Report</h2></Link>
-        <Link href="/staff/reports/stocks" className="magic-card p-5"><h2 className="font-semibold">Stocks Report</h2></Link>
+        <Link href="/staff/reports/sales" className="panel-card"><h2 className="font-medium">Sales Report</h2></Link>
+        <Link href="/staff/reports/stocks" className="panel-card"><h2 className="font-medium">Stocks Report</h2></Link>
       </div>
     </div>
   );

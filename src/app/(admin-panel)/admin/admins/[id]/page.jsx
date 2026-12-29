@@ -72,13 +72,13 @@ function AdminDetailInner({ params }) {
         router.push('/admin/admins');
     }
     if (error && !admin)
-        return <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
+        return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
     if (!admin)
         return <div className="py-10 text-center"><span className="loader loader-sm"/></div>;
     return (<div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">{admin.full_name}</h1>
+          <h1 className="panel-title">{admin.full_name}</h1>
           <p className="text-sm text-[var(--fg-muted)]">{admin.email} · {admin.role_name || 'Admin'}</p>
         </div>
         <div className="flex gap-2">
@@ -86,26 +86,26 @@ function AdminDetailInner({ params }) {
           <button type="button" onClick={onDelete} className="magic-btn-secondary text-rose-600 cursor-pointer">Delete</button>
         </div>
       </div>
-      {notice ? <div className="rounded-md border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
-      {error ? <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
 
       <form onSubmit={onSave} className="magic-card p-6 space-y-4 w-full">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div><label className="block text-xs font-medium mb-1">Full Name</label><input className="input-style min-w-0" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} required/></div>
-          <div><label className="block text-xs font-medium mb-1">Email</label><input type="email" className="input-style min-w-0" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required/></div>
-          <div><label className="block text-xs font-medium mb-1">Phone</label><input className="input-style min-w-0" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })}/></div>
-          <div><label className="block text-xs font-medium mb-1">Designation</label><input className="input-style min-w-0" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })}/></div>
-          <div><label className="block text-xs font-medium mb-1">Employee Code</label><input className="input-style min-w-0" value={form.employee_code} onChange={(e) => setForm({ ...form, employee_code: e.target.value })}/></div>
-          <div><label className="block text-xs font-medium mb-1">Role</label><select className="input-style min-w-0" value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
-          <div><label className="block text-xs font-medium mb-1">Status</label><select className="input-style min-w-0" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">active</option><option value="inactive">inactive</option><option value="suspended">suspended</option><option value="terminated">terminated</option></select></div>
-          <div><label className="block text-xs font-medium mb-1">New Password (optional)</label><input type="password" className="input-style min-w-0" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Leave blank to keep current"/></div>
+          <div><label className="panel-label">Full Name</label><input className="input-style min-w-0" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} required/></div>
+          <div><label className="panel-label">Email</label><input type="email" className="input-style min-w-0" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required/></div>
+          <div><label className="panel-label">Phone</label><input className="input-style min-w-0" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })}/></div>
+          <div><label className="panel-label">Designation</label><input className="input-style min-w-0" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })}/></div>
+          <div><label className="panel-label">Employee Code</label><input className="input-style min-w-0" value={form.employee_code} onChange={(e) => setForm({ ...form, employee_code: e.target.value })}/></div>
+          <div><label className="panel-label">Role</label><select className="input-style min-w-0" value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+          <div><label className="panel-label">Status</label><select className="input-style min-w-0" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">active</option><option value="inactive">inactive</option><option value="suspended">suspended</option><option value="terminated">terminated</option></select></div>
+          <div><label className="panel-label">New Password (optional)</label><input type="password" className="input-style min-w-0" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Leave blank to keep current"/></div>
         </div>
         <div className="flex flex-wrap gap-6 pt-1 text-sm">
           <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })}/> Active</label>
           <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_super_admin} onChange={(e) => setForm({ ...form, is_super_admin: e.target.checked })}/> Super Admin</label>
         </div>
         {permissions.length > 0 ? (<div className="pt-2 border-t border-[var(--border)]">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--fg-muted)] mb-2">Direct Permission Overrides (Allow)</p>
+            <p className="text-xs font-medium text-[var(--fg-muted)] mb-2">Direct Permission Overrides (Allow)</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto pr-1">
               {permissions.map((p) => (<label key={p.id} className="flex items-center gap-2 text-xs rounded border border-[var(--border)] px-2.5 py-2 cursor-pointer">
                   <input type="checkbox" checked={form.permission_ids.includes(p.id)} onChange={() => togglePerm(p.id)}/>

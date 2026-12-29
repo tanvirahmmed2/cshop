@@ -39,14 +39,14 @@ export default function Page() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Expenses</h1>
+          <h1 className="panel-title">Expenses</h1>
           <p className="text-sm text-[var(--fg-muted)]">Manage expenses records.</p>
         </div>
         <Link href="/manager/expenses/new" className="magic-btn-primary">+ Add New</Link>
       </div>
 
       {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
+        <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800">{error}</div>
       ) : null}
 
       <div className="magic-card overflow-hidden">
@@ -64,8 +64,8 @@ export default function Page() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Ref #</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Group</th>

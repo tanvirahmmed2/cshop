@@ -35,7 +35,7 @@ export default function ExpensesForm() {
         }
     }
     return (<form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800">{error}</div> : null}
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Title</label><input type="text" required value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Group</label><input type="text" required value={form.expense_group || ''} onChange={(e) => setForm({ ...form, expense_group: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Amount</label><input type="number" required step="any" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style"/></div>

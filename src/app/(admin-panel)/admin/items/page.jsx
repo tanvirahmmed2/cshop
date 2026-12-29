@@ -36,7 +36,7 @@ export default function AdminItemsPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Products & Variants</h1>
+          <h1 className="panel-title">Products & Variants</h1>
           <p className="text-sm text-[var(--fg-muted)]">Each product requires at least one variant storing purchase, wholesale, and sell prices.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -50,12 +50,12 @@ export default function AdminItemsPage() {
         <span className="shrink-0">Total: {meta.total}</span>
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
 
       <div className="magic-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Image</th>
                 <th className="px-4 py-3">Product</th>

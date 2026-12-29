@@ -75,7 +75,7 @@ export default function ManagerModulesListPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Manager Modules</h1>
+          <h1 className="panel-title">Manager Modules</h1>
           <p className="text-sm text-[var(--fg-muted)]">
             Modules fetched from the database. Link permissions or toggle visibility for the Manager sidebar and Ctrl+K search.
           </p>
@@ -87,7 +87,7 @@ export default function ManagerModulesListPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <span>Total: {modules.length}</span>
-        <span className="magic-pill-secondary">Active: {activeCount}</span>
+        <span className="panel-badge">Active: {activeCount}</span>
         <span>Disabled: {inactiveCount}</span>
       </div>
 
@@ -126,20 +126,20 @@ export default function ManagerModulesListPage() {
       </div>
 
       {error ? (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+        <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">
           {error}
         </div>
       ) : null}
       {notice ? (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+        <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">
           {notice}
         </div>
       ) : null}
 
       <div className="magic-card overflow-hidden w-full">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase tracking-wide text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Module</th>
                 <th className="px-4 py-3">Group</th>
@@ -193,7 +193,7 @@ export default function ManagerModulesListPage() {
                         type="button"
                         disabled={busyId === m.id}
                         onClick={() => updateModule(m.id, { is_active: !m.is_active })}
-                        className={`cursor-pointer disabled:opacity-60 ${m.is_active ? 'magic-pill-secondary' : ''}`}
+                        className={`cursor-pointer disabled:opacity-60 ${m.is_active ? 'panel-badge' : ''}`}
                       >
                         {m.is_active ? 'Enabled' : 'Disabled'}
                       </button>

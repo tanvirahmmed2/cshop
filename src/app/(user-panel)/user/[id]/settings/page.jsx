@@ -41,12 +41,12 @@ export default function UserSettingsPage() {
 
   return (
     <div className="space-y-5 w-full">
-      <h1 className="text-2xl font-semibold">Account Settings</h1>
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      <h1 className="panel-title">Account Settings</h1>
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
 
       <form onSubmit={saveProfile} className="magic-card p-6 space-y-4">
-        <h2 className="font-semibold">Profile Details</h2>
+        <h2 className="font-medium">Profile Details</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <input required placeholder="Full Name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
           <input disabled value={form.email} className="input-style min-w-0 opacity-70" />
@@ -58,7 +58,7 @@ export default function UserSettingsPage() {
       </form>
 
       <form onSubmit={changePassword} className="magic-card p-6 space-y-4">
-        <h2 className="font-semibold">Change Password</h2>
+        <h2 className="font-medium">Change Password</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <input required type="password" placeholder="Current Password" value={pwd.current_password} onChange={(e) => setPwd({ ...pwd, current_password: e.target.value })} className="input-style min-w-0" />
           <input required type="password" placeholder="New Password (8+ chars)" value={pwd.new_password} onChange={(e) => setPwd({ ...pwd, new_password: e.target.value })} className="input-style min-w-0" />

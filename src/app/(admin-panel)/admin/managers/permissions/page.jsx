@@ -21,11 +21,11 @@ export default function AdminManagerPermissionsPage() {
   }
   return (
     <div className="space-y-5 w-full">
-      <div className="flex justify-between items-center"><h1 className="text-2xl font-semibold">Manager Permissions</h1><Link href="/admin/managers" className="magic-btn-secondary">Back to Managers</Link></div>
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      <div className="flex justify-between items-center"><h1 className="panel-title">Manager Permissions</h1><Link href="/admin/managers" className="magic-btn-secondary">Back to Managers</Link></div>
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
       {roles.map((r) => (
         <div key={r.id} className="magic-card p-5 space-y-3">
-          <h2 className="font-semibold">{r.name}</h2>
+          <h2 className="font-medium">{r.name}</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {permissions.map((p) => (
               <label key={p.id} className="inline-flex items-center gap-2 text-xs cursor-pointer">

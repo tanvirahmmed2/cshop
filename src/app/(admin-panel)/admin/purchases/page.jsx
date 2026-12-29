@@ -62,15 +62,15 @@ export default function AdminPurchasesPage() {
   return (
     <div className="space-y-5 w-full">
       <div>
-        <h1 className="text-2xl font-semibold text-[var(--fg)]">Purchases</h1>
+        <h1 className="panel-title">Purchases</h1>
         <p className="text-sm text-[var(--fg-muted)]">Select a branch and product variants to receive stock directly into branch inventory.</p>
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
 
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-4">
-        <h2 className="font-semibold">Create Purchase</h2>
+        <h2 className="font-medium">Create Purchase</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <select required value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: e.target.value })} className="input-style min-w-0">
             <option value="">Assign Branch *</option>
@@ -113,15 +113,15 @@ export default function AdminPurchasesPage() {
         </div>
 
         <div className="flex items-center justify-between pt-2">
-          <span className="text-sm font-semibold">Total: ৳{grandTotal.toFixed(2)}</span>
+          <span className="text-sm font-medium">Total: ৳{grandTotal.toFixed(2)}</span>
           <button type="submit" className="magic-btn-primary cursor-pointer">Save Purchase</button>
         </div>
       </form>
 
       <div className="magic-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Purchase #</th>
                 <th className="px-4 py-3">Branch</th>
@@ -137,7 +137,7 @@ export default function AdminPurchasesPage() {
                   <td className="px-4 py-3 font-mono text-xs">{pu.purchase_number}</td>
                   <td className="px-4 py-3">{pu.branch_name || '—'}</td>
                   <td className="px-4 py-3">{pu.supplier_name || '—'}</td>
-                  <td className="px-4 py-3"><span className="magic-pill-secondary capitalize">{pu.status_name || pu.status_code}</span></td>
+                  <td className="px-4 py-3"><span className="panel-badge capitalize">{pu.status_name || pu.status_code}</span></td>
                   <td className="px-4 py-3 text-xs">৳{Number(pu.total_amount).toFixed(2)} / ৳{Number(pu.paid_amount).toFixed(2)} / ৳{Number(pu.due_amount).toFixed(2)}</td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{String(pu.purchase_date || '').slice(0, 10)}</td>
                 </tr>

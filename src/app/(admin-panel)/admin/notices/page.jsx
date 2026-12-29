@@ -29,7 +29,7 @@ export default function AdminNoticesPage() {
     <div className="space-y-5 w-full">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Public Notices</h1>
+          <h1 className="panel-title">Public Notices</h1>
           <p className="text-sm text-[var(--fg-muted)]">Published notices also appear live on the storefront at <code>/notices</code>.</p>
         </div>
         <Link href="/notices" className="magic-btn-secondary">View /notices</Link>
@@ -58,7 +58,7 @@ export default function AdminNoticesPage() {
       <div className="space-y-2">
         {loading ? <span className="loader loader-sm" /> : rows.map((n) => (
           <div key={n.id} className="magic-card p-4 flex justify-between gap-4">
-            <div><span className={`mr-2 ${n.is_pinned ? '' : 'magic-pill-secondary'}`}>{n.notice_type}</span><h3 className="font-semibold mt-1">{n.title}</h3><p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{n.content}</p></div>
+            <div><span className={`mr-2 ${n.is_pinned ? '' : 'panel-badge'}`}>{n.notice_type}</span><h3 className="font-medium mt-1">{n.title}</h3><p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{n.content}</p></div>
             <button type="button" onClick={async () => { await fetch(`/api/admin/notices?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer shrink-0">Delete</button>
           </div>
         ))}

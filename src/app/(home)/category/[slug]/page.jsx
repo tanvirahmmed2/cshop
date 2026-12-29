@@ -2,6 +2,7 @@
 import { Suspense, use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import ItemCard from '@/components/home/cards/Item';
+import RichTextContent from '@/components/ui/RichTextContent';
 function CategoryItemsInner({ params }) {
     const { slug } = use(params);
     const [data, setData] = useState(null);
@@ -33,7 +34,7 @@ function CategoryItemsInner({ params }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
         <div>
           <h1 className="text-2xl font-semibold text-[var(--fg)]">{data.category.name}</h1>
-          {data.category.description ? <p className="text-sm text-[var(--fg-muted)]">{data.category.description}</p> : null}
+          {data.category.description ? <RichTextContent html={data.category.description} className="text-sm text-[var(--fg-muted)] mt-1" /> : null}
           <p className="text-xs text-[var(--fg-subtle)] mt-1">{meta.total} products</p>
         </div>
         <select value={sort} onChange={(e) => { setPage(1); setSort(e.target.value); }} className="input-style min-w-0 w-auto py-2 text-sm">

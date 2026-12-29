@@ -33,7 +33,7 @@ export default function FaqsForm() {
         }
     }
     return (<form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800">{error}</div> : null}
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Category</label><input type="text" required value={form.category || ''} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Question</label><input type="text" required value={form.question || ''} onChange={(e) => setForm({ ...form, question: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Answer</label><textarea required rows={4} value={form.answer || ''} onChange={(e) => setForm({ ...form, answer: e.target.value })} className="input-style"/></div>

@@ -126,7 +126,7 @@ export default function StaffDashboardPage() {
   return (
     <div className="w-full space-y-6">
       {/* Welcome Header */}
-      <div className="magic-card p-6">
+      <div className="panel-card">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -137,12 +137,12 @@ export default function StaffDashboardPage() {
               <span>
                 {today.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
               </span>
-              <span className={`${liveStatus === 'live' ? 'magic-pill-secondary' : ''}`}>
+              <span className={`${liveStatus === 'live' ? 'panel-badge' : ''}`}>
                 <span className={`h-2 w-2 rounded-full ${liveStatus === 'live' ? 'bg-emerald-500 animate-pulse' : 'bg-[var(--fg-subtle)]'}`} />
                 {liveStatus === 'live' ? `Live Stock${lastLiveEvent ? ` · ${lastLiveEvent}` : ''}` : 'Offline'}
               </span>
             </div>
-            <h1 className="text-2xl lg:text-3xl font-bold tracking-tight text-[var(--fg)]">
+            <h1 className="panel-title">
               {getGreeting(today.getHours())}, {profile?.full_name || 'Staff Member'}
             </h1>
             <p className="text-sm text-[var(--fg-muted)]">
@@ -158,7 +158,7 @@ export default function StaffDashboardPage() {
       </div>
 
       {error ? (
-        <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">
+        <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">
           {error}
         </div>
       ) : null}
@@ -168,23 +168,23 @@ export default function StaffDashboardPage() {
         <section className="xl:col-span-5 magic-card overflow-hidden flex flex-col">
           <div className="bg-[var(--fg)] text-[var(--bg)] px-5 py-4 flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-semibold tracking-[0.2em] uppercase opacity-75">MONIHARI</p>
-              <h2 className="text-base font-bold tracking-wide">Staff Member ID Card</h2>
+              <p className="text-[11px] font-medium opacity-75">MONIHARI</p>
+              <h2 className="text-base font-medium">Staff Member ID Card</h2>
             </div>
-            <span className="rounded-full bg-[var(--primary)] text-white px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide">
+            <span className="rounded-full bg-[var(--primary)] text-white px-2.5 py-1 text-[11px] font-medium">
               {profile?.role_name || 'Staff'}
             </span>
           </div>
           <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
             <div className="flex items-start gap-4">
-              <div className="h-14 w-14 shrink-0 rounded-lg border-2 border-[var(--border-hover)] bg-[var(--surface-muted)] flex items-center justify-center text-lg font-bold text-[var(--fg)] select-none">
+              <div className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border-hover)] bg-[var(--surface-muted)] flex items-center justify-center text-lg font-medium text-[var(--fg)] select-none">
                 {getInitials(profile?.full_name)}
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-lg font-bold text-[var(--fg)] truncate">{profile?.full_name || '—'}</p>
+                <p className="text-lg font-medium text-[var(--fg)] truncate">{profile?.full_name || '—'}</p>
                 <p className="text-sm text-[var(--fg-muted)] truncate">{profile?.designation || profile?.role_name || 'Store Staff'}</p>
                 <div className="pt-1 flex flex-wrap gap-2">
-                  <span className="magic-pill-secondary">{profile?.status || 'active'}</span>
+                  <span className="panel-badge">{profile?.status || 'active'}</span>
                   <span className="font-mono">{profile?.employee_code || `STF-${String(profile?.id || '').slice(0, 6).toUpperCase()}`}</span>
                 </div>
               </div>
@@ -192,27 +192,27 @@ export default function StaffDashboardPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-[var(--border)] text-sm">
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-wide text-[var(--fg-subtle)]">Assigned Branch</p>
-                <p className="font-semibold text-[var(--fg)] truncate">{profile?.branch_name || '—'}{profile?.branch_code ? ` (${profile.branch_code})` : ''}</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Assigned Branch</p>
+                <p className="font-medium text-[var(--fg)] truncate">{profile?.branch_name || '—'}{profile?.branch_code ? ` (${profile.branch_code})` : ''}</p>
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-wide text-[var(--fg-subtle)]">Shift</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Shift</p>
                 <p className="font-medium text-[var(--fg)] capitalize">{profile?.shift ? profile.shift.replace(/_/g, ' ') : '—'}</p>
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-wide text-[var(--fg-subtle)]">Phone</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Phone</p>
                 <p className="font-medium text-[var(--fg)] truncate">{profile?.phone || '—'}</p>
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-wide text-[var(--fg-subtle)]">Email</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Email</p>
                 <p className="font-medium text-[var(--fg)] truncate">{profile?.email || '—'}</p>
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-wide text-[var(--fg-subtle)]">Joined</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Joined</p>
                 <p className="font-medium text-[var(--fg)]">{profile?.joining_date ? new Date(profile.joining_date).toLocaleDateString() : '—'}</p>
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-wide text-[var(--fg-subtle)]">Last Login</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Last Login</p>
                 <p className="font-medium text-[var(--fg)]">{profile?.last_login_at ? new Date(profile.last_login_at).toLocaleDateString() : 'Active'}</p>
               </div>
             </div>
@@ -229,19 +229,19 @@ export default function StaffDashboardPage() {
         <section className="xl:col-span-7 magic-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[var(--fg)]">Calendar</h2>
+              <h2 className="panel-section-title">Calendar</h2>
               <p className="text-xs text-[var(--fg-muted)]">{selectedDateLabel}</p>
             </div>
             <div className="flex items-center gap-1.5">
               <button type="button" onClick={prevMonth} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer">Prev</button>
-              <span className="px-3 text-sm font-semibold text-[var(--fg)] min-w-[140px] text-center">{MONTHS[viewMonth]} {viewYear}</span>
+              <span className="px-3 text-sm font-medium text-[var(--fg)] min-w-[140px] text-center">{MONTHS[viewMonth]} {viewYear}</span>
               <button type="button" onClick={nextMonth} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer">Next</button>
               <button type="button" onClick={goToday} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer ml-1">Today</button>
             </div>
           </div>
           <div className="grid grid-cols-7 gap-1 text-center">
             {WEEKDAYS.map((day) => (
-              <div key={day} className="py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--fg-subtle)]">{day}</div>
+              <div key={day} className="py-1.5 text-[11px] font-medium text-[var(--fg-subtle)]">{day}</div>
             ))}
             {calendarCells.map((day, idx) => {
               if (!day) return <div key={`empty-${idx}`} className="h-10" />;
@@ -253,12 +253,12 @@ export default function StaffDashboardPage() {
                   type="button"
                   onClick={() => setSelectedDay(day)}
                   className={`h-10 rounded-md text-sm font-medium transition-colors cursor-pointer border ${
-                    isSelected
-                      ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
-                      : isToday
-                        ? 'bg-[var(--primary-soft)] text-[var(--primary)] dark:text-[var(--primary-light)] border-[var(--primary-border)] font-bold'
-                        : 'border-transparent text-[var(--fg)] hover:bg-[var(--surface-hover)]'
-                  }`}
+ isSelected
+ ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+ : isToday
+ ? 'bg-[var(--primary-soft)] text-[var(--primary)] dark:text-[var(--primary-light)] border-[var(--primary-border)] font-medium'
+ : 'border-transparent text-[var(--fg)] hover:bg-[var(--surface-hover)]'
+ }`}
                 >
                   {day}
                 </button>
@@ -274,7 +274,7 @@ export default function StaffDashboardPage() {
         <section className="xl:col-span-7 magic-card overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-[var(--fg)]">Branch Stock Analysis</h2>
+              <h2 className="panel-section-title">Branch Stock Analysis</h2>
               <p className="text-xs text-[var(--fg-muted)]">Real-time variant availability inside {profile?.branch_name || 'your branch'}.</p>
             </div>
             <Link href="/staff/reports/stocks" className="text-xs font-medium text-[var(--primary)] dark:text-[var(--primary-light)] hover:underline">
@@ -284,20 +284,20 @@ export default function StaffDashboardPage() {
           <div className="p-5 space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-                <p className="text-[11px] uppercase text-[var(--fg-subtle)]">Variants</p>
-                <p className="text-lg font-bold text-[var(--fg)]">{stockSummary.total_variants || 0}</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Variants</p>
+                <p className="text-lg font-medium text-[var(--fg)]">{stockSummary.total_variants || 0}</p>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-                <p className="text-[11px] uppercase text-[var(--fg-subtle)]">In Stock</p>
-                <p className="text-lg font-bold text-[var(--secondary-dark)] dark:text-[var(--secondary-light)]">{stockSummary.in_stock_count || 0}</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">In Stock</p>
+                <p className="text-lg font-medium text-[var(--secondary-dark)] dark:text-[var(--secondary-light)]">{stockSummary.in_stock_count || 0}</p>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-                <p className="text-[11px] uppercase text-[var(--fg-subtle)]">Low Stock</p>
-                <p className="text-lg font-bold text-amber-600 dark:text-amber-400">{stockSummary.low_stock_count || 0}</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Low Stock</p>
+                <p className="text-lg font-medium text-amber-600 dark:text-amber-400">{stockSummary.low_stock_count || 0}</p>
               </div>
               <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-                <p className="text-[11px] uppercase text-[var(--fg-subtle)]">Out of Stock</p>
-                <p className="text-lg font-bold text-[var(--primary)] dark:text-[var(--primary-light)]">{stockSummary.out_of_stock_count || 0}</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Out of Stock</p>
+                <p className="text-lg font-medium text-[var(--primary)] dark:text-[var(--primary-light)]">{stockSummary.out_of_stock_count || 0}</p>
               </div>
             </div>
 
@@ -315,8 +315,8 @@ export default function StaffDashboardPage() {
             </div>
 
             <div className="overflow-x-auto border border-[var(--border)] rounded-lg">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+              <table className="panel-table">
+                <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
                   <tr>
                     <th className="px-3 py-2">Product</th>
                     <th className="px-3 py-2">SKU</th>
@@ -342,9 +342,9 @@ export default function StaffDashboardPage() {
                           <p className="text-[11px] text-[var(--fg-subtle)]">{item.variant_name}{item.rack_location ? ` · Rack ${item.rack_location}` : ''}</p>
                         </td>
                         <td className="px-3 py-2.5 font-mono text-xs text-[var(--fg-muted)]">{item.sku}</td>
-                        <td className="px-3 py-2.5 font-semibold">{avail}</td>
+                        <td className="px-3 py-2.5 font-medium">{avail}</td>
                         <td className="px-3 py-2.5 text-right">
-                          <span className={`${statusLabel === 'Out' ? '' : statusLabel === 'OK' ? 'magic-pill-secondary' : ''}`}>
+                          <span className={`${statusLabel === 'Out' ? '' : statusLabel === 'OK' ? 'panel-badge' : ''}`}>
                             {statusLabel}
                           </span>
                         </td>
@@ -361,7 +361,7 @@ export default function StaffDashboardPage() {
         <section className="xl:col-span-5 magic-card overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-[var(--fg)]">Activity Log</h2>
+              <h2 className="panel-section-title">Activity Log</h2>
               <p className="text-xs text-[var(--fg-muted)]">Recent actions recorded in your branch.</p>
             </div>
             <Link href="/staff/staffs/activity-logs" className="text-xs font-medium text-[var(--primary)] dark:text-[var(--primary-light)] hover:underline">
@@ -376,7 +376,7 @@ export default function StaffDashboardPage() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="font-mono text-[11px]">{log.module}</span>
-                    <span className="text-xs font-semibold text-[var(--fg)] truncate">{log.action}</span>
+                    <span className="text-xs font-medium text-[var(--fg)] truncate">{log.action}</span>
                   </div>
                   <span className="text-[11px] text-[var(--fg-subtle)] whitespace-nowrap">
                     {new Date(log.created_at).toLocaleString()}

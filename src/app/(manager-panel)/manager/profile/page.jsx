@@ -26,14 +26,14 @@ export default function ManagerProfilePage() {
   return (
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap justify-between items-center gap-3">
-        <div><h1 className="text-2xl font-semibold">My Profile</h1><p className="text-sm text-[var(--fg-muted)]">Branch: {form.branch_name || '—'} · Role: {form.role_name || 'Manager'}</p></div>
+        <div><h1 className="panel-title">My Profile</h1><p className="text-sm text-[var(--fg-muted)]">Branch: {form.branch_name || '—'} · Role: {form.role_name || 'Manager'}</p></div>
         <div className="flex gap-2">
           <Link href="/manager/profile/salary" className="magic-btn-secondary">My Salary</Link>
           <Link href="/manager/profile/security" className="magic-btn-secondary">Security</Link>
         </div>
       </div>
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
         <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="Full Name" className="input-style min-w-0" />
         <input disabled value={form.email} className="input-style min-w-0 opacity-70" />

@@ -40,7 +40,7 @@ export default function AdminOrdersPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Orders</h1>
+          <h1 className="panel-title">Orders</h1>
           <p className="text-sm text-[var(--fg-muted)]">All online and POS orders with pagination, status, channel, and branch filters.</p>
         </div>
         <span>Total: {meta.total}</span>
@@ -67,8 +67,8 @@ export default function AdminOrdersPage() {
 
       <div className="magic-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Order #</th>
                 <th className="px-4 py-3">Channel</th>
@@ -91,7 +91,7 @@ export default function AdminOrdersPage() {
                   <td className="px-4 py-3 text-xs">{o.customer_name_snapshot || '—'}<p className="text-[var(--fg-subtle)]">{o.customer_phone_snapshot || ''}</p></td>
                   <td className="px-4 py-3"><span className="capitalize">{o.status_name || o.status_code}</span></td>
                   <td className="px-4 py-3 text-xs">৳{Number(o.total_amount).toFixed(2)} / ৳{Number(o.paid_amount).toFixed(2)}</td>
-                  <td className="px-4 py-3"><span className={`capitalize ${o.payment_status === 'paid' ? 'magic-pill-secondary' : ''}`}>{o.payment_status}</span></td>
+                  <td className="px-4 py-3"><span className={`capitalize ${o.payment_status === 'paid' ? 'panel-badge' : ''}`}>{o.payment_status}</span></td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{new Date(o.placed_at).toLocaleDateString()}</td>
                 </tr>
               ))}

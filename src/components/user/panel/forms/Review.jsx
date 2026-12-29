@@ -35,7 +35,7 @@ export default function UserReviewForm({ userId, productId = '' }) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800">{error}</div> : null}
       <input required placeholder="Product ID (UUID)" value={form.product_id} onChange={(e) => setForm({ ...form, product_id: e.target.value })} className="input-style" />
       <select value={form.rating} onChange={(e) => setForm({ ...form, rating: Number(e.target.value) })} className="input-style">
         <option value={5}>5 Stars</option>

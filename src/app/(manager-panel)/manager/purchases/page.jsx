@@ -34,9 +34,9 @@ export default function ManagerPurchasesPage() {
 
   return (
     <div className="space-y-5 w-full">
-      <h1 className="text-2xl font-semibold">Branch Purchases</h1>
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      <h1 className="panel-title">Branch Purchases</h1>
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <select required value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className="input-style min-w-0"><option value="">Supplier *</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.company_name}</option>)}</select>
@@ -55,9 +55,9 @@ export default function ManagerPurchasesPage() {
           <button type="submit" className="magic-btn-primary cursor-pointer">Save Purchase</button>
         </div>
       </form>
-      <div className="magic-card overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]"><tr><th className="px-4 py-3">Purchase #</th><th className="px-4 py-3">Supplier</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Due</th></tr></thead>
+      <div className="panel-table-wrap">
+        <table className="panel-table">
+          <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]"><tr><th className="px-4 py-3">Purchase #</th><th className="px-4 py-3">Supplier</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Due</th></tr></thead>
           <tbody className="divide-y divide-[var(--border)]">{rows.map((p) => (<tr key={p.id}><td className="px-4 py-2.5 font-mono text-xs">{p.purchase_number}</td><td className="px-4 py-2.5">{p.supplier_name}</td><td className="px-4 py-2.5 text-xs">{p.status_name}</td><td className="px-4 py-2.5">৳{Number(p.total_amount).toFixed(2)}</td><td className="px-4 py-2.5">৳{Number(p.due_amount).toFixed(2)}</td></tr>))}</tbody>
         </table>
       </div>

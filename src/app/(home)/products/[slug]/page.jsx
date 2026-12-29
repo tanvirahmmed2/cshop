@@ -3,6 +3,7 @@ import { Suspense, use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import ItemCard from '@/components/home/cards/Item';
 import ReviewCard from '@/components/home/cards/Review';
+import RichTextContent from '@/components/ui/RichTextContent';
 function ProductDetailInner({ params }) {
     const { slug } = use(params);
     const [product, setProduct] = useState(null);
@@ -90,7 +91,7 @@ function ProductDetailInner({ params }) {
 
           {product.description ? (<div className="magic-card p-5 space-y-2">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--fg-muted)]">Description</h2>
-              <p className="text-sm leading-relaxed text-[var(--fg)] whitespace-pre-line">{product.description}</p>
+              <RichTextContent html={product.description} className="text-sm leading-relaxed text-[var(--fg)]" />
             </div>) : null}
         </div>
       </div>

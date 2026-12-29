@@ -1,28 +1,99 @@
 'use client';
 
-import { useContext, useMemo, useRef, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BiChevronDown, BiPackage } from 'react-icons/bi';
+import {
+  BiCategory,
+  BiChevronDown,
+  BiChevronRight,
+  BiGift,
+  BiStar,
+} from 'react-icons/bi';
 import { Context } from '../Context';
+
+function compareCategories(a, b) {
+  const orderA = Number.isFinite(Number(a?.sort_order)) ? Number(a.sort_order) : 0;
+  const orderB = Number.isFinite(Number(b?.sort_order)) ? Number(b.sort_order) : 0;
+  if (orderA !== orderB) return orderA - orderB;
+  return String(a?.name || '').localeCompare(String(b?.name || ''));
+}
+
+function CategoryBranch({ category, childrenByParent, collapsedIds, onToggle, depth = 0 }) {
+  const children = childrenByParent.get(category.id) || [];
+  const hasChildren = children.length > 0;
+  const isCollapsed = collapsedIds.has(category.id);
+
+  return (
+    <div>
+      <div className="group flex items-center justify-between gap-1 rounded-md px-2 py-1.5 hover:bg-[var(--surface-hover)] transition-colors">
+        <Link
+          href={`/category/${category.slug}`}
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-sm text-[var(--fg)] group-hover:text-[var(--primary)] transition-colors"
+        >
+          {depth === 0 ? (
+            category.image_url ? (
+              <img
+                src={category.image_url}
+                alt={category.name}
+                className="h-5 w-5 shrink-0 rounded-sm object-cover"
+              />
+            ) : (
+              <BiCategory className="h-4 w-4 shrink-0 text-[var(--fg-muted)] group-hover:text-[var(--primary)]" />
+            )
+          ) : null}
+          <span className={`truncate ${depth > 0 ? 'text-[13px] text-[var(--fg-muted)] group-hover:text-[var(--primary)]' : ''}`}>
+            {category.name}
+          </span>
+        </Link>
+        {hasChildren ? (
+          <button
+            type="button"
+            onClick={() => onToggle(category.id)}
+            className="shrink-0 p-0.5 text-[var(--fg-subtle)] hover:text-[var(--primary)] cursor-pointer"
+            aria-label={isCollapsed ? `Expand ${category.name}` : `Collapse ${category.name}`}
+            aria-expanded={!isCollapsed}
+          >
+            {isCollapsed ? (
+              <BiChevronRight className="h-4 w-4" />
+            ) : (
+              <BiChevronDown className="h-4 w-4" />
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      {hasChildren && !isCollapsed ? (
+        <div className="ml-4 mt-0.5 space-y-0.5 border-l border-[var(--border)] pl-2">
+          {children.map((child) => (
+            <CategoryBranch
+              key={child.id}
+              category={child}
+              childrenByParent={childrenByParent}
+              collapsedIds={collapsedIds}
+              onToggle={onToggle}
+              depth={depth + 1}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 const Minibar = () => {
   const ctx = useContext(Context);
-  const categories = useMemo(
-    () => (Array.isArray(ctx?.categories) ? ctx.categories : []),
-    [ctx?.categories]
-  );
-
-  const [activeSlug, setActiveSlug] = useState(null);
-  const [productsByCategory, setProductsByCategory] = useState({});
-  const [loadingSlug, setLoadingSlug] = useState(null);
-  const fetchedRef = useRef(new Set());
+  const rawCategories = ctx?.categories;
+  const [collapsedIds, setCollapsedIds] = useState(() => new Set());
 
   const { topCategories, childrenByParent } = useMemo(() => {
-    const active = categories.filter((c) => c.is_active !== false);
+    const listAll = Array.isArray(rawCategories) ? rawCategories : [];
+    const active = listAll.filter((c) => c.is_active !== false);
+    const activeIds = new Set(active.map((c) => c.id));
     const byParent = new Map();
     const tops = [];
+
     for (const cat of active) {
-      if (cat.parent_id) {
+      if (cat.parent_id && activeIds.has(cat.parent_id)) {
         const list = byParent.get(cat.parent_id) || [];
         list.push(cat);
         byParent.set(cat.parent_id, list);
@@ -30,181 +101,68 @@ const Minibar = () => {
         tops.push(cat);
       }
     }
+
+    tops.sort(compareCategories);
+    for (const [, list] of byParent.entries()) {
+      list.sort(compareCategories);
+    }
+
     return { topCategories: tops, childrenByParent: byParent };
-  }, [categories]);
+  }, [rawCategories]);
 
-  const activeCategory = useMemo(
-    () => topCategories.find((c) => c.slug === activeSlug) || null,
-    [topCategories, activeSlug]
-  );
-
-  const activeSubCategories = activeCategory
-    ? childrenByParent.get(activeCategory.id) || []
-    : [];
-
-  const activeProducts = activeSlug ? productsByCategory[activeSlug] || [] : [];
-
-  function openCategory(cat) {
-    setActiveSlug(cat.slug);
-    if (fetchedRef.current.has(cat.slug)) return;
-    fetchedRef.current.add(cat.slug);
-    setLoadingSlug(cat.slug);
-
-    fetch(`/api/home/items?category=${encodeURIComponent(cat.slug)}&limit=6`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (j?.ok && Array.isArray(j.data)) {
-          setProductsByCategory((prev) => ({ ...prev, [cat.slug]: j.data }));
-        }
-      })
-      .catch(() => {
-        fetchedRef.current.delete(cat.slug);
-      })
-      .finally(() => {
-        setLoadingSlug((prev) => (prev === cat.slug ? null : prev));
-      });
-  }
-
-  function closeMenu() {
-    setActiveSlug(null);
+  function toggleCategory(id) {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   return (
-    <div
-      className="relative w-full border-b border-[var(--border)] bg-[var(--surface)] text-[var(--fg)]"
-      onMouseLeave={closeMenu}
+    <aside
+      className="fixed top-14 bottom-0 left-0 z-20 w-64 flex flex-col border-r border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]"
+      aria-label="Categories sidebar"
     >
-      <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-2 text-sm">
-        <Link
-          href="/products"
-          onMouseEnter={closeMenu}
-          className="shrink-0 rounded-md px-3 py-1.5 font-medium hover:bg-[var(--surface-hover)] hover:text-[var(--primary)] transition-colors"
-        >
-          Products
-        </Link>
+      {/* Top quick links pinned above divider */}
+      <div className="shrink-0 px-2 py-3 space-y-0.5">
         <Link
           href="/vouchers"
-          onMouseEnter={closeMenu}
-          className="shrink-0 rounded-md px-3 py-1.5 font-medium hover:bg-[var(--surface-hover)] hover:text-[var(--primary)] transition-colors"
+          className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--fg)] hover:bg-[var(--surface-hover)] hover:text-[var(--primary)] transition-colors"
         >
-          Vouchers
+          <BiGift className="h-4 w-4 shrink-0 text-[var(--fg-muted)]" />
+          <span className="truncate">Offers</span>
         </Link>
-
-        {topCategories.length > 0 ? (
-          <span className="mx-1 h-4 w-px shrink-0 bg-[var(--border)]" aria-hidden="true" />
-        ) : null}
-
-        {topCategories.map((cat) => {
-          const isOpen = activeSlug === cat.slug;
-          const hasChildren = (childrenByParent.get(cat.id) || []).length > 0;
-          return (
-            <div
-              key={cat.id}
-              onMouseEnter={() => openCategory(cat)}
-              className="shrink-0"
-            >
-              <Link
-                href={`/category/${cat.slug}`}
-                onFocus={() => openCategory(cat)}
-                className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 font-medium transition-colors ${
-                  isOpen
-                    ? 'bg-[var(--surface-hover)] text-[var(--primary)]'
-                    : 'hover:bg-[var(--surface-hover)] hover:text-[var(--primary)]'
-                }`}
-              >
-                <span>{cat.name}</span>
-                {hasChildren ? (
-                  <BiChevronDown
-                    className={`text-base transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                  />
-                ) : null}
-              </Link>
-            </div>
-          );
-        })}
+        <Link
+          href="/products"
+          className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--fg)] hover:bg-[var(--surface-hover)] hover:text-[var(--primary)] transition-colors"
+        >
+          <BiStar className="h-4 w-4 shrink-0 text-[var(--fg-muted)]" />
+          <span className="truncate">Products</span>
+        </Link>
       </div>
 
-      {activeCategory ? (
-        <div className="absolute left-0 right-0 top-full z-30 border-b border-[var(--border)] bg-[var(--surface)] shadow-lg">
-          <div className="mx-auto max-w-7xl px-4 py-4 space-y-4">
-            {/* Subcategories on top */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
-                  {activeCategory.name}
-                </span>
-                {activeSubCategories.length > 0 ? (
-                  activeSubCategories.map((sub) => (
-                    <Link
-                      key={sub.id}
-                      href={`/category/${sub.slug}`}
-                      onClick={closeMenu}
-                      className="rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors"
-                    >
-                      {sub.name}
-                    </Link>
-                  ))
-                ) : (
-                  <span className="text-xs text-[var(--fg-subtle)]">No subcategories</span>
-                )}
-              </div>
-              <Link
-                href={`/category/${activeCategory.slug}`}
-                onClick={closeMenu}
-                className="text-xs font-medium text-[var(--primary)] hover:underline"
-              >
-                View all in {activeCategory.name} →
-              </Link>
-            </div>
+      <div className="mx-3 shrink-0 border-b border-[var(--border)]" />
 
-            {/* Products on bottom */}
-            <div>
-              {loadingSlug === activeCategory.slug ? (
-                <div className="flex items-center gap-2 py-4 text-xs text-[var(--fg-muted)]">
-                  <span className="loader loader-sm" />
-                  <span>Loading products...</span>
-                </div>
-              ) : activeProducts.length === 0 ? (
-                <p className="py-3 text-xs text-[var(--fg-muted)]">
-                  No products found in this category yet.
-                </p>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-                  {activeProducts.map((item) => (
-                    <Link
-                      key={item.id}
-                      href={`/products/${item.slug}`}
-                      onClick={closeMenu}
-                      className="group flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 hover:border-[var(--primary)] transition-colors"
-                    >
-                      <div className="aspect-square w-full overflow-hidden rounded-md bg-[var(--surface-muted)] flex items-center justify-center">
-                        {item.image_url ? (
-                          <img
-                            src={item.image_url}
-                            alt={item.alt_text || item.name}
-                            className="h-full w-full object-cover group-hover:scale-105 transition-transform"
-                          />
-                        ) : (
-                          <BiPackage className="text-2xl text-[var(--fg-subtle)]" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-[var(--fg)] group-hover:text-[var(--primary)]">
-                          {item.name}
-                        </p>
-                        <p className="text-xs font-semibold text-[var(--primary)]">
-                          ৳{Number(item.price || 0).toLocaleString()}
-                        </p>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </div>
+      {/* Parent-ordered category menu — scrolls ONLY when overflowing */}
+      <nav className="flex-1 min-h-0 overflow-y-auto px-2 py-3 space-y-0.5">
+        {topCategories.length === 0 ? (
+          <p className="px-2 py-2 text-xs text-[var(--fg-subtle)]">
+            No categories yet.
+          </p>
+        ) : (
+          topCategories.map((cat) => (
+            <CategoryBranch
+              key={cat.id}
+              category={cat}
+              childrenByParent={childrenByParent}
+              collapsedIds={collapsedIds}
+              onToggle={toggleCategory}
+            />
+          ))
+        )}
+      </nav>
+    </aside>
   );
 };
 

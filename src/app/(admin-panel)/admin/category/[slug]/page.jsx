@@ -2,6 +2,8 @@
 import { Suspense, use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import RichTextEditor from '@/components/ui/RichTextEditor';
+import { toast } from '@/components/ui/Toaster';
 function CategoryDetailInner({ params }) {
     const { slug } = use(params);
     const router = useRouter();
@@ -38,10 +40,13 @@ function CategoryDetailInner({ params }) {
             });
             const json = await res.json().catch(() => ({}));
             if (!res.ok || !json.ok) {
-                setError(json.error || 'Update failed.');
+                const msg = json.error || 'Update failed.';
+                setError(msg);
+                toast.error(msg);
                 return;
             }
             setNotice('Category updated.');
+            toast.success('Category updated.');
             if (json.data?.slug && json.data.slug !== slug)
                 router.replace(`/admin/category/${json.data.slug}`);
             else
@@ -60,10 +65,13 @@ function CategoryDetailInner({ params }) {
         const res = await fetch(`/api/admin/category/${slug}/image`, { method: 'POST', body: fd });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || !json.ok) {
-            setError(json.error || 'Image upload failed.');
+            const msg = json.error || 'Image upload failed.';
+            setError(msg);
+            toast.error(msg);
             return;
         }
         setNotice('Image uploaded.');
+        toast.success('Image uploaded.');
         load();
     }
     async function onDelete() {
@@ -76,30 +84,30 @@ function CategoryDetailInner({ params }) {
         router.push('/admin/category');
     }
     if (error && !cat)
-        return <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
+        return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
     if (!cat)
         return <div className="py-10 text-center"><span className="loader loader-sm"/></div>;
     return (<div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-semibold text-[var(--fg)]">{cat.name}</h1><p className="text-sm text-[var(--fg-muted)]">Slug: {cat.slug}</p></div>
+        <div><h1 className="panel-title">{cat.name}</h1><p className="text-sm text-[var(--fg-muted)]">Slug: {cat.slug}</p></div>
         <div className="flex gap-2"><Link href="/admin/category" className="magic-btn-secondary">Back</Link><button type="button" onClick={onDelete} className="magic-btn-secondary text-rose-600 cursor-pointer">Delete</button></div>
       </div>
-      {notice ? <div className="rounded-md border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
-      {error ? <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
 
       <div className="magic-card p-6 space-y-3">
-        <p className="text-xs font-medium uppercase text-[var(--fg-muted)]">Category Image</p>
+        <p className="text-xs font-medium text-[var(--fg-muted)]">Category Image</p>
         {cat.image_url ? <img src={cat.image_url} alt={cat.name} className="h-28 w-28 rounded-lg object-cover border border-[var(--border)]"/> : null}
         <input type="file" accept="image/*" onChange={onUpload} className="text-sm"/>
       </div>
 
       <form onSubmit={onSave} className="magic-card p-6 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div><label className="block text-xs font-medium mb-1">Name</label><input className="input-style min-w-0" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required/></div>
-          <div><label className="block text-xs font-medium mb-1">Sort Order</label><input type="number" className="input-style min-w-0" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })}/></div>
-          <div className="md:col-span-2"><label className="block text-xs font-medium mb-1">Description</label><textarea rows={3} className="input-style min-w-0" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}/></div>
-          <div><label className="block text-xs font-medium mb-1">Meta Title</label><input className="input-style min-w-0" value={form.meta_title} onChange={(e) => setForm({ ...form, meta_title: e.target.value })}/></div>
-          <div><label className="block text-xs font-medium mb-1">Meta Description</label><input className="input-style min-w-0" value={form.meta_description} onChange={(e) => setForm({ ...form, meta_description: e.target.value })}/></div>
+          <div><label className="panel-label">Name</label><input className="input-style min-w-0" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required/></div>
+          <div><label className="panel-label">Sort Order</label><input type="number" className="input-style min-w-0" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })}/></div>
+          <div className="md:col-span-2"><label className="panel-label">Description</label><RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} placeholder="Write category description..." minHeight={100}/></div>
+          <div><label className="panel-label">Meta Title</label><input className="input-style min-w-0" value={form.meta_title} onChange={(e) => setForm({ ...form, meta_title: e.target.value })}/></div>
+          <div><label className="panel-label">Meta Description</label><input className="input-style min-w-0" value={form.meta_description} onChange={(e) => setForm({ ...form, meta_description: e.target.value })}/></div>
         </div>
         <div className="flex gap-6 text-sm">
           <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })}/> Featured</label>

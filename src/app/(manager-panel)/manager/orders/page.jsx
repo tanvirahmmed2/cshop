@@ -23,14 +23,14 @@ export default function ManagerOrdersPage() {
 
   return (
     <div className="space-y-5 w-full">
-      <div className="flex justify-between items-center"><h1 className="text-2xl font-semibold">Branch Orders</h1><span>Total: {meta.total}</span></div>
+      <div className="flex justify-between items-center"><h1 className="panel-title">Branch Orders</h1><span>Total: {meta.total}</span></div>
       <div className="magic-card p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
         <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search order #, customer..." className="input-style min-w-0" />
         <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="input-style min-w-0"><option value="">All Statuses</option>{statuses.map((s) => <option key={s.id} value={s.code}>{s.name}</option>)}</select>
       </div>
-      <div className="magic-card overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]"><tr><th className="px-4 py-3">Order #</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Payment</th><th className="px-4 py-3">Date</th></tr></thead>
+      <div className="panel-table-wrap">
+        <table className="panel-table">
+          <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]"><tr><th className="px-4 py-3">Order #</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Payment</th><th className="px-4 py-3">Date</th></tr></thead>
           <tbody className="divide-y divide-[var(--border)]">{rows.map((o) => (<tr key={o.id}><td className="px-4 py-2.5 font-mono text-xs"><Link href={`/manager/orders/${o.id}`} className="text-[var(--primary)] hover:underline">{o.order_number}</Link></td><td className="px-4 py-2.5 text-xs">{o.customer_name_snapshot}</td><td className="px-4 py-2.5 capitalize text-xs">{o.status_name || o.status_code}</td><td className="px-4 py-2.5 font-medium">৳{Number(o.total_amount).toFixed(2)}</td><td className="px-4 py-2.5 capitalize text-xs">{o.payment_status}</td><td className="px-4 py-2.5 text-xs">{new Date(o.placed_at).toLocaleDateString()}</td></tr>))}</tbody>
         </table>
       </div>

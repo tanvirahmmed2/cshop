@@ -26,6 +26,7 @@ const patchSchema = z.object({
   is_online_visible: z.boolean().optional(),
   is_pos_visible: z.boolean().optional(),
   status: z.enum(['draft', 'active', 'inactive', 'archived']).optional(),
+  tags: z.array(z.string().trim()).optional(),
   variants: z.array(variantSchema).min(1).optional(),
 });
 
@@ -109,6 +110,7 @@ export async function PATCH(request, { params }) {
       if (d.is_online_visible !== undefined) { vals.push(d.is_online_visible); sets.push(`is_online_visible = $${vals.length}`); }
       if (d.is_pos_visible !== undefined) { vals.push(d.is_pos_visible); sets.push(`is_pos_visible = $${vals.length}`); }
       if (d.status !== undefined) { vals.push(d.status); sets.push(`status = $${vals.length}`); }
+      if (d.tags !== undefined) { vals.push(d.tags); sets.push(`tags = $${vals.length}`); }
 
       if (sets.length) {
         vals.push(auth.admin.id); sets.push(`updated_by = $${vals.length}`);
@@ -119,8 +121,10 @@ export async function PATCH(request, { params }) {
 
       const variants = [];
       if (Array.isArray(d.variants)) {
+        const hasDefault = d.variants.some((item) => Boolean(item.is_default));
         for (let i = 0; i < d.variants.length; i++) {
           const v = d.variants[i];
+          const isDef = Boolean(v.is_default) || (!hasDefault && i === 0);
           if (v.id) {
             const vr = await client.query(
               `UPDATE product_variants
@@ -128,7 +132,7 @@ export async function PATCH(request, { params }) {
                    wholesale_price = $5, selling_price = $6, is_default = $7, is_active = $8, sort_order = $9, updated_at = NOW()
                WHERE id = $10 AND product_id = $11
                RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, is_default`,
-              [v.barcode || null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, i === 0 ? true : Boolean(v.is_default), v.is_active, i, v.id, productId]
+              [v.barcode || null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, isDef, v.is_active, i, v.id, productId]
             );
             if (vr.rows[0]) variants.push(vr.rows[0]);
           } else {
@@ -137,7 +141,7 @@ export async function PATCH(request, { params }) {
                  (product_id, barcode, name, attributes, cost_price, wholesale_price, selling_price, is_default, is_active, sort_order)
                VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10)
                RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, is_default`,
-              [productId, v.barcode || null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, i === 0 ? true : Boolean(v.is_default), v.is_active, i]
+              [productId, v.barcode || null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, isDef, v.is_active, i]
             );
             variants.push(vr.rows[0]);
           }

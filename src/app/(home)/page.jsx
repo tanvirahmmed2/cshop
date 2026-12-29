@@ -25,11 +25,11 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="pb-12 w-full grid grid-cols-1 md:col-span-2 lg:col-span-4 relative">
-      <div className='w-full hidden md:col-span-1'>
+    <div className="w-full relative">
+      <div className="hidden md:block">
         <Minibar />
       </div>
-      <div className='w-full col-span-1 lg:col-span-3'>
+      <div className="w-full md:pl-64 pb-12">
         <Intro />
         <Categories categories={categories} />
         <FeaturedItems items={featured} />

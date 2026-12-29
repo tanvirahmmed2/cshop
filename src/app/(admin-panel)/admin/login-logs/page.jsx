@@ -38,7 +38,7 @@ export default function AdminLoginLogsPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Login Logs</h1>
+          <h1 className="panel-title">Login Logs</h1>
           <p className="text-sm text-[var(--fg-muted)]">Authentication history across Admins, Managers, and Staff.</p>
         </div>
         <span>Total: {meta.total}</span>
@@ -61,12 +61,12 @@ export default function AdminLoginLogsPage() {
         <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search identifier, actor, or IP..." className="input-style min-w-0 md:col-span-2" />
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
 
       <div className="magic-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+          <table className="panel-table">
+            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Time</th>
                 <th className="px-4 py-3">Panel</th>
@@ -85,10 +85,10 @@ export default function AdminLoginLogsPage() {
               ) : rows.map((r) => (
                 <tr key={`${r.actor_panel}-${r.id}`} className="hover:bg-[var(--surface-hover)]/60">
                   <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--fg-muted)]">{new Date(r.created_at).toLocaleString()}</td>
-                  <td className="px-4 py-3"><span className={`capitalize ${r.actor_panel === 'admin' ? '' : 'magic-pill-secondary'}`}>{r.actor_panel}</span></td>
+                  <td className="px-4 py-3"><span className={`capitalize ${r.actor_panel === 'admin' ? '' : 'panel-badge'}`}>{r.actor_panel}</span></td>
                   <td className="px-4 py-3 font-medium">{r.actor_name || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs">{r.identifier}</td>
-                  <td className="px-4 py-3"><span className={`capitalize ${r.status === 'success' ? 'magic-pill-secondary' : ''}`}>{r.status}</span></td>
+                  <td className="px-4 py-3"><span className={`capitalize ${r.status === 'success' ? 'panel-badge' : ''}`}>{r.status}</span></td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{r.failure_reason || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs text-[var(--fg-subtle)]">{r.ip_address || '—'}</td>
                 </tr>

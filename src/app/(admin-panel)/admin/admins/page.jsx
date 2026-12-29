@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import RichTextEditor from '@/components/ui/RichTextEditor';
 
 export default function AdminAdminsPage() {
   const [tab, setTab] = useState('admins');
@@ -91,7 +92,7 @@ export default function AdminAdminsPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Admins, Roles & Permissions</h1>
+          <h1 className="panel-title">Admins, Roles & Permissions</h1>
           <p className="text-sm text-[var(--fg-muted)]">Manage admin accounts (branch not required), custom roles, and granular permissions.</p>
         </div>
       </div>
@@ -104,13 +105,13 @@ export default function AdminAdminsPage() {
         ))}
       </div>
 
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
 
       {tab === 'admins' ? (
         <div className="space-y-5">
           <form onSubmit={createAdmin} className="magic-card p-5 space-y-4">
-            <h2 className="font-semibold text-[var(--fg)]">Create Admin Account</h2>
+            <h2 className="font-medium text-[var(--fg)]">Create Admin Account</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <input required placeholder="Full Name *" value={adminForm.full_name} onChange={(e) => setAdminForm({ ...adminForm, full_name: e.target.value })} className="input-style min-w-0" />
               <input required type="email" placeholder="Email *" value={adminForm.email} onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })} className="input-style min-w-0" />
@@ -133,8 +134,8 @@ export default function AdminAdminsPage() {
 
           <div className="magic-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+              <table className="panel-table">
+                <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
                   <tr>
                     <th className="px-4 py-3">Admin</th>
                     <th className="px-4 py-3">Email / Phone</th>
@@ -155,7 +156,7 @@ export default function AdminAdminsPage() {
                           {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                         </select>
                       </td>
-                      <td className="px-4 py-3"><span className={`capitalize ${a.is_active ? 'magic-pill-secondary' : ''}`}>{a.status}</span></td>
+                      <td className="px-4 py-3"><span className={`capitalize ${a.is_active ? 'panel-badge' : ''}`}>{a.status}</span></td>
                       <td className="px-4 py-3 text-right">
                         <button type="button" onClick={() => deleteAdmin(a.id)} className="text-xs text-rose-700 hover:underline cursor-pointer">Delete</button>
                       </td>
@@ -171,10 +172,16 @@ export default function AdminAdminsPage() {
       {tab === 'roles' ? (
         <div className="space-y-5">
           <form onSubmit={createRole} className="magic-card p-5 space-y-4">
-            <h2 className="font-semibold text-[var(--fg)]">Create Admin Role</h2>
+            <h2 className="font-medium text-[var(--fg)]">Create Admin Role</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <input required placeholder="Role Name *" value={roleForm.name} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} className="input-style min-w-0" />
-              <input placeholder="Description" value={roleForm.description} onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })} className="input-style min-w-0" />
+              <div>
+                <label className="panel-label">Role Name *</label>
+                <input required placeholder="Role Name *" value={roleForm.name} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} className="input-style min-w-0" />
+              </div>
+              <div className="md:col-span-2">
+                <label className="panel-label">Description</label>
+                <RichTextEditor value={roleForm.description} onChange={(html) => setRoleForm({ ...roleForm, description: html })} placeholder="Write role description..." minHeight={80} />
+              </div>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-60 overflow-y-auto border border-[var(--border)] rounded-md p-3">
               {permissions.map((p) => {
@@ -201,7 +208,7 @@ export default function AdminAdminsPage() {
             {roles.map((r) => (
               <div key={r.id} className="magic-card p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold">{r.name}</h3>
+                  <h3 className="font-medium">{r.name}</h3>
                   <span>{r.permission_ids?.length || 0} perms</span>
                 </div>
                 <p className="text-xs text-[var(--fg-muted)]">{r.description || '—'}</p>
@@ -214,7 +221,7 @@ export default function AdminAdminsPage() {
       {tab === 'permissions' ? (
         <div className="space-y-5">
           <form onSubmit={createPermission} className="magic-card p-5 space-y-4">
-            <h2 className="font-semibold text-[var(--fg)]">Create Permission</h2>
+            <h2 className="font-medium text-[var(--fg)]">Create Permission</h2>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <input required placeholder="Module (e.g. products)" value={permForm.module} onChange={(e) => setPermForm({ ...permForm, module: e.target.value })} className="input-style min-w-0" />
               <input required placeholder="Action (e.g. export)" value={permForm.action} onChange={(e) => setPermForm({ ...permForm, action: e.target.value })} className="input-style min-w-0" />
@@ -225,8 +232,8 @@ export default function AdminAdminsPage() {
 
           <div className="magic-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]">
+              <table className="panel-table">
+                <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
                   <tr>
                     <th className="px-4 py-3">Code</th>
                     <th className="px-4 py-3">Module</th>

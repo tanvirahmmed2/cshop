@@ -12,6 +12,11 @@
   },
   "dependencies": {
     "@react-icons/all-files": "^4.1.0",
+    "@tiptap/extension-link": "^3.35.3",
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.12.1",
     "ioredis": "^6.2.0",

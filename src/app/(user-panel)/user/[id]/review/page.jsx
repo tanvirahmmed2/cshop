@@ -27,9 +27,9 @@ export default function UserReviewsPage() {
 
   return (
     <div className="space-y-5 w-full">
-      <h1 className="text-2xl font-semibold">My Reviews</h1>
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      <h1 className="panel-title">My Reviews</h1>
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <select required value={form.product_id} onChange={(e) => setForm({ ...form, product_id: e.target.value })} className="input-style min-w-0"><option value="">Select Product *</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -42,7 +42,7 @@ export default function UserReviewsPage() {
       <div className="space-y-3">{rows.map((r) => (
         <div key={r.id} className="magic-card p-4 flex justify-between gap-4">
           <div>
-            <p className="font-semibold">{r.product_name} · {'★'.repeat(r.rating)}</p>
+            <p className="font-medium">{r.product_name} · {'★'.repeat(r.rating)}</p>
             {r.title ? <p className="text-sm font-medium">{r.title}</p> : null}
             <p className="text-sm text-[var(--fg-muted)]">{r.comment}</p>
           </div>

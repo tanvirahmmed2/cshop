@@ -35,7 +35,7 @@ export default function UserTicketForm({ userId }) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800">{error}</div> : null}
       <input required placeholder="Ticket subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="input-style" />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style">

@@ -45,7 +45,7 @@ export default function BranchForm({ initialData = {}, endpoint = '/api/admin/br
         }
     }
     return (<form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <input required placeholder="Branch Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0"/>
         <input placeholder="Branch Code (auto if empty)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="input-style min-w-0"/>

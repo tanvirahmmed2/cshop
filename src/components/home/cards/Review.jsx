@@ -3,15 +3,22 @@ export default function ReviewCard({ review }) {
   const rating = Math.max(1, Math.min(5, Number(review.rating || 5)));
 
   return (
-    <div className="magic-card p-4 space-y-2">
-      <div className="flex items-center justify-between">
-        <p className="font-medium text-sm text-[var(--fg)]">{review.reviewer_name || 'Customer'}</p>
-        <span className="text-amber-500 text-xs">{'★'.repeat(rating)}{'☆'.repeat(5 - rating)}</span>
+    <div className="flex flex-col justify-between gap-3 rounded-md border border-[var(--border)] bg-[var(--bg)] p-4">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-medium text-[var(--fg)] truncate">{review.reviewer_name || 'Customer'}</p>
+          <span className="shrink-0 text-xs text-[var(--primary)]" aria-label={`${rating} out of 5 stars`}>
+            {'★'.repeat(rating)}{'☆'.repeat(5 - rating)}
+          </span>
+        </div>
+        {review.title ? <p className="text-sm font-medium text-[var(--fg)] line-clamp-1">{review.title}</p> : null}
+        <p className="text-xs leading-relaxed text-[var(--fg-muted)] line-clamp-4">{review.comment}</p>
       </div>
-      {review.title ? <p className="text-sm font-semibold text-[var(--fg)]">{review.title}</p> : null}
-      <p className="text-xs text-[var(--fg-muted)] line-clamp-4">{review.comment}</p>
+
       {review.product_name ? (
-        <p className="text-[11px] text-[var(--fg-subtle)] pt-1">Product: {review.product_name}</p>
+        <p className="border-t border-[var(--border)] pt-2 text-xs text-[var(--fg-subtle)] truncate">
+          {review.product_name}
+        </p>
       ) : null}
     </div>
   );

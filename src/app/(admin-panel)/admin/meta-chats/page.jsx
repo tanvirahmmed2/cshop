@@ -46,12 +46,12 @@ export default function AdminMetaChatsPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">Meta Chats</h1>
+          <h1 className="panel-title">Meta Chats</h1>
           <p className="text-sm text-[var(--fg-muted)]">Webhook endpoint: <code>/api/webhooks/meta</code></p>
         </div>
         <div className="flex flex-wrap gap-2">
           {['facebook', 'instagram', 'whatsapp'].map((p) => (
-            <span key={p} className={`capitalize ${configured[p] ? 'magic-pill-secondary' : ''}`}>{p}: {configured[p] ? 'Connected' : 'Token missing'}</span>
+            <span key={p} className={`capitalize ${configured[p] ? 'panel-badge' : ''}`}>{p}: {configured[p] ? 'Connected' : 'Token missing'}</span>
           ))}
         </div>
       </div>
@@ -62,13 +62,13 @@ export default function AdminMetaChatsPage() {
         ))}
       </div>
 
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[55vh]">
         <div className="magic-card p-3 space-y-2 overflow-y-auto max-h-[65vh]">
           {chats.length === 0 ? <p className="p-4 text-sm text-[var(--fg-muted)]">No Meta conversations yet.</p> : chats.map((c) => (
             <button key={c.id} type="button" onClick={() => loadThread(c.id)} className={`w-full text-left rounded-md p-3 border cursor-pointer ${activeId === c.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)]'}`}>
-              <div className="flex justify-between text-xs"><span className="font-semibold">{c.external_name || c.external_thread_id}</span><span className="capitalize">{c.platform}</span></div>
+              <div className="flex justify-between text-xs"><span className="font-medium">{c.external_name || c.external_thread_id}</span><span className="capitalize">{c.platform}</span></div>
               <p className="text-xs text-[var(--fg-muted)] truncate mt-1">{c.last_message_preview || '—'}</p>
             </button>
           ))}
@@ -79,7 +79,7 @@ export default function AdminMetaChatsPage() {
               <div className="flex-1 overflow-y-auto space-y-2 max-h-96">
                 {messages.map((m) => (
                   <div key={m.id} className={`rounded-lg px-3 py-2 text-sm max-w-[80%] ${m.direction === 'inbound' ? 'bg-[var(--surface-muted)]' : 'bg-[var(--primary)] text-white ml-auto'}`}>
-                    <p className="text-[10px] opacity-75 uppercase">{m.sender_type}</p>
+                    <p className="text-[10px] opacity-75">{m.sender_type}</p>
                     <p>{m.body}</p>
                   </div>
                 ))}

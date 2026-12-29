@@ -37,8 +37,8 @@ export default function UserRecoveryForm({ initialToken = '' }) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
-      {message ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{message}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
+      {message ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200">{message}</div> : null}
       {mode === 'request' ? (
         <input type="email" required placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} className="input-style min-w-0" />
       ) : (

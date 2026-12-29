@@ -43,14 +43,14 @@ export default function AdminProfilePage() {
     <div className="space-y-5 w-full">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--fg)]">My Profile</h1>
+          <h1 className="panel-title">My Profile</h1>
           <p className="text-sm text-[var(--fg-muted)]">Role: {form.role_name || 'Admin'}</p>
         </div>
         <Link href="/admin/profile/security" className="magic-btn-secondary">Security & Password</Link>
       </div>
-      {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
-      <div className="magic-card p-6">
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      <div className="panel-card">
         {loading ? <span className="loader loader-sm" /> : (
           <form onSubmit={onSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="space-y-1 text-sm"><span>Full Name</span><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" /></label>

@@ -44,7 +44,7 @@ export default function AdminLiveChatsPage() {
   return (
     <div className="space-y-5 w-full">
       <div>
-        <h1 className="text-2xl font-semibold text-[var(--fg)]">Live Chats (24h Anonymous Sessions)</h1>
+        <h1 className="panel-title">Live Chats (24h Anonymous Sessions)</h1>
         <p className="text-sm text-[var(--fg-muted)]">Guests chat without login for 24 hours; IP and device info are logged.</p>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[60vh]">
@@ -53,7 +53,7 @@ export default function AdminLiveChatsPage() {
             <p className="p-4 text-sm text-[var(--fg-muted)]">No live chats yet.</p>
           ) : chats.map((c) => (
             <button key={c.id} type="button" onClick={() => loadThread(c.id)} className={`w-full text-left rounded-md p-3 border cursor-pointer ${activeId === c.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)] hover:bg-[var(--surface-hover)]'}`}>
-              <div className="flex justify-between text-xs"><span className="font-semibold">{c.guest_name || 'Guest'}</span><span>{c.status}</span></div>
+              <div className="flex justify-between text-xs"><span className="font-medium">{c.guest_name || 'Guest'}</span><span>{c.status}</span></div>
               <p className="text-[11px] font-mono text-[var(--fg-subtle)] mt-0.5">IP: {c.ip_address || 'unknown'}</p>
               <p className="text-xs text-[var(--fg-muted)] truncate mt-1">{c.last_message || '—'}</p>
             </button>
@@ -70,7 +70,7 @@ export default function AdminLiveChatsPage() {
               <div className="flex-1 overflow-y-auto space-y-2 max-h-96 pr-1">
                 {messages.map((m) => (
                   <div key={m.id} className={`rounded-lg px-3 py-2 text-sm max-w-[80%] ${m.sender_type === 'guest' ? 'bg-[var(--surface-muted)] text-[var(--fg)]' : 'bg-[var(--primary)] text-white ml-auto'}`}>
-                    <p className="text-[10px] opacity-75 uppercase mb-0.5">{m.sender_type}</p>
+                    <p className="text-[10px] opacity-75 mb-0.5">{m.sender_type}</p>
                     <p>{m.message}</p>
                   </div>
                 ))}
