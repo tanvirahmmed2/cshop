@@ -124,7 +124,7 @@ export default function ManagerNavbar({ manager, modules = [] }) {
         </button>
         <span className="text-sm font-semibold text-[var(--fg)]">Branch Manager</span>
         {manager?.branch_name ? (
-          <span className="magic-pill magic-pill-secondary hidden md:inline-flex">{manager.branch_name}</span>
+          <span className="magic-pill-secondary hidden md:inline-flex">{manager.branch_name}</span>
         ) : null}
       </div>
 

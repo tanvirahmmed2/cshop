@@ -34,8 +34,8 @@ export default function AdminPaymentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-[var(--fg)]">Payments</h1>
         <div className="flex gap-2">
-          <span className="magic-pill magic-pill-secondary">Inflow: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span>
-          <span className="magic-pill magic-pill-primary">Outflow: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span>
+          <span className="magic-pill-secondary">Inflow: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span>
+          <span>Outflow: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span>
         </div>
       </div>
 
@@ -75,7 +75,7 @@ export default function AdminPaymentsPage() {
               {loading ? <tr><td colSpan={8} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr> : rows.map((p) => (
                 <tr key={p.id}>
                   <td className="px-4 py-3 font-mono text-xs">{p.payment_number}</td>
-                  <td className="px-4 py-3"><span className={`magic-pill capitalize ${p.direction === 'inflow' ? 'magic-pill-secondary' : 'magic-pill-primary'}`}>{p.direction}</span></td>
+                  <td className="px-4 py-3"><span className={`capitalize ${p.direction === 'inflow' ? 'magic-pill-secondary' : ''}`}>{p.direction}</span></td>
                   <td className="px-4 py-3 capitalize text-xs">{p.reference_type}</td>
                   <td className="px-4 py-3 capitalize text-xs">{p.payment_method}</td>
                   <td className="px-4 py-3 text-xs">{p.branch_name || 'Central'}</td>

@@ -82,7 +82,7 @@ export default function Page() {
                   <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
                     <td className="px-4 py-3">{row.title ?? '—'}</td>
                     <td className="px-4 py-3">{row.notice_type ?? '—'}</td>
-                    <td className="px-4 py-3"><span className={row.is_published ? 'magic-pill magic-pill-secondary' : 'magic-pill'}>{row.is_published ? 'Active' : 'Inactive'}</span></td>
+                    <td className="px-4 py-3"><span className={row.is_published ? 'magic-pill-secondary' : ''}>{row.is_published ? 'Active' : 'Inactive'}</span></td>
                   </tr>
                 ))
               )}

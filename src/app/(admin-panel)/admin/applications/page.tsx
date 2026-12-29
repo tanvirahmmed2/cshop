@@ -84,7 +84,7 @@ export default function Page() {
                     <td className="px-4 py-3">{row.application_number ?? '—'}</td>
                     <td className="px-4 py-3">{row.applicant_name ?? '—'}</td>
                     <td className="px-4 py-3">{row.subject ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
+                    <td className="px-4 py-3"><span className="capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
                   </tr>
                 ))
               )}

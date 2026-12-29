@@ -124,7 +124,7 @@ export default function StaffNavbar({ staff, modules = [] }) {
         </button>
         <span className="text-sm font-semibold text-[var(--fg)]">Staff Workspace</span>
         {staff?.branch_name ? (
-          <span className="magic-pill magic-pill-secondary hidden md:inline-flex">{staff.branch_name}</span>
+          <span className="magic-pill-secondary hidden md:inline-flex">{staff.branch_name}</span>
         ) : null}
       </div>
 

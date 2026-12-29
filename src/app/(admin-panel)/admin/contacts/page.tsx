@@ -76,8 +76,8 @@ export default function AdminContactsPage() {
                 <p className="text-xs text-[var(--fg-muted)]">{c.full_name} · {c.phone || '—'} · {c.email || '—'}</p>
               </div>
               <div className="flex gap-2">
-                <span className="magic-pill capitalize">{c.contact_type}</span>
-                <span className={`magic-pill capitalize ${c.status === 'replied' || c.status === 'resolved' ? 'magic-pill-secondary' : 'magic-pill-primary'}`}>{c.status}</span>
+                <span className="capitalize">{c.contact_type}</span>
+                <span className={`capitalize ${c.status === 'replied' || c.status === 'resolved' ? 'magic-pill-secondary' : ''}`}>{c.status}</span>
               </div>
             </div>
             <p className="text-sm text-[var(--fg)] whitespace-pre-line">{c.message}</p>

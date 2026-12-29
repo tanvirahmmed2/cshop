@@ -86,7 +86,7 @@ export default function Page() {
                     <td className="px-4 py-3">{row.order_number ?? '—'}</td>
                     <td className="px-4 py-3">{row.channel ?? '—'}</td>
                     <td className="px-4 py-3">{row.customer_name_snapshot ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
+                    <td className="px-4 py-3"><span className="capitalize">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
                     <td className="px-4 py-3">৳{Number(row.total_amount || 0).toLocaleString()}</td>
                     <td className="px-4 py-3 text-[var(--fg-muted)]">{row.placed_at ? new Date(row.placed_at).toLocaleDateString() : '—'}</td>
                   </tr>

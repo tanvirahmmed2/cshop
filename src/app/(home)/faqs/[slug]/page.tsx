@@ -14,7 +14,7 @@ function FaqDetailInner({ params }) {
   if (!faq) return <p className="text-sm text-[var(--fg-muted)]">FAQ not found.</p>;
   return (
     <div className="magic-card p-6 space-y-3">
-      <span className="magic-pill text-[10px]">{faq.category}</span>
+      <span className="text-[10px]">{faq.category}</span>
       <h1 className="text-2xl font-semibold">{faq.question}</h1>
       <p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{faq.answer}</p>
     </div>

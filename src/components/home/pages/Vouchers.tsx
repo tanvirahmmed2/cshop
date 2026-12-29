@@ -19,7 +19,7 @@ export default function Vouchers({ vouchers = [] }) {
                   {v.discount_type === 'percentage' ? `${v.discount_value}% off` : v.discount_type === 'fixed' ? `৳${v.discount_value} off` : 'Free shipping'}
                 </p>
               </div>
-              <span className="magic-pill magic-pill-primary font-mono text-xs">{v.code}</span>
+              <span className="font-mono text-xs">{v.code}</span>
             </div>
           ))}
         </div>

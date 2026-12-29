@@ -148,14 +148,14 @@ export default function AdminAdminsPage() {
                     <tr><td colSpan={5} className="px-4 py-8 text-center"><span className="loader loader-sm" /></td></tr>
                   ) : admins.map((a) => (
                     <tr key={a.id} className="hover:bg-[var(--surface-hover)]/60">
-                      <td className="px-4 py-3 font-medium">{a.full_name} {a.is_super_admin ? <span className="magic-pill magic-pill-primary ml-1">Super</span> : null}<p className="text-xs text-[var(--fg-subtle)]">{a.designation || 'Admin'}</p></td>
+                      <td className="px-4 py-3 font-medium">{a.full_name} {a.is_super_admin ? <span className="ml-1">Super</span> : null}<p className="text-xs text-[var(--fg-subtle)]">{a.designation || 'Admin'}</p></td>
                       <td className="px-4 py-3 text-xs">{a.email}<p className="text-[var(--fg-subtle)]">{a.phone || '—'}</p></td>
                       <td className="px-4 py-3">
                         <select value={a.role_id || ''} onChange={(e) => updateAdminRole(a.id, e.target.value)} className="input-style min-w-40 py-1.5 text-xs">
                           {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                         </select>
                       </td>
-                      <td className="px-4 py-3"><span className={`magic-pill capitalize ${a.is_active ? 'magic-pill-secondary' : ''}`}>{a.status}</span></td>
+                      <td className="px-4 py-3"><span className={`capitalize ${a.is_active ? 'magic-pill-secondary' : ''}`}>{a.status}</span></td>
                       <td className="px-4 py-3 text-right">
                         <button type="button" onClick={() => deleteAdmin(a.id)} className="text-xs text-rose-700 hover:underline cursor-pointer">Delete</button>
                       </td>
@@ -202,7 +202,7 @@ export default function AdminAdminsPage() {
               <div key={r.id} className="magic-card p-4 space-y-2">
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold">{r.name}</h3>
-                  <span className="magic-pill">{r.permission_ids?.length || 0} perms</span>
+                  <span>{r.permission_ids?.length || 0} perms</span>
                 </div>
                 <p className="text-xs text-[var(--fg-muted)]">{r.description || '—'}</p>
               </div>

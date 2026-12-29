@@ -256,37 +256,37 @@ export default function ItemsCatalog() {
       {activeFiltersCount > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
           {q.trim() ? (
-            <button type="button" onClick={() => { setPage(1); setQ(''); }} className="magic-pill magic-pill-primary cursor-pointer">
+            <button type="button" onClick={() => { setPage(1); setQ(''); }} className="cursor-pointer">
               Search: {q.trim()} <BiX />
             </button>
           ) : null}
           {category ? (
-            <button type="button" onClick={() => { setPage(1); setCategory(''); }} className="magic-pill magic-pill-primary cursor-pointer">
+            <button type="button" onClick={() => { setPage(1); setCategory(''); }} className="cursor-pointer">
               Category: {category} <BiX />
             </button>
           ) : null}
           {brand ? (
-            <button type="button" onClick={() => { setPage(1); setBrand(''); }} className="magic-pill magic-pill-primary cursor-pointer">
+            <button type="button" onClick={() => { setPage(1); setBrand(''); }} className="cursor-pointer">
               Brand: {brand} <BiX />
             </button>
           ) : null}
           {minPrice !== '' ? (
-            <button type="button" onClick={() => { setPage(1); setMinPrice(''); }} className="magic-pill magic-pill-secondary cursor-pointer">
+            <button type="button" onClick={() => { setPage(1); setMinPrice(''); }} className="magic-pill-secondary cursor-pointer">
               Min: ৳{minPrice} <BiX />
             </button>
           ) : null}
           {maxPrice !== '' ? (
-            <button type="button" onClick={() => { setPage(1); setMaxPrice(''); }} className="magic-pill magic-pill-secondary cursor-pointer">
+            <button type="button" onClick={() => { setPage(1); setMaxPrice(''); }} className="magic-pill-secondary cursor-pointer">
               Max: ৳{maxPrice} <BiX />
             </button>
           ) : null}
           {featured ? (
-            <button type="button" onClick={() => { setPage(1); setFeatured(false); }} className="magic-pill magic-pill-secondary cursor-pointer">
+            <button type="button" onClick={() => { setPage(1); setFeatured(false); }} className="magic-pill-secondary cursor-pointer">
               Featured <BiX />
             </button>
           ) : null}
           {inStock ? (
-            <button type="button" onClick={() => { setPage(1); setInStock(false); }} className="magic-pill magic-pill-secondary cursor-pointer">
+            <button type="button" onClick={() => { setPage(1); setInStock(false); }} className="magic-pill-secondary cursor-pointer">
               In Stock <BiX />
             </button>
           ) : null}

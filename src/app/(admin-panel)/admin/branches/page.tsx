@@ -107,8 +107,8 @@ export default function AdminBranchesPage() {
                   <td className="px-4 py-3 text-xs">{b.phone || '—'}<p className="text-[var(--fg-subtle)]">{b.email || ''}</p></td>
                   <td className="px-4 py-3 text-xs">{b.city || '—'}</td>
                   <td className="px-4 py-3 space-x-1">
-                    {b.is_main ? <span className="magic-pill magic-pill-primary">Main</span> : null}
-                    <span className={`magic-pill ${b.is_active ? 'magic-pill-secondary' : ''}`}>{b.is_active ? 'Active' : 'Inactive'}</span>
+                    {b.is_main ? <span>Main</span> : null}
+                    <span className={`${b.is_active ? 'magic-pill-secondary' : ''}`}>{b.is_active ? 'Active' : 'Inactive'}</span>
                   </td>
                   <td className="px-4 py-3 text-right space-x-3">
                     <button type="button" onClick={() => startEdit(b)} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">Edit</button>

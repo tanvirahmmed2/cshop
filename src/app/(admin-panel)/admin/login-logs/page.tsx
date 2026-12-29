@@ -41,7 +41,7 @@ export default function AdminLoginLogsPage() {
           <h1 className="text-2xl font-semibold text-[var(--fg)]">Login Logs</h1>
           <p className="text-sm text-[var(--fg-muted)]">Authentication history across Admins, Managers, and Staff.</p>
         </div>
-        <span className="magic-pill">Total: {meta.total}</span>
+        <span>Total: {meta.total}</span>
       </div>
 
       <div className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -85,10 +85,10 @@ export default function AdminLoginLogsPage() {
               ) : rows.map((r) => (
                 <tr key={`${r.actor_panel}-${r.id}`} className="hover:bg-[var(--surface-hover)]/60">
                   <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--fg-muted)]">{new Date(r.created_at).toLocaleString()}</td>
-                  <td className="px-4 py-3"><span className={`magic-pill capitalize ${r.actor_panel === 'admin' ? 'magic-pill-primary' : 'magic-pill-secondary'}`}>{r.actor_panel}</span></td>
+                  <td className="px-4 py-3"><span className={`capitalize ${r.actor_panel === 'admin' ? '' : 'magic-pill-secondary'}`}>{r.actor_panel}</span></td>
                   <td className="px-4 py-3 font-medium">{r.actor_name || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs">{r.identifier}</td>
-                  <td className="px-4 py-3"><span className={`magic-pill capitalize ${r.status === 'success' ? 'magic-pill-secondary' : 'magic-pill-primary'}`}>{r.status}</span></td>
+                  <td className="px-4 py-3"><span className={`capitalize ${r.status === 'success' ? 'magic-pill-secondary' : ''}`}>{r.status}</span></td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{r.failure_reason || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs text-[var(--fg-subtle)]">{r.ip_address || '—'}</td>
                 </tr>

@@ -81,7 +81,7 @@ export default function Page() {
                 rows.map((row, idx) => (
                   <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
                     <td className="px-4 py-3">{row.identifier ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
+                    <td className="px-4 py-3"><span className="capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
                     <td className="px-4 py-3 text-[var(--fg-muted)]">{row.created_at ? new Date(row.created_at).toLocaleDateString() : '—'}</td>
                   </tr>
                 ))

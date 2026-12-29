@@ -17,7 +17,7 @@ export default function HelpPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {articles.map((a) => (
             <Link key={a.id} href={`/help/${a.slug}`} className="magic-card p-5 space-y-1.5 hover:border-[var(--primary-border)]">
-              <span className="magic-pill text-[10px]">{a.category}</span>
+              <span className="text-[10px]">{a.category}</span>
               <h2 className="font-semibold text-[var(--fg)]">{a.title}</h2>
               {a.summary ? <p className="text-xs text-[var(--fg-muted)]">{a.summary}</p> : null}
             </Link>

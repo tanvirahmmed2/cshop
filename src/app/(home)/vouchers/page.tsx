@@ -18,7 +18,7 @@ export default function VouchersPage() {
             <div key={v.id} className="magic-card p-5 border-dashed space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-semibold text-[var(--fg)]">{v.title}</h2>
-                <span className="magic-pill magic-pill-primary font-mono">{v.code}</span>
+                <span className="font-mono">{v.code}</span>
               </div>
               <p className="text-sm text-[var(--primary)] font-medium">
                 {v.discount_type === 'percentage' ? `${v.discount_value}% Off` : v.discount_type === 'fixed' ? `৳${v.discount_value} Off` : 'Free Shipping'}

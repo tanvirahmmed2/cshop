@@ -85,8 +85,8 @@ function ProductDetailInner({ params }) {
         <div className="space-y-5">
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
-              {product.category_name ? <span className="magic-pill magic-pill-primary">{product.category_name}</span> : null}
-              {product.brand_name ? <span className="magic-pill magic-pill-secondary">{product.brand_name}</span> : null}
+              {product.category_name ? <span>{product.category_name}</span> : null}
+              {product.brand_name ? <span className="magic-pill-secondary">{product.brand_name}</span> : null}
             </div>
             <h1 className="text-2xl md:text-3xl font-bold text-[var(--fg)]">{product.name}</h1>
             {product.short_description ? <p className="text-sm text-[var(--fg-muted)]">{product.short_description}</p> : null}
@@ -97,7 +97,7 @@ function ProductDetailInner({ params }) {
             {compareAt && compareAt > price ? (
               <span className="text-base text-[var(--fg-subtle)] line-through">৳{compareAt.toLocaleString()}</span>
             ) : null}
-            <span className={stock > 0 ? 'magic-pill magic-pill-secondary' : 'magic-pill'}>
+            <span className={stock > 0 ? 'magic-pill-secondary' : ''}>
               {stock > 0 ? `In Stock (${stock})` : 'Out of Stock'}
             </span>
           </div>

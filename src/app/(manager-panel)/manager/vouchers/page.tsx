@@ -86,7 +86,7 @@ export default function Page() {
                     <td className="px-4 py-3">{row.title ?? '—'}</td>
                     <td className="px-4 py-3">{row.discount_type ?? '—'}</td>
                     <td className="px-4 py-3">{row.discount_value ?? '—'}</td>
-                    <td className="px-4 py-3"><span className={row.is_active ? 'magic-pill magic-pill-secondary' : 'magic-pill'}>{row.is_active ? 'Active' : 'Inactive'}</span></td>
+                    <td className="px-4 py-3"><span className={row.is_active ? 'magic-pill-secondary' : ''}>{row.is_active ? 'Active' : 'Inactive'}</span></td>
                   </tr>
                 ))
               )}

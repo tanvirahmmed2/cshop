@@ -51,7 +51,7 @@ export default function AdminMetaChatsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {['facebook', 'instagram', 'whatsapp'].map((p) => (
-            <span key={p} className={`magic-pill capitalize ${configured[p] ? 'magic-pill-secondary' : ''}`}>{p}: {configured[p] ? 'Connected' : 'Token missing'}</span>
+            <span key={p} className={`capitalize ${configured[p] ? 'magic-pill-secondary' : ''}`}>{p}: {configured[p] ? 'Connected' : 'Token missing'}</span>
           ))}
         </div>
       </div>
@@ -68,7 +68,7 @@ export default function AdminMetaChatsPage() {
         <div className="magic-card p-3 space-y-2 overflow-y-auto max-h-[65vh]">
           {chats.length === 0 ? <p className="p-4 text-sm text-[var(--fg-muted)]">No Meta conversations yet.</p> : chats.map((c) => (
             <button key={c.id} type="button" onClick={() => loadThread(c.id)} className={`w-full text-left rounded-md p-3 border cursor-pointer ${activeId === c.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)]'}`}>
-              <div className="flex justify-between text-xs"><span className="font-semibold">{c.external_name || c.external_thread_id}</span><span className="magic-pill capitalize">{c.platform}</span></div>
+              <div className="flex justify-between text-xs"><span className="font-semibold">{c.external_name || c.external_thread_id}</span><span className="capitalize">{c.platform}</span></div>
               <p className="text-xs text-[var(--fg-muted)] truncate mt-1">{c.last_message_preview || '—'}</p>
             </button>
           ))}

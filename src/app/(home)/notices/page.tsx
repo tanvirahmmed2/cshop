@@ -68,7 +68,7 @@ export default function HomeNoticesPage() {
           {notices.map((n) => (
             <article key={n.id} className="magic-card p-5 flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
-                <span className={`magic-pill capitalize ${n.is_pinned ? 'magic-pill-primary' : 'magic-pill-secondary'}`}>
+                <span className={`capitalize ${n.is_pinned ? '' : 'magic-pill-secondary'}`}>
                   {n.is_pinned ? 'Pinned • ' : ''}{n.notice_type}
                 </span>
                 <span className="text-xs text-[var(--fg-subtle)]">

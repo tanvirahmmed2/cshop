@@ -47,7 +47,7 @@ export default function TrackOrdersPage() {
         <div className="magic-card p-6 space-y-3 text-sm">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">{result.order_number}</h2>
-            <span className="magic-pill magic-pill-primary capitalize">{result.status_name || result.status_code || 'Pending'}</span>
+            <span className="capitalize">{result.status_name || result.status_code || 'Pending'}</span>
           </div>
           <p className="text-[var(--fg-muted)]">Branch: {result.branch_name || '—'} • Channel: {result.channel}</p>
           <p>Total: <strong>৳{Number(result.total_amount).toLocaleString()}</strong> | Paid: <strong>৳{Number(result.paid_amount).toLocaleString()}</strong> | Status: <span className="capitalize">{result.payment_status}</span></p>

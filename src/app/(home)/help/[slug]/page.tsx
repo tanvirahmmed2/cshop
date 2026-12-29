@@ -12,7 +12,7 @@ function HelpDetailInner({ params }) {
   if (!article) return <p className="text-sm text-[var(--fg-muted)]">Help article not found.</p>;
   return (
     <div className="magic-card p-6 space-y-3">
-      <span className="magic-pill text-[10px]">{article.category}</span>
+      <span className="text-[10px]">{article.category}</span>
       <h1 className="text-2xl font-semibold">{article.title}</h1>
       <p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{article.content || article.summary}</p>
     </div>

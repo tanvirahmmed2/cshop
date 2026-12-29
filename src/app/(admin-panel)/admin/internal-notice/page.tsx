@@ -52,7 +52,7 @@ export default function AdminInternalNoticePage() {
       <div className="space-y-2">
         {loading ? <span className="loader loader-sm" /> : rows.map((n) => (
           <div key={n.id} className="magic-card p-4 flex justify-between gap-4">
-            <div><span className="magic-pill magic-pill-secondary mr-2">{n.target_audience}</span><span className="magic-pill">{n.priority}</span><h3 className="font-semibold mt-1">{n.title}</h3><p className="text-sm text-[var(--fg-muted)]">{n.content}</p></div>
+            <div><span className="magic-pill-secondary mr-2">{n.target_audience}</span><span>{n.priority}</span><h3 className="font-semibold mt-1">{n.title}</h3><p className="text-sm text-[var(--fg-muted)]">{n.content}</p></div>
             <button type="button" onClick={async () => { await fetch(`/api/admin/internal-notice?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer shrink-0">Delete</button>
           </div>
         ))}

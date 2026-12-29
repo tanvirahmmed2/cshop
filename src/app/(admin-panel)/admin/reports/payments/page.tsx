@@ -86,7 +86,7 @@ export default function Page() {
                     <td className="px-4 py-3">{row.direction ?? '—'}</td>
                     <td className="px-4 py-3">{row.payment_method ?? '—'}</td>
                     <td className="px-4 py-3">৳{Number(row.amount || 0).toLocaleString()}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
+                    <td className="px-4 py-3"><span className="capitalize">{String(row.status || '—').replace(/_/g, ' ')}</span></td>
                   </tr>
                 ))
               )}

@@ -27,14 +27,12 @@ export default function ManagerSidebar({ modules = [] }) {
     <>
       {open ? <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={close} /> : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 h-screen w-64 shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex flex-col transition-transform lg:translate-x-0 ${
-          open ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 h-screen w-64 shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex flex-col transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'
+          }`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
           <Link href="/manager" className="flex items-center gap-2 font-semibold text-[var(--primary)]">
             <span className="text-lg">{SITE_NAME}</span>
-            <span className="magic-pill magic-pill-secondary text-[10px]">Manager</span>
           </Link>
           <button type="button" onClick={close} className="lg:hidden text-xl cursor-pointer" aria-label="Close">
             <BiX />
@@ -58,11 +56,10 @@ export default function ManagerSidebar({ modules = [] }) {
                       key={item.id || href}
                       href={href}
                       onClick={close}
-                      className={`block rounded-md px-2.5 py-2 text-sm transition-colors ${
-                        active
+                      className={`block rounded-md px-2.5 py-2 text-sm transition-colors ${active
                           ? 'bg-[var(--primary-soft)] text-[var(--primary)] font-medium'
                           : 'text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]'
-                      }`}
+                        }`}
                     >
                       {item.name}
                     </Link>

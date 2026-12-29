@@ -102,7 +102,7 @@ export default function AdminBackupPage() {
                   <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">{b.file_path}</td>
                   <td className="px-4 py-3 text-xs">{b.file_size_bytes ? `${(Number(b.file_size_bytes) / 1024).toFixed(1)} KB` : '—'}</td>
                   <td className="px-4 py-3 text-xs">{b.triggered_by_name || 'System'}</td>
-                  <td className="px-4 py-3"><span className="magic-pill magic-pill-secondary capitalize">{b.status}</span></td>
+                  <td className="px-4 py-3"><span className="magic-pill-secondary capitalize">{b.status}</span></td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{new Date(b.created_at).toLocaleString()}</td>
                 </tr>
               ))}

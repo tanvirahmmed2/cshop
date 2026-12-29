@@ -114,7 +114,7 @@ export default function AdminBrandsPage() {
                   <td className="px-4 py-2.5">{b.logo_url ? <img src={b.logo_url} alt={b.name} className="h-9 w-9 rounded object-cover border border-[var(--border)]" /> : <span className="text-xs text-[var(--fg-subtle)]">—</span>}</td>
                   <td className="px-4 py-3 font-medium">{b.name}</td>
                   <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">{b.slug}</td>
-                  <td className="px-4 py-3"><span className={`magic-pill ${b.is_active ? 'magic-pill-secondary' : ''}`}>{b.is_active ? 'Active' : 'Inactive'}</span></td>
+                  <td className="px-4 py-3"><span className={`${b.is_active ? 'magic-pill-secondary' : ''}`}>{b.is_active ? 'Active' : 'Inactive'}</span></td>
                   <td className="px-4 py-3 text-right space-x-3">
                     <button type="button" onClick={() => { setEditingId(b.id); setForm({ name: b.name, website_url: b.website_url || '', description: b.description || '', sort_order: b.sort_order || 0, is_featured: Boolean(b.is_featured), is_active: Boolean(b.is_active) }); }} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">Edit</button>
                     <button type="button" onClick={() => remove(b.id)} className="text-xs text-rose-700 hover:underline cursor-pointer">Delete</button>

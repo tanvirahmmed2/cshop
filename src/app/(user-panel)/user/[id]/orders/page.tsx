@@ -33,7 +33,7 @@ export default function UserOrdersPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-2xl font-semibold">My Orders</h1><p className="text-sm text-[var(--fg-muted)]">Includes online orders and in-store POS orders linked to your phone number.</p></div>
-        <span className="magic-pill">Total: {meta.total}</span>
+        <span>Total: {meta.total}</span>
       </div>
       <div className="magic-card p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
         <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search order #..." className="input-style min-w-0" />
@@ -44,7 +44,7 @@ export default function UserOrdersPage() {
           <thead className="bg-[var(--surface-muted)] text-xs uppercase text-[var(--fg-muted)] border-b border-[var(--border)]"><tr><th className="px-4 py-3">Order #</th><th className="px-4 py-3">Branch</th><th className="px-4 py-3">Channel</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Total / Paid</th><th className="px-4 py-3">Date</th></tr></thead>
           <tbody className="divide-y divide-[var(--border)]">
             {loading ? <tr><td colSpan={6} className="px-4 py-8 text-center"><span className="loader loader-sm" /></td></tr> : rows.length === 0 ? <tr><td colSpan={6} className="px-4 py-8 text-center text-[var(--fg-muted)]">No orders found.</td></tr> : rows.map((o) => (
-              <tr key={o.id}><td className="px-4 py-3 font-mono text-xs">{o.order_number}</td><td className="px-4 py-3 text-xs">{o.branch_name || '—'}</td><td className="px-4 py-3 capitalize text-xs">{o.channel}</td><td className="px-4 py-3"><span className="magic-pill capitalize">{o.status_name || o.status_code}</span></td><td className="px-4 py-3 text-xs">৳{Number(o.total_amount).toFixed(2)} / ৳{Number(o.paid_amount).toFixed(2)}</td><td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{new Date(o.placed_at).toLocaleDateString()}</td></tr>
+              <tr key={o.id}><td className="px-4 py-3 font-mono text-xs">{o.order_number}</td><td className="px-4 py-3 text-xs">{o.branch_name || '—'}</td><td className="px-4 py-3 capitalize text-xs">{o.channel}</td><td className="px-4 py-3"><span className="capitalize">{o.status_name || o.status_code}</span></td><td className="px-4 py-3 text-xs">৳{Number(o.total_amount).toFixed(2)} / ৳{Number(o.paid_amount).toFixed(2)}</td><td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{new Date(o.placed_at).toLocaleDateString()}</td></tr>
             ))}
           </tbody>
         </table>

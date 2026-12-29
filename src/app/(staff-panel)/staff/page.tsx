@@ -130,14 +130,14 @@ export default function StaffDashboardPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="magic-pill magic-pill-primary">
+              <span>
                 Branch: {profile?.branch_name || 'Unassigned'}
               </span>
-              {profile?.shift ? <span className="magic-pill capitalize">Shift: {profile.shift.replace(/_/g, ' ')}</span> : null}
-              <span className="magic-pill">
+              {profile?.shift ? <span className="capitalize">Shift: {profile.shift.replace(/_/g, ' ')}</span> : null}
+              <span>
                 {today.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
               </span>
-              <span className={`magic-pill ${liveStatus === 'live' ? 'magic-pill-secondary' : ''}`}>
+              <span className={`${liveStatus === 'live' ? 'magic-pill-secondary' : ''}`}>
                 <span className={`h-2 w-2 rounded-full ${liveStatus === 'live' ? 'bg-emerald-500 animate-pulse' : 'bg-[var(--fg-subtle)]'}`} />
                 {liveStatus === 'live' ? `Live Stock${lastLiveEvent ? ` · ${lastLiveEvent}` : ''}` : 'Offline'}
               </span>
@@ -184,8 +184,8 @@ export default function StaffDashboardPage() {
                 <p className="text-lg font-bold text-[var(--fg)] truncate">{profile?.full_name || '—'}</p>
                 <p className="text-sm text-[var(--fg-muted)] truncate">{profile?.designation || profile?.role_name || 'Store Staff'}</p>
                 <div className="pt-1 flex flex-wrap gap-2">
-                  <span className="magic-pill magic-pill-secondary">{profile?.status || 'active'}</span>
-                  <span className="magic-pill font-mono">{profile?.employee_code || `STF-${String(profile?.id || '').slice(0, 6).toUpperCase()}`}</span>
+                  <span className="magic-pill-secondary">{profile?.status || 'active'}</span>
+                  <span className="font-mono">{profile?.employee_code || `STF-${String(profile?.id || '').slice(0, 6).toUpperCase()}`}</span>
                 </div>
               </div>
             </div>
@@ -344,7 +344,7 @@ export default function StaffDashboardPage() {
                         <td className="px-3 py-2.5 font-mono text-xs text-[var(--fg-muted)]">{item.sku}</td>
                         <td className="px-3 py-2.5 font-semibold">{avail}</td>
                         <td className="px-3 py-2.5 text-right">
-                          <span className={`magic-pill ${statusLabel === 'Out' ? 'magic-pill-primary' : statusLabel === 'OK' ? 'magic-pill-secondary' : ''}`}>
+                          <span className={`${statusLabel === 'Out' ? '' : statusLabel === 'OK' ? 'magic-pill-secondary' : ''}`}>
                             {statusLabel}
                           </span>
                         </td>
@@ -375,7 +375,7 @@ export default function StaffDashboardPage() {
               <div key={log.id} className="px-5 py-3.5 space-y-1 hover:bg-[var(--surface-hover)]/40">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="magic-pill font-mono text-[11px]">{log.module}</span>
+                    <span className="font-mono text-[11px]">{log.module}</span>
                     <span className="text-xs font-semibold text-[var(--fg)] truncate">{log.action}</span>
                   </div>
                   <span className="text-[11px] text-[var(--fg-subtle)] whitespace-nowrap">

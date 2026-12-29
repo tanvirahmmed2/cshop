@@ -47,7 +47,7 @@ export default function StaffProfilePage() {
       <div className="magic-card p-5 space-y-2">
         <h2 className="font-semibold text-sm">Assigned Permissions</h2>
         <div className="flex flex-wrap gap-2">
-          {perms.length === 0 ? <span className="text-xs text-[var(--fg-muted)]">No permissions assigned.</span> : perms.map((p) => <span key={p} className="magic-pill font-mono">{p}</span>)}
+          {perms.length === 0 ? <span className="text-xs text-[var(--fg-muted)]">No permissions assigned.</span> : perms.map((p) => <span key={p} className="font-mono">{p}</span>)}
         </div>
       </div>
     </div>

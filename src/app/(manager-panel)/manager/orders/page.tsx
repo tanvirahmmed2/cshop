@@ -23,7 +23,7 @@ export default function ManagerOrdersPage() {
 
   return (
     <div className="space-y-5 w-full">
-      <div className="flex justify-between items-center"><h1 className="text-2xl font-semibold">Branch Orders</h1><span className="magic-pill">Total: {meta.total}</span></div>
+      <div className="flex justify-between items-center"><h1 className="text-2xl font-semibold">Branch Orders</h1><span>Total: {meta.total}</span></div>
       <div className="magic-card p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
         <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search order #, customer..." className="input-style min-w-0" />
         <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="input-style min-w-0"><option value="">All Statuses</option>{statuses.map((s) => <option key={s.id} value={s.code}>{s.name}</option>)}</select>

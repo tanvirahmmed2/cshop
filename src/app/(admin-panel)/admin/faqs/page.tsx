@@ -41,7 +41,7 @@ export default function AdminFaqsPage() {
       <div className="space-y-2">
         {loading ? <span className="loader loader-sm" /> : rows.map((f) => (
           <div key={f.id} className="magic-card p-4 flex justify-between gap-4">
-            <div><span className="magic-pill mb-1">{f.category}</span><h3 className="font-semibold">{f.question}</h3><p className="text-sm text-[var(--fg-muted)]">{f.answer}</p></div>
+            <div><span className="mb-1">{f.category}</span><h3 className="font-semibold">{f.question}</h3><p className="text-sm text-[var(--fg-muted)]">{f.answer}</p></div>
             <button type="button" onClick={async () => { await fetch(`/api/admin/faqs?id=${f.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer shrink-0">Delete</button>
           </div>
         ))}

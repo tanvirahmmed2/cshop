@@ -137,7 +137,7 @@ export default function AdminPurchasesPage() {
                   <td className="px-4 py-3 font-mono text-xs">{pu.purchase_number}</td>
                   <td className="px-4 py-3">{pu.branch_name || '—'}</td>
                   <td className="px-4 py-3">{pu.supplier_name || '—'}</td>
-                  <td className="px-4 py-3"><span className="magic-pill magic-pill-secondary capitalize">{pu.status_name || pu.status_code}</span></td>
+                  <td className="px-4 py-3"><span className="magic-pill-secondary capitalize">{pu.status_name || pu.status_code}</span></td>
                   <td className="px-4 py-3 text-xs">৳{Number(pu.total_amount).toFixed(2)} / ৳{Number(pu.paid_amount).toFixed(2)} / ৳{Number(pu.due_amount).toFixed(2)}</td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{String(pu.purchase_date || '').slice(0, 10)}</td>
                 </tr>

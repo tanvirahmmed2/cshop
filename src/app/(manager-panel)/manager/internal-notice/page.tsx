@@ -82,7 +82,7 @@ export default function Page() {
                   <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
                     <td className="px-4 py-3">{row.title ?? '—'}</td>
                     <td className="px-4 py-3">{row.target_audience ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.priority || '—').replace(/_/g, ' ')}</span></td>
+                    <td className="px-4 py-3"><span className="capitalize">{String(row.priority || '—').replace(/_/g, ' ')}</span></td>
                   </tr>
                 ))
               )}

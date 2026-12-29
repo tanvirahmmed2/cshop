@@ -117,7 +117,7 @@ export default function AdminCategoryPage() {
                   <td className="px-4 py-3 font-medium">{c.name}</td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{c.parent_name || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">{c.slug}</td>
-                  <td className="px-4 py-3"><span className={`magic-pill ${c.is_active ? 'magic-pill-secondary' : ''}`}>{c.is_active ? 'Active' : 'Inactive'}</span></td>
+                  <td className="px-4 py-3"><span className={`${c.is_active ? 'magic-pill-secondary' : ''}`}>{c.is_active ? 'Active' : 'Inactive'}</span></td>
                   <td className="px-4 py-3 text-right space-x-3">
                     <button type="button" onClick={() => { setEditingSlug(c.slug); setForm({ name: c.name, parent_id: c.parent_id || '', description: c.description || '', sort_order: c.sort_order || 0, is_featured: Boolean(c.is_featured), is_active: Boolean(c.is_active) }); }} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">Edit</button>
                     <button type="button" onClick={() => remove(c.id)} className="text-xs text-rose-700 hover:underline cursor-pointer">Delete</button>

@@ -18,7 +18,7 @@ export default function UserSidebar({ user }) {
         const stored = localStorage.getItem('cshop-theme');
         const isDark = stored === 'dark' || (!stored && document.documentElement.classList.contains('dark'));
         setTheme(isDark ? 'dark' : 'light');
-      } catch {}
+      } catch { }
     };
     sync();
     window.addEventListener('cshop-theme-change', sync);
@@ -34,7 +34,7 @@ export default function UserSidebar({ user }) {
     setTheme(next);
     document.documentElement.classList.toggle('dark', next === 'dark');
     document.documentElement.style.colorScheme = next;
-    try { localStorage.setItem('cshop-theme', next); } catch {}
+    try { localStorage.setItem('cshop-theme', next); } catch { }
     window.dispatchEvent(new Event('cshop-theme-change'));
   }
 
@@ -49,7 +49,7 @@ export default function UserSidebar({ user }) {
   ];
 
   async function handleLogout() {
-    await fetch('/api/user-auth/signin', { method: 'DELETE' }).catch(() => {});
+    await fetch('/api/user-auth/signin', { method: 'DELETE' }).catch(() => { });
     router.push('/user-auth/signin');
     router.refresh();
   }
@@ -59,7 +59,6 @@ export default function UserSidebar({ user }) {
       <div className="flex flex-col gap-4 md:flex-1 md:min-h-0">
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] pb-3">
           <Link href="/" className="text-lg font-bold text-[var(--primary)]">{SITE_NAME}</Link>
-          <span className="magic-pill magic-pill-secondary">Member</span>
         </div>
         {user ? (
           <div className="shrink-0 px-1">
@@ -74,11 +73,10 @@ export default function UserSidebar({ user }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors ${
-                  active
+                className={`whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors ${active
                     ? 'bg-[var(--primary-soft)] text-[var(--primary)] font-medium'
                     : 'text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]'
-                }`}
+                  }`}
               >
                 {item.label}
               </Link>

@@ -82,7 +82,7 @@ export default function Page() {
                   <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
                     <td className="px-4 py-3">{row.ip_address ?? '—'}</td>
                     <td className="px-4 py-3">{row.reason ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="magic-pill capitalize">{String(row.threat_level || '—').replace(/_/g, ' ')}</span></td>
+                    <td className="px-4 py-3"><span className="capitalize">{String(row.threat_level || '—').replace(/_/g, ' ')}</span></td>
                   </tr>
                 ))
               )}

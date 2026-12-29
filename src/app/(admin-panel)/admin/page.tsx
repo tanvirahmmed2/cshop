@@ -126,10 +126,10 @@ export default function AdminDashboardPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="magic-pill magic-pill-primary">
+              <span>
                 {today.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
               </span>
-              <span className={`magic-pill ${liveStatus === 'live' ? 'magic-pill-secondary' : ''}`}>
+              <span className={`${liveStatus === 'live' ? 'magic-pill-secondary' : ''}`}>
                 <span className={`h-2 w-2 rounded-full ${liveStatus === 'live' ? 'bg-emerald-500 animate-pulse' : 'bg-[var(--fg-subtle)]'}`} />
                 {liveStatus === 'live' ? `Live Stock${lastLiveEvent ? ` · ${lastLiveEvent}` : ''}` : 'Offline'}
               </span>
@@ -201,8 +201,8 @@ export default function AdminDashboardPage() {
                 <p className="text-lg font-bold text-[var(--fg)] truncate">{profile?.full_name || '—'}</p>
                 <p className="text-sm text-[var(--fg-muted)] truncate">{profile?.designation || profile?.role_name || 'System Administrator'}</p>
                 <div className="pt-1 flex flex-wrap gap-2">
-                  <span className="magic-pill magic-pill-secondary">{profile?.status || 'active'}</span>
-                  <span className="magic-pill font-mono">{profile?.employee_code || `ADM-${String(profile?.id || '').slice(0, 6).toUpperCase()}`}</span>
+                  <span className="magic-pill-secondary">{profile?.status || 'active'}</span>
+                  <span className="font-mono">{profile?.employee_code || `ADM-${String(profile?.id || '').slice(0, 6).toUpperCase()}`}</span>
                 </div>
               </div>
             </div>
@@ -330,7 +330,7 @@ export default function AdminDashboardPage() {
                       <p className="text-[11px] text-[var(--fg-subtle)] truncate max-w-[160px]">{o.branch_name || '—'}</p>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className="magic-pill">{o.status_name || o.payment_status}</span>
+                      <span>{o.status_name || o.payment_status}</span>
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <p className="font-semibold text-[var(--fg)]">{fmtMoney(o.total_amount)}</p>
@@ -380,7 +380,7 @@ export default function AdminDashboardPage() {
                       <p className="text-[11px] text-[var(--fg-subtle)]">{p.order_number || p.reference_type}</p>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={`magic-pill ${p.direction === 'inflow' ? 'magic-pill-secondary' : 'magic-pill-primary'}`}>
+                      <span className={`${p.direction === 'inflow' ? 'magic-pill-secondary' : ''}`}>
                         {p.direction}
                       </span>
                     </td>

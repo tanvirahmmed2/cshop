@@ -123,7 +123,7 @@ export default function AdminNavbar({ admin, modules = [] }) {
           <BiMenu />
         </button>
         <span className="text-sm font-semibold text-[var(--fg)]">Admin Panel</span>
-        <span className="magic-pill magic-pill-primary hidden md:inline-flex">All Branches</span>
+        <span className="hidden md:inline-flex">All Branches</span>
       </div>
 
       <div ref={wrapRef} className="relative flex-1 max-w-md hidden sm:block">

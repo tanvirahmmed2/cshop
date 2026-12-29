@@ -47,7 +47,7 @@ export default function AdminItemsPage() {
 
       <div className="magic-card p-4 flex flex-col sm:flex-row gap-3 justify-between items-center">
         <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search product name, SKU, barcode..." className="input-style min-w-0 flex-1" />
-        <span className="magic-pill shrink-0">Total: {meta.total}</span>
+        <span className="shrink-0">Total: {meta.total}</span>
       </div>
 
       {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">{error}</div> : null}
@@ -76,7 +76,7 @@ export default function AdminItemsPage() {
                   <td className="px-4 py-3 font-medium">{p.name}<p className="text-[11px] font-mono text-[var(--fg-subtle)]">{p.slug}</p></td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{p.brand_name || '—'} · {p.category_name || '—'}</td>
                   <td className="px-4 py-3 text-xs">{p.unit_name || '—'}</td>
-                  <td className="px-4 py-3"><span className="magic-pill">{p.variant_count}</span></td>
+                  <td className="px-4 py-3"><span>{p.variant_count}</span></td>
                   <td className="px-4 py-3 font-medium">৳{Number(p.min_price || 0).toFixed(2)}</td>
                   <td className="px-4 py-3">{p.total_stock}</td>
                   <td className="px-4 py-3 text-right space-x-3">

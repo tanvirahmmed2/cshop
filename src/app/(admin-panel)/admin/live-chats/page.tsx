@@ -53,7 +53,7 @@ export default function AdminLiveChatsPage() {
             <p className="p-4 text-sm text-[var(--fg-muted)]">No live chats yet.</p>
           ) : chats.map((c) => (
             <button key={c.id} type="button" onClick={() => loadThread(c.id)} className={`w-full text-left rounded-md p-3 border cursor-pointer ${activeId === c.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)] hover:bg-[var(--surface-hover)]'}`}>
-              <div className="flex justify-between text-xs"><span className="font-semibold">{c.guest_name || 'Guest'}</span><span className="magic-pill">{c.status}</span></div>
+              <div className="flex justify-between text-xs"><span className="font-semibold">{c.guest_name || 'Guest'}</span><span>{c.status}</span></div>
               <p className="text-[11px] font-mono text-[var(--fg-subtle)] mt-0.5">IP: {c.ip_address || 'unknown'}</p>
               <p className="text-xs text-[var(--fg-muted)] truncate mt-1">{c.last_message || '—'}</p>
             </button>

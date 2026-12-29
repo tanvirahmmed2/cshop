@@ -93,7 +93,7 @@ export default function AdminManagersPage() {
                   <td className="px-4 py-3">{m.branch_name || '—'}</td>
                   <td className="px-4 py-3">{m.role_name || '—'}</td>
                   <td className="px-4 py-3">৳{Number(m.salary || 0).toFixed(2)}</td>
-                  <td className="px-4 py-3"><span className="magic-pill magic-pill-secondary capitalize">{m.status}</span></td>
+                  <td className="px-4 py-3"><span className="magic-pill-secondary capitalize">{m.status}</span></td>
                   <td className="px-4 py-3 text-right"><button type="button" onClick={async () => { await fetch(`/api/admin/managers?id=${m.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer">Delete</button></td>
                 </tr>
               ))}

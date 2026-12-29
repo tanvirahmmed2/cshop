@@ -21,7 +21,7 @@ export default function StaffPaymentsPage() {
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-2xl font-semibold">Branch Payments</h1>
-        <div className="flex gap-2"><span className="magic-pill magic-pill-secondary">In: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span><span className="magic-pill magic-pill-primary">Out: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span></div>
+        <div className="flex gap-2"><span className="magic-pill-secondary">In: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span><span>Out: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span></div>
       </div>
       {error ? <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</div> : null}
       <div className="magic-card overflow-x-auto">

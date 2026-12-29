@@ -43,7 +43,7 @@ export default function AdminOrdersPage() {
           <h1 className="text-2xl font-semibold text-[var(--fg)]">Orders</h1>
           <p className="text-sm text-[var(--fg-muted)]">All online and POS orders with pagination, status, channel, and branch filters.</p>
         </div>
-        <span className="magic-pill">Total: {meta.total}</span>
+        <span>Total: {meta.total}</span>
       </div>
 
       <div className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -89,9 +89,9 @@ export default function AdminOrdersPage() {
                   <td className="px-4 py-3 capitalize text-xs">{o.channel}</td>
                   <td className="px-4 py-3 text-xs">{o.branch_name || '—'}</td>
                   <td className="px-4 py-3 text-xs">{o.customer_name_snapshot || '—'}<p className="text-[var(--fg-subtle)]">{o.customer_phone_snapshot || ''}</p></td>
-                  <td className="px-4 py-3"><span className="magic-pill capitalize">{o.status_name || o.status_code}</span></td>
+                  <td className="px-4 py-3"><span className="capitalize">{o.status_name || o.status_code}</span></td>
                   <td className="px-4 py-3 text-xs">৳{Number(o.total_amount).toFixed(2)} / ৳{Number(o.paid_amount).toFixed(2)}</td>
-                  <td className="px-4 py-3"><span className={`magic-pill capitalize ${o.payment_status === 'paid' ? 'magic-pill-secondary' : 'magic-pill-primary'}`}>{o.payment_status}</span></td>
+                  <td className="px-4 py-3"><span className={`capitalize ${o.payment_status === 'paid' ? 'magic-pill-secondary' : ''}`}>{o.payment_status}</span></td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{new Date(o.placed_at).toLocaleDateString()}</td>
                 </tr>
               ))}

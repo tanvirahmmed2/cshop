@@ -84,7 +84,7 @@ export default function Page() {
                     <td className="px-4 py-3">{row.device_name ?? '—'}</td>
                     <td className="px-4 py-3">{row.owner_type ?? '—'}</td>
                     <td className="px-4 py-3">{row.browser ?? '—'}</td>
-                    <td className="px-4 py-3"><span className={row.is_blocked ? 'magic-pill magic-pill-secondary' : 'magic-pill'}>{row.is_blocked ? 'Active' : 'Inactive'}</span></td>
+                    <td className="px-4 py-3"><span className={row.is_blocked ? 'magic-pill-secondary' : ''}>{row.is_blocked ? 'Active' : 'Inactive'}</span></td>
                   </tr>
                 ))
               )}

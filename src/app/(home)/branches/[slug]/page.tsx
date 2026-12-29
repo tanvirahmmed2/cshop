@@ -12,7 +12,7 @@ function BranchDetailInner({ params }) {
   if (!branch) return <p className="text-sm text-[var(--fg-muted)]">Branch not found.</p>;
   return (
     <div className="magic-card p-6 space-y-2">
-      <span className="magic-pill magic-pill-primary">{branch.code}</span>
+      <span>{branch.code}</span>
       <h1 className="text-2xl font-semibold">{branch.name}</h1>
       <p className="text-sm text-[var(--fg-muted)]">{branch.address_line_1 || ''} {branch.city || ''}</p>
       {branch.phone ? <p className="text-sm">Phone: {branch.phone}</p> : null}

@@ -86,9 +86,9 @@ export default function ManagerModulesListPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="magic-pill">Total: {modules.length}</span>
-        <span className="magic-pill magic-pill-secondary">Active: {activeCount}</span>
-        <span className="magic-pill">Disabled: {inactiveCount}</span>
+        <span>Total: {modules.length}</span>
+        <span className="magic-pill-secondary">Active: {activeCount}</span>
+        <span>Disabled: {inactiveCount}</span>
       </div>
 
       <div className="magic-card p-4 w-full">
@@ -193,7 +193,7 @@ export default function ManagerModulesListPage() {
                         type="button"
                         disabled={busyId === m.id}
                         onClick={() => updateModule(m.id, { is_active: !m.is_active })}
-                        className={`cursor-pointer disabled:opacity-60 ${m.is_active ? 'magic-pill magic-pill-secondary' : 'magic-pill'}`}
+                        className={`cursor-pointer disabled:opacity-60 ${m.is_active ? 'magic-pill-secondary' : ''}`}
                       >
                         {m.is_active ? 'Enabled' : 'Disabled'}
                       </button>

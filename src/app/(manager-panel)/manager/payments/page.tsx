@@ -19,8 +19,8 @@ export default function ManagerPaymentsPage() {
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-2xl font-semibold">Branch Payments</h1>
         <div className="flex gap-2">
-          <span className="magic-pill magic-pill-secondary">Inflow: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span>
-          <span className="magic-pill magic-pill-primary">Outflow: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span>
+          <span className="magic-pill-secondary">Inflow: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span>
+          <span>Outflow: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span>
         </div>
       </div>
       <div className="magic-card overflow-x-auto">

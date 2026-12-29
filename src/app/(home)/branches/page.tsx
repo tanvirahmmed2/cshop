@@ -14,7 +14,7 @@ export default function BranchesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {branches.map((b) => (
             <div key={b.id} className="magic-card p-5 space-y-1">
-              <span className="magic-pill magic-pill-primary text-[10px]">{b.code}</span>
+              <span className="text-[10px]">{b.code}</span>
               <h2 className="font-semibold text-lg pt-1">{b.name}</h2>
               <p className="text-sm text-[var(--fg-muted)]">{b.address_line_1 || b.city || ''}</p>
               {b.phone ? <p className="text-xs">{b.phone}</p> : null}

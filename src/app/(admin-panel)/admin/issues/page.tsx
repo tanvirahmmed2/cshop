@@ -52,7 +52,7 @@ export default function AdminIssuesPage() {
                 <h3 className="font-semibold">{i.title}</h3>
                 <p className="text-xs text-[var(--fg-muted)]">Branch: {i.branch_name || 'Global'} · Priority: {i.priority}</p>
               </div>
-              <span className={`magic-pill capitalize ${i.status === 'resolved' || i.status === 'closed' ? 'magic-pill-secondary' : 'magic-pill-primary'}`}>{i.status}</span>
+              <span className={`capitalize ${i.status === 'resolved' || i.status === 'closed' ? 'magic-pill-secondary' : ''}`}>{i.status}</span>
             </div>
             <p className="text-sm text-[var(--fg)]">{i.description}</p>
             {i.response ? (

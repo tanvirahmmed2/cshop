@@ -116,7 +116,7 @@ export default function AdminModulesPage() {
                       <button
                         type="button"
                         onClick={() => updateModule(m.id, { is_active: !m.is_active })}
-                        className={`cursor-pointer ${m.is_active ? 'magic-pill magic-pill-secondary' : 'magic-pill'}`}
+                        className={`cursor-pointer ${m.is_active ? 'magic-pill-secondary' : ''}`}
                       >
                         {m.is_active ? 'Enabled' : 'Disabled'}
                       </button>

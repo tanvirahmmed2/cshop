@@ -16,7 +16,7 @@ export default function PartnersPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {partners.map((p) => (
             <div key={p.id} className="magic-card p-5 space-y-1.5">
-              <span className="magic-pill magic-pill-secondary text-[10px] capitalize">{p.partner_type}</span>
+              <span className="magic-pill-secondary text-[10px] capitalize">{p.partner_type}</span>
               <h2 className="font-semibold text-[var(--fg)]">{p.name}</h2>
               {p.description ? <p className="text-xs text-[var(--fg-muted)]">{p.description}</p> : null}
             </div>
