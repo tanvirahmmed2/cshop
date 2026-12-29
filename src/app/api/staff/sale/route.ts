@@ -1,0 +1,206 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { requireStaffPermission, requireStaff, logStaffActivity } from '@/lib/middlewares/staff';
+import { emitStockUpdate } from '@/lib/socket/server';
+
+const saleSchema = z.object({
+  branch_id: z.string().uuid().optional(),
+  customer_name: z.string().trim().min(1).max(150).default('Walk-in Customer'),
+  customer_phone: z.string().trim().min(4).max(30).default('0000000000'),
+  payment_method: z.enum(['cash', 'card', 'bank_transfer', 'mobile_banking', 'bkash', 'nagad', 'rocket', 'other']).default('cash'),
+  discount_amount: z.coerce.number().min(0).default(0),
+  tax_amount: z.coerce.number().min(0).default(0),
+  paid_amount: z.coerce.number().min(0).optional(),
+  note: z.string().max(1000).optional(),
+  items: z.array(z.object({
+    variant_id: z.string().uuid(),
+    quantity: z.coerce.number().int().positive(),
+    unit_price: z.coerce.number().min(0).optional(),
+  })).min(1, 'At least one item is required'),
+});
+
+function makeCode(prefix) {
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
+
+export async function GET(request) {
+  try {
+    const auth = await requireStaffPermission('pos.sale');
+    if (!auth.ok) return auth.response;
+    const account = auth.staff;
+    const { searchParams } = new URL(request.url);
+    const q = (searchParams.get('q') || '').trim();
+    const branchId = account.branch_id;
+    const params = [];
+    const clauses = ['pv.deleted_at IS NULL', 'pv.is_active = TRUE', 'p.deleted_at IS NULL', 'p.is_pos_visible = TRUE'];
+    if (q) {
+      params.push(`%${q}%`, q);
+      clauses.push(`(p.name ILIKE $${params.length - 1} OR pv.sku ILIKE $${params.length - 1} OR pv.barcode = $${params.length})`);
+    }
+    let stockJoin = 'LEFT JOIN product_variant_stocks s ON s.variant_id = pv.id';
+    if (branchId) {
+      params.push(branchId);
+      stockJoin = `LEFT JOIN product_variant_stocks s ON s.variant_id = pv.id AND s.branch_id = $${params.length}`;
+    }
+    const res = await query(
+      `SELECT pv.id AS variant_id, p.name AS product_name, pv.name AS variant_name, pv.sku, pv.barcode,
+              pv.selling_price, COALESCE(SUM(s.quantity - s.reserved_quantity), 0)::int AS available_stock
+       FROM product_variants pv
+       INNER JOIN products p ON p.id = pv.product_id
+       ${stockJoin}
+       WHERE ${clauses.join(' AND ')}
+       GROUP BY pv.id, p.name
+       ORDER BY p.name ASC LIMIT 30`,
+      params
+    );
+    return NextResponse.json({ ok: true, data: res.rows });
+  } catch (err) {
+    if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
+    console.error('[staff/sale:GET]', err.message);
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
+}
+
+export async function POST(request) {
+  try {
+    const auth = await requireStaffPermission('pos.sale');
+    if (!auth.ok) return auth.response;
+    const account = auth.staff;
+    const body = await request.json().catch(() => null);
+    const parsed = saleSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' }, { status: 422 });
+    }
+    const input = parsed.data;
+    const branchId = account.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment is required for staff POS sales.' }, { status: 403 });
+
+    const sale = await withTransaction(async (client) => {
+      const matchedUserRes = await client.query(
+        `SELECT id FROM users WHERE phone = $1 AND deleted_at IS NULL LIMIT 1`,
+        [input.customer_phone]
+      );
+      const matchedUserId = matchedUserRes.rows[0]?.id || null;
+
+      const custRes = await client.query(
+        `INSERT INTO customers (name, phone, user_id, total_orders)
+         VALUES ($1, $2, $3, 1)
+         ON CONFLICT (phone) DO UPDATE SET
+           name = COALESCE(NULLIF(EXCLUDED.name, 'Walk-in Customer'), customers.name),
+           user_id = COALESCE(customers.user_id, EXCLUDED.user_id),
+           total_orders = customers.total_orders + 1,
+           updated_at = NOW()
+         RETURNING id, name, phone, user_id`,
+        [input.customer_name, input.customer_phone, matchedUserId]
+      );
+      const customer = custRes.rows[0];
+      const statusRes = await client.query(`SELECT id FROM order_statuses WHERE code = 'completed' LIMIT 1`);
+      const statusId = statusRes.rows[0]?.id;
+      if (!statusId) throw new Error('Order status "completed" not seeded.');
+
+      let subtotal = 0;
+      const prepared = [];
+      for (const item of input.items) {
+        const varRes = await client.query(
+          `SELECT pv.id, pv.product_id, pv.sku, pv.name AS variant_name, pv.selling_price, pv.cost_price, p.name AS product_name
+           FROM product_variants pv INNER JOIN products p ON p.id = pv.product_id
+           WHERE pv.id = $1 AND pv.deleted_at IS NULL LIMIT 1`,
+          [item.variant_id]
+        );
+        const v = varRes.rows[0];
+        if (!v) throw new Error(`Variant not found: ${item.variant_id}`);
+        const stRes = await client.query(
+          `SELECT id, quantity, reserved_quantity FROM product_variant_stocks WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
+          [branchId, item.variant_id]
+        );
+        const st = stRes.rows[0];
+        const available = st ? st.quantity - st.reserved_quantity : 0;
+        if (!st || available < item.quantity) throw new Error(`Insufficient stock for SKU ${v.sku} (available: ${available}).`);
+        const unitPrice = item.unit_price !== undefined ? Number(item.unit_price) : Number(v.selling_price);
+        const lineTotal = unitPrice * item.quantity;
+        subtotal += lineTotal;
+        prepared.push({ ...v, quantity: item.quantity, unit_price: unitPrice, line_total: lineTotal, stock_id: st.id, qty_before: st.quantity, qty_after: st.quantity - item.quantity });
+      }
+
+      const totalAmount = Math.max(subtotal - input.discount_amount + input.tax_amount, 0);
+      const paidRaw = input.paid_amount !== undefined ? input.paid_amount : totalAmount;
+      const appliedPaid = Math.min(paidRaw, totalAmount);
+      const changeAmount = Math.max(paidRaw - totalAmount, 0);
+      const paymentStatus = appliedPaid >= totalAmount ? 'paid' : appliedPaid > 0 ? 'partial' : 'unpaid';
+      const orderNumber = makeCode('POS');
+
+      const oRes = await client.query(
+        `INSERT INTO orders (order_number, invoice_number, channel, branch_id, user_id, customer_id, status_id, sold_by, sold_by_type,
+           customer_name_snapshot, customer_phone_snapshot, subtotal, discount_amount, tax_amount, total_amount, paid_amount,
+           change_amount, payment_status, delivery_method, internal_note, placed_at, completed_at)
+         VALUES ($1,$2,'pos',$3,$4,$5,$6,$7,'staff',$8,$9,$10,$11,$12,$13,$14,$15,$16,'pos_handover',$17,NOW(),NOW())
+         RETURNING id, order_number, invoice_number, total_amount, paid_amount, due_amount, change_amount, payment_status`,
+        [orderNumber, orderNumber, branchId, customer.user_id || null, customer.id, statusId, account.id, customer.name, customer.phone, subtotal, input.discount_amount, input.tax_amount, totalAmount, appliedPaid, changeAmount, paymentStatus, input.note || null]
+      );
+      const order = oRes.rows[0];
+
+      for (const pi of prepared) {
+        await client.query(
+          `INSERT INTO order_items (order_id, product_id, variant_id, product_name_snapshot, variant_name_snapshot, sku_snapshot, quantity, unit_price, unit_cost, line_total)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [order.id, pi.product_id, pi.id, pi.product_name, pi.variant_name, pi.sku, pi.quantity, pi.unit_price, pi.cost_price, pi.line_total]
+        );
+        await client.query(`UPDATE product_variant_stocks SET quantity = $1, updated_at = NOW() WHERE id = $2`, [pi.qty_after, pi.stock_id]);
+        await client.query(
+          `INSERT INTO stock_movements (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+           VALUES ($1,$2,'sale_out',$3,$4,$5,$6,'order',$7,$8,$9,'staff')`,
+          [branchId, pi.id, -pi.quantity, pi.qty_before, pi.qty_after, pi.cost_price, order.id, `POS ${order.order_number}`, account.id]
+        );
+      }
+
+      if (appliedPaid > 0) {
+        const balRes = await client.query(
+          `SELECT id, current_balance FROM balances WHERE (branch_id = $1 OR branch_id IS NULL) AND is_active = TRUE ORDER BY (branch_id = $1) DESC, is_default DESC LIMIT 1 FOR UPDATE`,
+          [branchId]
+        );
+        const balance = balRes.rows[0] || null;
+        const payRes = await client.query(
+          `INSERT INTO payments (payment_number, branch_id, balance_id, direction, reference_type, order_id, customer_id, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
+           VALUES ($1,$2,$3,'inflow','order',$4,$5,$6,$7,'completed',$8,'staff') RETURNING id`,
+          [makeCode('PAY'), branchId, balance?.id || null, order.id, customer.id, input.payment_method, appliedPaid, account.id]
+        );
+        if (balance) {
+          const before = Number(balance.current_balance);
+          const after = before + appliedPaid;
+          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
+          await client.query(
+            `INSERT INTO transactions (transaction_number, branch_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, reference_type, reference_id, description, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,'sale','credit',$5,$6,$7,'orders',$8,$9,$10,'staff')`,
+            [makeCode('TXN'), branchId, balance.id, payRes.rows[0].id, appliedPaid, before, after, order.id, `POS sale ${order.order_number}`, account.id]
+          );
+        }
+      }
+      return {
+        ...order,
+        customer,
+        _stockItems: prepared.map((pi) => ({ variant_id: pi.id, sku: pi.sku, quantity: pi.qty_after, change: -pi.quantity })),
+      };
+    });
+
+    const stockItems = sale._stockItems || [];
+    delete sale._stockItems;
+    await emitStockUpdate({
+      branchId,
+      variantIds: stockItems.map((i) => i.variant_id),
+      source: 'staff_pos_sale',
+      items: stockItems,
+      meta: { orderNumber: sale.order_number, _origin: globalThis.__cshopInstanceId || null },
+    });
+
+    await logStaffActivity({ account, branchId, module: 'pos', action: 'sale', entityType: 'orders', entityId: sale.id, description: `POS ${sale.order_number}`, request });
+    return NextResponse.json({ ok: true, message: 'POS sale completed', data: sale }, { status: 201 });
+  } catch (err) {
+    if (err?.message?.includes('Insufficient stock') || err?.message?.includes('not found')) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
+    }
+    console.error('[staff/sale:POST]', err.message);
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
+}
+
