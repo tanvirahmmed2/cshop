@@ -28,7 +28,7 @@ function normalizeCaCert(raw) {
 }
 
 function resolveRedisConfig() {
-  const rawUrl = (process.env.REDIS_URL || '').trim();
+  const rawUrl = (process.env.REDIS_URL || process.env.AIVEN_REDIS_URI || '').trim();
   const aivenHost = (process.env.AIVEN_REDIS_HOST || '').trim();
   const rejectUnauthorized = String(process.env.REDIS_TLS_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false';
   const ca = normalizeCaCert(process.env.REDIS_CA_CERT);
@@ -37,10 +37,18 @@ function resolveRedisConfig() {
   if (rawUrl) {
     const isPlaceholder = /your_|placeholder|example\.com/i.test(rawUrl);
     if (isPlaceholder) return null;
-    const isTls = rawUrl.startsWith('rediss://') || envTls || rawUrl.includes('aivencloud.com');
-    const urlToUse = isTls && rawUrl.startsWith('redis://')
-      ? rawUrl.replace(/^redis:\/\//, 'rediss://')
-      : rawUrl;
+    const isTls =
+      rawUrl.startsWith('rediss://') ||
+      rawUrl.startsWith('valkeys://') ||
+      envTls ||
+      rawUrl.includes('aivencloud.com');
+    const urlToUse = rawUrl.startsWith('valkeys://')
+      ? rawUrl.replace(/^valkeys:\/\//, 'rediss://')
+      : rawUrl.startsWith('valkey://')
+        ? rawUrl.replace(/^valkey:\/\//, isTls ? 'rediss://' : 'redis://')
+        : isTls && rawUrl.startsWith('redis://')
+          ? rawUrl.replace(/^redis:\/\//, 'rediss://')
+          : rawUrl;
     const options: RedisOptions = {
       maxRetriesPerRequest: 2,
       enableReadyCheck: true,
@@ -133,7 +141,7 @@ export async function getRedisStatus() {
       connected: false,
       mode: 'memory',
       latencyMs: null,
-      error: 'REDIS_URL (or AIVEN_REDIS_HOST) is not configured in .env.',
+      error: 'REDIS_URL / AIVEN_REDIS_URI (or AIVEN_REDIS_HOST) is not configured in .env.',
     };
   }
   const client = getRedisClient();

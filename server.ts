@@ -61,10 +61,10 @@ function normalizeCaCert(raw?: string): string | undefined {
 }
 
 function attachRedisSubscriber(io: SocketIOServer): void {
-  const rawUrl = (process.env.REDIS_URL || '').trim();
+  const rawUrl = (process.env.REDIS_URL || process.env.AIVEN_REDIS_URI || '').trim();
   const aivenHost = (process.env.AIVEN_REDIS_HOST || '').trim();
   if (!rawUrl && !aivenHost) {
-    console.log('[socket] Running without Redis pub/sub (REDIS_URL not set).');
+    console.log('[socket] Running without Redis pub/sub (REDIS_URL / AIVEN_REDIS_URI not set).');
     return;
   }
   if (rawUrl && /your_|placeholder|example\.com/i.test(rawUrl)) return;
@@ -75,8 +75,18 @@ function attachRedisSubscriber(io: SocketIOServer): void {
 
   let sub: Redis;
   if (rawUrl) {
-    const isTls = rawUrl.startsWith('rediss://') || envTls || rawUrl.includes('aivencloud.com');
-    const url = isTls && rawUrl.startsWith('redis://') ? rawUrl.replace(/^redis:\/\//, 'rediss://') : rawUrl;
+    const isTls =
+      rawUrl.startsWith('rediss://') ||
+      rawUrl.startsWith('valkeys://') ||
+      envTls ||
+      rawUrl.includes('aivencloud.com');
+    const url = rawUrl.startsWith('valkeys://')
+      ? rawUrl.replace(/^valkeys:\/\//, 'rediss://')
+      : rawUrl.startsWith('valkey://')
+        ? rawUrl.replace(/^valkey:\/\//, isTls ? 'rediss://' : 'redis://')
+        : isTls && rawUrl.startsWith('redis://')
+          ? rawUrl.replace(/^redis:\/\//, 'rediss://')
+          : rawUrl;
     sub = new Redis(url, {
       enableOfflineQueue: true,
       maxRetriesPerRequest: null,

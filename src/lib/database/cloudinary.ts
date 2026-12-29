@@ -71,4 +71,20 @@ export async function deleteImage(publicId?: string | null, resourceType: 'image
   return cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
 }
 
+export async function verifyCloudinary() {
+  if (!ensureConfigured()) {
+    return { configured: false, verified: false, error: 'CLOUDINARY_* environment variables are missing.' };
+  }
+  try {
+    const res = await cloudinary.api.ping();
+    return { configured: true, verified: res?.status === 'ok', status: res?.status, error: null };
+  } catch (err: any) {
+    const message =
+      err?.error?.message ||
+      err?.message ||
+      (typeof err === 'object' ? JSON.stringify(err) : String(err));
+    return { configured: true, verified: false, error: message };
+  }
+}
+
 export default cloudinary;

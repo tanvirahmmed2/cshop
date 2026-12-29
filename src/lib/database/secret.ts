@@ -12,11 +12,30 @@ export const SUPABASE_DATABASE = process.env.SUPABASE_DATABASE;
 export const SUPABASE_USER = process.env.SUPABASE_USER;
 export const SUPABASE_PASSWORD = process.env.SUPABASE_PASSWORD;
 
-export const REDIS_URL = process.env.REDIS_URL || '';
+export const REDIS_URL = process.env.REDIS_URL || process.env.AIVEN_REDIS_URI || '';
+export const AIVEN_REDIS_URI = process.env.AIVEN_REDIS_URI || '';
+export const AIVEN_REDIS_HOST = process.env.AIVEN_REDIS_HOST || '';
+export const AIVEN_REDIS_PORT = Number(process.env.AIVEN_REDIS_PORT || 25061);
+export const AIVEN_REDIS_USERNAME = process.env.AIVEN_REDIS_USERNAME || 'default';
+export const AIVEN_REDIS_PASSWORD = process.env.AIVEN_REDIS_PASSWORD || '';
 export const REDIS_TLS = process.env.REDIS_TLS || 'true';
 export const REDIS_CA_CERT = process.env.REDIS_CA_CERT || '';
 export const REDIS_TLS_REJECT_UNAUTHORIZED = process.env.REDIS_TLS_REJECT_UNAUTHORIZED || 'true';
 export const NEXT_PUBLIC_SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || '';
+
+export const BREVO_HOST = process.env.BREVO_HOST || process.env.SMTP_HOST || 'smtp-relay.brevo.com';
+export const BREVO_PORT = Number(process.env.BREVO_PORT || process.env.SMTP_PORT || 587);
+export const BREVO_SECURE =
+  String(process.env.BREVO_SECURE || process.env.SMTP_SECURE || 'false').toLowerCase() === 'true';
+export const BREVO_USER = process.env.BREVO_USER || process.env.SMTP_USER || '';
+export const BREVO_PASSWORD = process.env.BREVO_PASSWORD || process.env.SMTP_PASSWORD || '';
+export const BREVO_FROM =
+  process.env.BREVO_FROM || process.env.SMTP_FROM || `${SITE_NAME} <${SITE_EMAIL}>`;
+
+export const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || '';
+export const CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY || '';
+export const CLOUDINARY_API_SECRET = process.env.CLOUDINARY_API_SECRET || '';
+export const CLOUDINARY_FOLDER = process.env.CLOUDINARY_FOLDER || 'monihari';
 
 export const ADMIN_SESSION_COOKIE = process.env.ADMIN_SESSION_COOKIE;
 export const MANAGER_SESSION_COOKIE = process.env.MANAGER_SESSION_COOKIE;

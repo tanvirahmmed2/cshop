@@ -1,23 +1,84 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 
-let transporter = null;
+let transporter: Transporter | null = null;
+let transporterKey = '';
 
-function getTransporter() {
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
+function resolveBrevoConfig() {
+  const host = (process.env.BREVO_HOST || process.env.SMTP_HOST || 'smtp-relay.brevo.com').trim();
+  const port = Number(process.env.BREVO_PORT || process.env.SMTP_PORT || 587);
+  const rawSecure = process.env.BREVO_SECURE ?? process.env.SMTP_SECURE;
+  const secure =
+    rawSecure !== undefined && String(rawSecure).trim() !== ''
+      ? String(rawSecure).trim().toLowerCase() === 'true'
+      : port === 465;
+  const user = (process.env.BREVO_USER || process.env.SMTP_USER || '').trim();
+  const pass = (process.env.BREVO_PASSWORD || process.env.SMTP_PASSWORD || '').trim();
+  const from = (process.env.BREVO_FROM || process.env.SMTP_FROM || 'Monihari <support@monihari.com>').trim();
+
+  return { host, port, secure, user, pass, from };
+}
+
+export function isMailerConfigured(): boolean {
+  const cfg = resolveBrevoConfig();
+  return Boolean(cfg.host && cfg.user && cfg.pass);
+}
+
+function getTransporter(): Transporter | null {
+  const cfg = resolveBrevoConfig();
+  if (!cfg.host || !cfg.user || !cfg.pass) {
     return null;
   }
-  if (!transporter) {
+
+  const nextKey = `${cfg.host}:${cfg.port}:${cfg.secure}:${cfg.user}`;
+  if (!transporter || transporterKey !== nextKey) {
     transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT || 587),
-      secure: String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true',
+      host: cfg.host,
+      port: cfg.port,
+      secure: cfg.secure,
       auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASSWORD,
+        user: cfg.user,
+        pass: cfg.pass,
       },
+      // STARTTLS is used on port 587 for Brevo SMTP relay
+      ...(cfg.port === 587 && !cfg.secure ? { requireTLS: true } : {}),
     });
+    transporterKey = nextKey;
   }
   return transporter;
+}
+
+export async function verifyMailer() {
+  const cfg = resolveBrevoConfig();
+  const transport = getTransporter();
+  if (!transport) {
+    return {
+      configured: false,
+      verified: false,
+      host: cfg.host,
+      port: cfg.port,
+      error: 'BREVO_USER or BREVO_PASSWORD is missing in .env.',
+    };
+  }
+  try {
+    await transport.verify();
+    return {
+      configured: true,
+      verified: true,
+      host: cfg.host,
+      port: cfg.port,
+      from: cfg.from,
+      error: null,
+    };
+  } catch (err: any) {
+    return {
+      configured: true,
+      verified: false,
+      host: cfg.host,
+      port: cfg.port,
+      from: cfg.from,
+      error: err?.message || String(err),
+    };
+  }
 }
 
 export interface SendMailOptions {
@@ -28,10 +89,12 @@ export interface SendMailOptions {
   from?: string;
   cc?: string | string[];
   bcc?: string | string[];
+  replyTo?: string;
 }
 
-export async function sendMail({ to, subject, html, text, from, cc, bcc }: SendMailOptions) {
-  const mailFrom = from || process.env.SMTP_FROM || 'Monihari <support@monihari.com>';
+export async function sendMail({ to, subject, html, text, from, cc, bcc, replyTo }: SendMailOptions) {
+  const cfg = resolveBrevoConfig();
+  const mailFrom = from || cfg.from;
   const transport = getTransporter();
 
   if (!transport) {
@@ -39,9 +102,18 @@ export async function sendMail({ to, subject, html, text, from, cc, bcc }: SendM
     return { queued: false, fallback: true, messageId: `dev-${Date.now()}` };
   }
 
-  const info = await transport.sendMail({ from: mailFrom, to, cc, bcc, subject, html, text });
+  const info = await transport.sendMail({
+    from: mailFrom,
+    to,
+    cc,
+    bcc,
+    replyTo,
+    subject,
+    html,
+    text,
+  });
   return { queued: true, fallback: false, messageId: info.messageId };
 }
 
-const mailer = { sendMail };
+const mailer = { sendMail, verifyMailer, isMailerConfigured };
 export default mailer;
