@@ -1,0 +1,30 @@
+'use client';
+import { Suspense, use, useEffect, useState } from 'react';
+import Link from 'next/link';
+function StaffNoticeInner({ params }) {
+    const { id } = use(params);
+    const [item, setItem] = useState(null);
+    const [error, setError] = useState('');
+    useEffect(() => {
+        fetch(`/api/staff/notices/${id}`).then((r) => r.json()).then((j) => {
+            if (j?.ok)
+                setItem(j.data);
+            else
+                setError(j?.error || 'Notice not found.');
+        }).catch(() => setError('Failed to load notice.'));
+    }, [id]);
+    if (error)
+        return <div className="rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
+    if (!item)
+        return <div className="py-10 text-center"><span className="loader loader-sm"/></div>;
+    return (<div className="w-full space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-semibold text-[var(--fg)]">{item.title}</h1><p className="text-sm text-[var(--fg-muted)]">{item.notice_type} · {new Date(item.created_at).toLocaleString()}</p></div>
+        <Link href="/staff/notices" className="magic-btn-secondary">Back</Link>
+      </div>
+      <div className="magic-card p-6 text-sm whitespace-pre-wrap">{item.content}</div>
+    </div>);
+}
+export default function StaffNoticeDetailPage({ params }) {
+    return <Suspense fallback={<div className="py-10 text-center"><span className="loader loader-sm"/></div>}><StaffNoticeInner params={params}/></Suspense>;
+}

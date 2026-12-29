@@ -178,14 +178,11 @@ CREATE INDEX IF NOT EXISTS idx_branches_active
 -- Admin accounts
 CREATE TABLE IF NOT EXISTS admins (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    supabase_auth_id        UUID UNIQUE,
     role_id                 UUID NOT NULL REFERENCES admin_roles(id) ON DELETE RESTRICT,
-    employee_code           VARCHAR(40),
     full_name               VARCHAR(150) NOT NULL,
     email                   VARCHAR(255),
     phone                   VARCHAR(30),
-    username                VARCHAR(100),
-    password           TEXT,
+    password                TEXT,
     email_verified_at       TIMESTAMPTZ,
     phone_verified_at       TIMESTAMPTZ,
     designation             VARCHAR(100),
@@ -206,7 +203,7 @@ CREATE TABLE IF NOT EXISTS admins (
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at              TIMESTAMPTZ,
     CONSTRAINT chk_admins_identifier CHECK (
-        email IS NOT NULL OR phone IS NOT NULL OR username IS NOT NULL
+        email IS NOT NULL OR phone IS NOT NULL
     )
 );
 
@@ -214,24 +211,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_email_active
     ON admins (LOWER(email)) WHERE email IS NOT NULL AND deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_phone_active
     ON admins (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_username_active
-    ON admins (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_employee_code
-    ON admins (employee_code) WHERE employee_code IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_admins_role ON admins (role_id);
 
 -- Manager accounts (branch-based)
 CREATE TABLE IF NOT EXISTS managers (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    supabase_auth_id        UUID UNIQUE,
     role_id                 UUID NOT NULL REFERENCES manager_roles(id) ON DELETE RESTRICT,
     branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-    employee_code           VARCHAR(40),
     full_name               VARCHAR(150) NOT NULL,
     email                   VARCHAR(255),
     phone                   VARCHAR(30),
     username                VARCHAR(100),
-    password           TEXT,
+    password                TEXT,
     email_verified_at       TIMESTAMPTZ,
     phone_verified_at       TIMESTAMPTZ,
     designation             VARCHAR(100),
@@ -268,8 +259,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_phone_active
     ON managers (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_username_active
     ON managers (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_employee_code
-    ON managers (employee_code) WHERE employee_code IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_managers_branch ON managers (branch_id);
 CREATE INDEX IF NOT EXISTS idx_managers_role ON managers (role_id);
 
@@ -288,16 +277,13 @@ END $$;
 -- Staff accounts (branch-based)
 CREATE TABLE IF NOT EXISTS staff (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    supabase_auth_id        UUID UNIQUE,
     role_id                 UUID NOT NULL REFERENCES staff_roles(id) ON DELETE RESTRICT,
     branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-    manager_id              UUID REFERENCES managers(id) ON DELETE SET NULL,
-    employee_code           VARCHAR(40),
     full_name               VARCHAR(150) NOT NULL,
     email                   VARCHAR(255),
     phone                   VARCHAR(30),
     username                VARCHAR(100),
-    password           TEXT,
+    password                TEXT,
     email_verified_at       TIMESTAMPTZ,
     phone_verified_at       TIMESTAMPTZ,
     designation             VARCHAR(100),
@@ -335,10 +321,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_phone_active
     ON staff (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_username_active
     ON staff (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_employee_code
-    ON staff (employee_code) WHERE employee_code IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_staff_branch ON staff (branch_id);
-CREATE INDEX IF NOT EXISTS idx_staff_manager ON staff (manager_id);
 CREATE INDEX IF NOT EXISTS idx_staff_role ON staff (role_id);
 
 -- Registered website user accounts
@@ -347,7 +330,6 @@ CREATE TABLE IF NOT EXISTS users (
     full_name               VARCHAR(150) NOT NULL,
     email                   VARCHAR(255),
     phone                   VARCHAR(30),
-    username                VARCHAR(100),
     password                TEXT,
     email_verified_at       TIMESTAMPTZ,
     phone_verified_at       TIMESTAMPTZ,
@@ -369,7 +351,7 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at              TIMESTAMPTZ,
     CONSTRAINT chk_users_identifier CHECK (
-        email IS NOT NULL OR phone IS NOT NULL OR username IS NOT NULL
+        email IS NOT NULL OR phone IS NOT NULL
     )
 );
 
@@ -377,8 +359,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_active
     ON users (LOWER(email)) WHERE email IS NOT NULL AND deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_phone_active
     ON users (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_active
-    ON users (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
 
 -- Customers (minimal walk-in / POS / order customer record)
 CREATE TABLE IF NOT EXISTS customers (
@@ -1067,12 +1047,9 @@ CREATE TABLE IF NOT EXISTS categories (
     description         TEXT,
     image_url           TEXT,
     image_public_id     TEXT,
-    icon_url            TEXT,
     is_featured         BOOLEAN NOT NULL DEFAULT FALSE,
     is_active           BOOLEAN NOT NULL DEFAULT TRUE,
     sort_order          INTEGER NOT NULL DEFAULT 0,
-    meta_title          VARCHAR(255),
-    meta_description    TEXT,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at          TIMESTAMPTZ
@@ -1099,9 +1076,8 @@ CREATE TABLE IF NOT EXISTS products (
     unit_id             UUID REFERENCES product_units(id) ON DELETE SET NULL,
     name                VARCHAR(255) NOT NULL,
     slug                VARCHAR(260) NOT NULL,
-    sku_prefix          VARCHAR(60),
-    short_description   TEXT,
     description         TEXT,
+    features            TEXT[] NOT NULL DEFAULT '{}',
     is_featured         BOOLEAN NOT NULL DEFAULT FALSE,
     is_online_visible   BOOLEAN NOT NULL DEFAULT TRUE,
     is_pos_visible      BOOLEAN NOT NULL DEFAULT TRUE,
@@ -1129,15 +1105,12 @@ CREATE INDEX IF NOT EXISTS idx_products_tags ON products USING GIN (tags);
 CREATE TABLE IF NOT EXISTS product_variants (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     product_id          UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    sku                 VARCHAR(100) NOT NULL,
     barcode             VARCHAR(100), -- EAN / UPC / internal barcode for offline POS
     name                VARCHAR(255) NOT NULL,
     attributes          JSONB NOT NULL DEFAULT '{}'::JSONB, -- e.g. {"color":"Black","size":"XL"}
     cost_price          NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
     selling_price       NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (selling_price >= 0),
-    compare_at_price    NUMERIC(14, 2) CHECK (compare_at_price IS NULL OR compare_at_price >= 0),
     wholesale_price     NUMERIC(14, 2) CHECK (wholesale_price IS NULL OR wholesale_price >= 0),
-    min_selling_price   NUMERIC(14, 2) CHECK (min_selling_price IS NULL OR min_selling_price >= 0),
     is_default          BOOLEAN NOT NULL DEFAULT FALSE,
     is_active           BOOLEAN NOT NULL DEFAULT TRUE,
     sort_order          INTEGER NOT NULL DEFAULT 0,
@@ -1146,8 +1119,6 @@ CREATE TABLE IF NOT EXISTS product_variants (
     deleted_at          TIMESTAMPTZ
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_product_variants_sku_active
-    ON product_variants (sku) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_product_variants_barcode_active
     ON product_variants (barcode) WHERE barcode IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants (product_id);
@@ -1239,14 +1210,12 @@ CREATE INDEX IF NOT EXISTS idx_stock_movements_reference
 
 CREATE TABLE IF NOT EXISTS suppliers (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    supplier_code       VARCHAR(40),
     company_name        VARCHAR(200) NOT NULL,
     contact_person      VARCHAR(150),
     email               VARCHAR(255),
     phone               VARCHAR(30),
     alt_phone           VARCHAR(30),
     tax_id              VARCHAR(80),
-    website_url         TEXT,
     address_line_1      VARCHAR(255),
     address_line_2      VARCHAR(255),
     city                VARCHAR(100),
@@ -1267,8 +1236,6 @@ CREATE TABLE IF NOT EXISTS suppliers (
     deleted_at          TIMESTAMPTZ
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_suppliers_code_active
-    ON suppliers (supplier_code) WHERE supplier_code IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_suppliers_name ON suppliers (company_name) WHERE deleted_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS purchase_statuses (
@@ -1294,7 +1261,6 @@ CREATE TABLE IF NOT EXISTS purchases (
     purchase_date           DATE NOT NULL DEFAULT CURRENT_DATE,
     expected_delivery_date  DATE,
     received_at             TIMESTAMPTZ,
-    currency                VARCHAR(10) NOT NULL DEFAULT 'BDT',
     subtotal                NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
     discount_type           VARCHAR(15) NOT NULL DEFAULT 'fixed'
                                 CHECK (discount_type IN ('fixed', 'percentage')),
@@ -1337,9 +1303,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     purchase_id         UUID NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
     product_id          UUID NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     variant_id          UUID NOT NULL REFERENCES product_variants(id) ON DELETE RESTRICT,
-    ordered_quantity    INTEGER NOT NULL CHECK (ordered_quantity > 0),
-    received_quantity   INTEGER NOT NULL DEFAULT 0 CHECK (received_quantity >= 0),
-    damaged_quantity    INTEGER NOT NULL DEFAULT 0 CHECK (damaged_quantity >= 0),
+    quantity            INTEGER NOT NULL CHECK (quantity > 0),
     unit_cost           NUMERIC(14, 2) NOT NULL CHECK (unit_cost >= 0),
     discount_amount     NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
     tax_rate            NUMERIC(6, 3) NOT NULL DEFAULT 0 CHECK (tax_rate >= 0 AND tax_rate <= 100),
@@ -1457,20 +1421,14 @@ CREATE TABLE IF NOT EXISTS order_items (
     order_id                UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
     product_id              UUID NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     variant_id              UUID NOT NULL REFERENCES product_variants(id) ON DELETE RESTRICT,
-    product_name_snapshot   VARCHAR(255) NOT NULL,
-    variant_name_snapshot   VARCHAR(255) NOT NULL,
-    sku_snapshot            VARCHAR(100) NOT NULL,
     quantity                INTEGER NOT NULL CHECK (quantity > 0),
-    returned_quantity       INTEGER NOT NULL DEFAULT 0 CHECK (returned_quantity >= 0),
     unit_price              NUMERIC(14, 2) NOT NULL CHECK (unit_price >= 0),
-    unit_cost               NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (unit_cost >= 0), -- COGS snapshot for profit reports
     discount_amount         NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
     tax_rate                NUMERIC(6, 3) NOT NULL DEFAULT 0 CHECK (tax_rate >= 0 AND tax_rate <= 100),
     tax_amount              NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
     line_total              NUMERIC(14, 2) NOT NULL CHECK (line_total >= 0),
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_order_items_returned_lte_qty CHECK (returned_quantity <= quantity)
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id);
@@ -2052,37 +2010,7 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_lookup
     ON auth_tokens (account_type, account_id, token_type) WHERE used_at IS NULL;
 
-CREATE TABLE IF NOT EXISTS admin_branches (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    admin_id        UUID NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
-    branch_id       UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
-    is_primary      BOOLEAN NOT NULL DEFAULT FALSE,
-    assigned_by     UUID REFERENCES admins(id) ON DELETE SET NULL,
-    assigned_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (admin_id, branch_id)
-);
 
-CREATE TABLE IF NOT EXISTS manager_branches (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    manager_id      UUID NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
-    branch_id       UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
-    is_primary      BOOLEAN NOT NULL DEFAULT FALSE,
-    assigned_by     UUID REFERENCES admins(id) ON DELETE SET NULL,
-    assigned_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (manager_id, branch_id)
-);
-
-CREATE TABLE IF NOT EXISTS staff_branches (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    staff_id        UUID NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
-    branch_id       UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
-    is_primary      BOOLEAN NOT NULL DEFAULT FALSE,
-    assigned_by     UUID,
-    assigned_by_type VARCHAR(20)
-                        CHECK (assigned_by_type IS NULL OR assigned_by_type IN ('admin', 'manager', 'system')),
-    assigned_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (staff_id, branch_id)
-);
 
 -- =============================================================================
 -- 13. HR: DESIGNATIONS, PAYROLLS & APPLICATIONS
@@ -2386,8 +2314,6 @@ CREATE TABLE IF NOT EXISTS wishlists (
 
 CREATE TABLE IF NOT EXISTS reviews (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    product_id              UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    variant_id              UUID REFERENCES product_variants(id) ON DELETE SET NULL,
     order_id                UUID REFERENCES orders(id) ON DELETE SET NULL,
     order_item_id           UUID REFERENCES order_items(id) ON DELETE SET NULL,
     user_id                 UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -2398,8 +2324,6 @@ CREATE TABLE IF NOT EXISTS reviews (
     comment                 TEXT,
     media                   JSONB NOT NULL DEFAULT '[]'::JSONB,
     is_verified_purchase    BOOLEAN NOT NULL DEFAULT FALSE,
-    status                  VARCHAR(20) NOT NULL DEFAULT 'pending'
-                                CHECK (status IN ('pending', 'approved', 'rejected', 'flagged')),
     reply_text              TEXT,
     replied_by              UUID,
     replied_by_type         VARCHAR(20)
@@ -2409,8 +2333,6 @@ CREATE TABLE IF NOT EXISTS reviews (
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at              TIMESTAMPTZ
 );
-
-CREATE INDEX IF NOT EXISTS idx_reviews_product_status ON reviews (product_id, status, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS newsletter_subscribers (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2885,345 +2807,3 @@ BEGIN
     END LOOP;
 END $$;
 
-
--- =============================================================================
-
--- 20. DEFAULT SEED DATA (UNIFIED)
--- =============================================================================
-
--- Default admin roles
-INSERT INTO admin_roles (name, slug, description, is_system) VALUES
-    ('Super Admin',    'super_admin',    'Full unrestricted system access across all branches and finances.', TRUE),
-    ('Admin',          'admin',          'Administrative access across catalog, orders, branches, and reports.', TRUE)
-ON CONFLICT DO NOTHING;
-
--- Default manager roles
-INSERT INTO manager_roles (name, slug, description, is_system) VALUES
-    ('Branch Manager', 'branch_manager', 'Manages a specific branch including staff, stock, purchases, and POS sales.', TRUE)
-ON CONFLICT DO NOTHING;
-
--- Default staff roles
-INSERT INTO staff_roles (name, slug, description, is_system) VALUES
-    ('Staff',          'staff',          'Handles branch operations, order processing, and customer support.', TRUE),
-    ('Cashier',        'cashier',        'Handles offline POS sales, receipts, and basic customer lookup.', TRUE)
-ON CONFLICT DO NOTHING;
-
--- Core system permissions
-INSERT INTO permissions (module, action, code, name) VALUES
-    ('roles',        'manage',  'roles.manage',        'Manage Roles & Permissions'),
-    ('admins',       'manage',  'admins.manage',       'Manage Admins'),
-    ('managers',     'manage',  'managers.manage',     'Manage Managers'),
-    ('staff',        'manage',  'staff.manage',        'Manage Staff'),
-    ('branches',     'manage',  'branches.manage',     'Manage Branches'),
-    ('branches',     'view',    'branches.view',       'View Branches'),
-    ('customers',    'manage',  'customers.manage',    'Manage Customers'),
-    ('customers',    'view',    'customers.view',      'View Customers'),
-    ('brands',       'manage',  'brands.manage',       'Manage Brands'),
-    ('categories',   'manage',  'categories.manage',   'Manage Categories'),
-    ('products',     'manage',  'products.manage',     'Manage Products & Variants'),
-    ('products',     'view',    'products.view',       'View Products & Variants'),
-    ('inventory',    'manage',  'inventory.manage',    'Manage Branch Stock'),
-    ('inventory',    'view',    'inventory.view',      'View Branch Stock'),
-    ('suppliers',    'manage',  'suppliers.manage',    'Manage Suppliers'),
-    ('purchases',    'manage',  'purchases.manage',    'Manage Purchases'),
-    ('purchases',    'view',    'purchases.view',      'View Purchases'),
-    ('orders',       'manage',  'orders.manage',       'Manage Orders'),
-    ('orders',       'view',    'orders.view',         'View Orders'),
-    ('pos',          'sale',    'pos.sale',            'Create Offline POS Sales'),
-    ('payments',     'manage',  'payments.manage',     'Manage Payments'),
-    ('transactions', 'view',    'transactions.view',   'View Transactions'),
-    ('balances',     'manage',  'balances.manage',     'Manage Balances'),
-    ('shareholders', 'manage',  'shareholders.manage', 'Manage Shareholders'),
-    ('shares',       'manage',  'shares.manage',       'Manage Shares'),
-    ('investments',  'manage',  'investments.manage',  'Manage Investments'),
-    ('withdrawals',  'manage',  'withdrawals.manage',  'Manage Withdrawals'),
-    ('profits',      'manage',  'profits.manage',      'Manage Profits'),
-    ('losses',       'manage',  'losses.manage',       'Manage Losses'),
-    ('reports',      'view',    'reports.view',        'View Reports'),
-    ('logs',         'view',    'logs.view',           'View Activity & Login Logs'),
-    ('settings',     'manage',  'settings.manage',     'Manage System Settings')
-ON CONFLICT (code) DO NOTHING;
-
--- Super Admin gets all permissions
-INSERT INTO admin_role_permissions (role_id, permission_id)
-SELECT r.id, p.id
-FROM admin_roles r
-CROSS JOIN permissions p
-WHERE r.slug = 'super_admin'
-ON CONFLICT DO NOTHING;
-
--- Admin gets operational & financial permissions (excluding role/admin takeover)
-INSERT INTO admin_role_permissions (role_id, permission_id)
-SELECT r.id, p.id
-FROM admin_roles r
-JOIN permissions p ON p.code NOT IN ('roles.manage', 'admins.manage')
-WHERE r.slug = 'admin'
-ON CONFLICT DO NOTHING;
-
--- Branch Manager permissions
-INSERT INTO manager_role_permissions (role_id, permission_id)
-SELECT r.id, p.id
-FROM manager_roles r
-JOIN permissions p ON p.code IN (
-    'staff.manage', 'branches.view', 'customers.manage', 'customers.view',
-    'products.view', 'inventory.manage', 'inventory.view', 'suppliers.manage',
-    'purchases.manage', 'purchases.view', 'orders.manage', 'orders.view',
-    'pos.sale', 'payments.manage', 'transactions.view', 'reports.view', 'logs.view'
-)
-WHERE r.slug = 'branch_manager'
-ON CONFLICT DO NOTHING;
-
--- Staff permissions
-INSERT INTO staff_role_permissions (role_id, permission_id)
-SELECT r.id, p.id
-FROM staff_roles r
-JOIN permissions p ON p.code IN (
-    'customers.view', 'products.view', 'inventory.view',
-    'orders.manage', 'orders.view', 'pos.sale',
-    'notes.manage', 'issues.manage', 'live_chats.manage', 'meta_chats.manage'
-)
-WHERE r.slug = 'staff'
-ON CONFLICT DO NOTHING;
-
--- Cashier permissions
-INSERT INTO staff_role_permissions (role_id, permission_id)
-SELECT r.id, p.id
-FROM staff_roles r
-JOIN permissions p ON p.code IN (
-    'customers.view', 'products.view', 'inventory.view', 'orders.view', 'pos.sale', 'notes.manage'
-)
-WHERE r.slug = 'cashier'
-ON CONFLICT DO NOTHING;
-
--- Default purchase statuses
-INSERT INTO purchase_statuses (code, name, description, color, sort_order, is_terminal) VALUES
-    ('draft',              'Draft',              'Purchase order is being prepared.',             '#94a3b8', 1, FALSE),
-    ('pending',            'Pending',            'Awaiting approval before ordering.',            '#f59e0b', 2, FALSE),
-    ('ordered',            'Ordered',            'Purchase order sent to supplier.',              '#3b82f6', 3, FALSE),
-    ('partially_received', 'Partially Received', 'Some purchased items have arrived.',            '#8b5cf6', 4, FALSE),
-    ('received',           'Received',           'All items received into branch stock.',         '#10b981', 5, TRUE),
-    ('cancelled',          'Cancelled',          'Purchase order was cancelled.',                 '#ef4444', 6, TRUE),
-    ('returned',           'Returned',           'Purchased items returned to supplier.',         '#f97316', 7, TRUE)
-ON CONFLICT (code) DO NOTHING;
-
--- Default order statuses
-INSERT INTO order_statuses (code, name, description, color, sort_order, is_terminal) VALUES
-    ('pending',          'Pending',          'Order placed and awaiting confirmation.',       '#f59e0b',  1, FALSE),
-    ('confirmed',        'Confirmed',        'Order confirmed by staff or system.',           '#3b82f6',  2, FALSE),
-    ('processing',       'Processing',       'Order is being prepared.',                      '#6366f1',  3, FALSE),
-    ('packed',           'Packed',           'Order is packed and ready for dispatch.',       '#8b5cf6',  4, FALSE),
-    ('shipped',          'Shipped',          'Order handed over to courier.',                 '#0ea5e9',  5, FALSE),
-    ('out_for_delivery', 'Out for Delivery', 'Courier is delivering the order.',              '#14b8a6',  6, FALSE),
-    ('delivered',        'Delivered',        'Order delivered to customer.',                  '#22c55e',  7, FALSE),
-    ('completed',        'Completed',        'Order fully completed and settled (incl. POS).','#10b981',  8, TRUE),
-    ('cancelled',        'Cancelled',        'Order was cancelled.',                          '#ef4444',  9, TRUE),
-    ('returned',         'Returned',         'Order items returned by customer.',             '#f97316', 10, TRUE),
-    ('refunded',         'Refunded',         'Order amount refunded to customer.',            '#64748b', 11, TRUE)
-ON CONFLICT (code) DO NOTHING;
-
--- =============================================================================
--- NOTE ON SUPABASE ROW LEVEL SECURITY (RLS)
--- =============================================================================
--- If you access these tables only from Next.js server routes using a Postgres
--- connection / service role key, keep RLS enabled with NO public anon policies
--- so the Supabase Data API cannot expose sensitive tables accidentally.
--- Enable RLS per table before exposing any table directly to the browser client.
-
--- Additional permissions for unified modules
-INSERT INTO permissions (module, action, code, name) VALUES
-    ('modules',      'manage', 'modules.manage',      'Manage Panel Modules'),
-    ('vouchers',     'manage', 'vouchers.manage',     'Manage Vouchers & Coupons'),
-    ('expenses',     'manage', 'expenses.manage',     'Manage Expenses'),
-    ('payrolls',     'manage', 'payrolls.manage',     'Manage Payrolls'),
-    ('designations', 'manage', 'designations.manage', 'Manage Designations'),
-    ('applications', 'manage', 'applications.manage', 'Manage Applications'),
-    ('returns',      'manage', 'returns.manage',      'Manage Returns'),
-    ('transfers',    'manage', 'transfers.manage',    'Manage Stock Transfers'),
-    ('tickets',      'manage', 'tickets.manage',      'Manage Support Tickets'),
-    ('contacts',     'manage', 'contacts.manage',     'Manage Contacts'),
-    ('reviews',      'manage', 'reviews.manage',      'Manage Reviews'),
-    ('live_chats',   'manage', 'live_chats.manage',   'Manage Live Chats'),
-    ('meta_chats',   'manage', 'meta_chats.manage',   'Manage Meta Chats'),
-    ('issues',       'manage', 'issues.manage',       'Manage Issues'),
-    ('notices',      'manage', 'notices.manage',      'Manage Notices'),
-    ('alerts',       'manage', 'alerts.manage',       'Manage Alerts'),
-    ('notes',        'manage', 'notes.manage',        'Manage Notes'),
-    ('mails',        'manage', 'mails.manage',        'Manage Mails'),
-    ('devices',      'manage', 'devices.manage',      'Manage Devices & Spam'),
-    ('cms',          'manage', 'cms.manage',          'Manage FAQs, Helps & CMS Pages'),
-    ('backups',      'manage', 'backups.manage',      'Manage Backups')
-ON CONFLICT (code) DO NOTHING;
-
--- Ensure Super Admin holds all permissions
-INSERT INTO admin_role_permissions (role_id, permission_id)
-SELECT r.id, p.id
-FROM admin_roles r
-CROSS JOIN permissions p
-WHERE r.slug = 'super_admin'
-ON CONFLICT DO NOTHING;
-
--- Seed Admin Modules linked to permissions
-INSERT INTO admin_modules (code, name, slug, group_name, route_path, permission_id, sort_order)
-SELECT v.code, v.name, v.slug, v.group_name, v.route_path, p.id, v.sort_order
-FROM (VALUES
-    ('admin_dashboard',       'Dashboard',       'dashboard',       'Overview',          '/admin',                 NULL,                  1),
-    ('admin_sale',            'POS Sale',        'sale',            'Overview',          '/admin/sale',            'pos.sale',            2),
-    ('admin_branches',        'Branches',        'branches',        'Overview',          '/admin/branches',        'branches.view',       3),
-    ('admin_alerts',          'Alerts',          'alerts',          'Overview',          '/admin/alerts',          'alerts.manage',       4),
-    ('admin_items',           'Items',           'items',           'Catalog & Stock',   '/admin/items',           'products.view',       10),
-    ('admin_category',        'Categories',      'category',        'Catalog & Stock',   '/admin/category',        'products.view',       11),
-    ('admin_brands',          'Brands',          'brands',          'Catalog & Stock',   '/admin/brands',          'products.view',       12),
-    ('admin_suppliers',       'Suppliers',       'suppliers',       'Catalog & Stock',   '/admin/suppliers',       'suppliers.manage',    14),
-    ('admin_purchases',       'Purchases',       'purchases',       'Catalog & Stock',   '/admin/purchases',       'purchases.view',      15),
-    ('admin_orders',          'Orders',          'orders',          'Sales & CRM',       '/admin/orders',          'orders.view',         20),
-    ('admin_payments',        'Payments',        'payments',        'Sales & CRM',       '/admin/payments',        'payments.manage',     21),
-    ('admin_vouchers',        'Vouchers',        'vouchers',        'Sales & CRM',       '/admin/vouchers',        'vouchers.manage',     22),
-    ('admin_customers',       'Customers',       'customers',       'Sales & CRM',       '/admin/customers',       'customers.view',      23),
-    ('admin_users',           'Users',           'users',           'Sales & CRM',       '/admin/users',           'customers.view',      24),
-    ('admin_expenses',        'Expenses',        'expenses',        'Finance & Equity',  '/admin/expenses',        'expenses.manage',     30),
-    ('admin_shares',          'Shares',          'shares',          'Finance & Equity',  '/admin/shares',          'shares.manage',       31),
-    ('admin_shareholders',    'Shareholders',    'shares-holders',  'Finance & Equity',  '/admin/shares-holders',  'shareholders.manage', 32),
-    ('admin_withdrawals',     'Withdrawals',     'withdrawals',     'Finance & Equity',  '/admin/withdrawals',     'withdrawals.manage',  33),
-    ('admin_reports',         'Reports',         'reports',         'Finance & Equity',  '/admin/reports',         'reports.view',        34),
-    ('admin_admins',          'Admins',          'admins',          'Team & Support',    '/admin/admins',          'admins.manage',       40),
-    ('admin_managers',        'Managers',        'managers',        'Team & Support',    '/admin/managers',        'managers.manage',     41),
-    ('admin_staffs',          'Staff',           'staffs',          'Team & Support',    '/admin/staffs',          'staff.manage',        42),
-    ('admin_tickets',         'Tickets',         'tickets',         'Team & Support',    '/admin/tickets',         'tickets.manage',      43),
-    ('admin_contacts',        'Contacts',        'contacts',        'Team & Support',    '/admin/contacts',        'contacts.manage',     44),
-    ('admin_live_chats',      'Live Chats',      'live-chats',      'Team & Support',    '/admin/live-chats',      'live_chats.manage',   45),
-    ('admin_meta_chats',      'Meta Chats',      'meta-chats',      'Team & Support',    '/admin/meta-chats',      'meta_chats.manage',   46),
-    ('admin_issues',          'Issues',          'issues',          'Team & Support',    '/admin/issues',          'issues.manage',       47),
-    ('admin_applications',    'Applications',    'applications',    'Team & Support',    '/admin/applications',    'applications.manage', 48),
-    ('admin_notices',         'Notices',         'notices',         'Team & Support',    '/admin/notices',         'notices.manage',      49),
-    ('admin_internal_notice', 'Internal Notice', 'internal-notice', 'Team & Support',    '/admin/internal-notice', 'notices.manage',      50),
-    ('admin_notes',           'Notes',           'notes',           'Team & Support',    '/admin/notes',           'notes.manage',        51),
-    ('admin_mails',           'Mails',           'mails',           'Team & Support',    '/admin/mails',           'mails.manage',        52),
-    ('admin_activity_logs',   'Activity Logs',   'activity-logs',   'System',            '/admin/activity-logs',   'logs.view',           60),
-    ('admin_login_logs',      'Login Logs',      'login-logs',      'System',            '/admin/login-logs',      'logs.view',           61),
-    ('admin_devices',         'Devices',         'devices',         'System',            '/admin/devices',         'devices.manage',      62),
-    ('admin_spam_devices',    'Spam Devices',    'spam-devices',    'System',            '/admin/spam-devices',    'devices.manage',      63),
-    ('admin_faqs',            'FAQs',            'faqs',            'System',            '/admin/faqs',            'cms.manage',          64),
-    ('admin_helps',           'Helps',           'helps',           'System',            '/admin/helps',           'cms.manage',          65),
-    ('admin_settings',        'Settings',        'settings',        'System',            '/admin/settings',        'settings.manage',     66),
-    ('admin_modules',         'Modules',         'modules',         'System',            '/admin/modules',         'modules.manage',      67),
-    ('admin_modules_mgmt',    'Admin Modules',   'admin-modules',   'System',            '/admin/admin-modules',   'modules.manage',      68),
-    ('manager_modules_mgmt',  'Manager Modules', 'manager-modules', 'System',            '/admin/manager-modules', 'modules.manage',      69),
-    ('staff_modules_mgmt',    'Staff Modules',   'staff-modules',   'System',            '/admin/staff-modules',   'modules.manage',      70),
-    ('admin_backup',          'Backup',          'backup',          'System',            '/admin/backup',          'backups.manage',      71),
-    ('admin_profile',         'Profile',         'profile',         'System',            '/admin/profile',         NULL,                  72)
-) AS v(code, name, slug, group_name, route_path, perm_code, sort_order)
-LEFT JOIN permissions p ON p.code = v.perm_code
-ON CONFLICT (code) DO UPDATE
-SET name = EXCLUDED.name, group_name = EXCLUDED.group_name, route_path = EXCLUDED.route_path,
-    permission_id = EXCLUDED.permission_id, sort_order = EXCLUDED.sort_order;
-
-INSERT INTO admin_module_permissions (module_id, permission_id)
-SELECT id, permission_id FROM admin_modules WHERE permission_id IS NOT NULL
-ON CONFLICT DO NOTHING;
-
--- Seed Manager Modules linked to permissions
-INSERT INTO manager_modules (code, name, slug, group_name, route_path, permission_id, sort_order)
-SELECT v.code, v.name, v.slug, v.group_name, v.route_path, p.id, v.sort_order
-FROM (VALUES
-    ('mgr_dashboard',       'Dashboard',       'dashboard',       'Branch Operations', '/manager',                 NULL,                1),
-    ('mgr_sale',            'POS Sale',        'sale',            'Branch Operations', '/manager/sale',            'pos.sale',          2),
-    ('mgr_orders',          'Orders',          'orders',          'Branch Operations', '/manager/orders',          'orders.view',       3),
-    ('mgr_customers',       'Customers',       'customers',       'Branch Operations', '/manager/customers',       'customers.view',    4),
-    ('mgr_users',           'Users',           'users',           'Branch Operations', '/manager/users',           'customers.view',    5),
-    ('mgr_items',           'Items',           'items',           'Inventory',         '/manager/items',           'products.view',     10),
-    ('mgr_category',        'Categories',      'category',        'Inventory',         '/manager/category',        'products.view',     11),
-    ('mgr_brands',          'Brands',          'brands',          'Inventory',         '/manager/brands',          'products.view',     12),
-    ('mgr_suppliers',       'Suppliers',       'suppliers',       'Inventory',         '/manager/suppliers',       'suppliers.manage',  14),
-    ('mgr_purchases',       'Purchases',       'purchases',       'Inventory',         '/manager/purchases',       'purchases.view',    15),
-    ('mgr_staffs',          'Staff',           'staffs',          'Team & Finance',    '/manager/staffs',          'staff.manage',      20),
-    ('mgr_payments',        'Payments',        'payments',        'Team & Finance',    '/manager/payments',        'payments.manage',   21),
-    ('mgr_expenses',        'Expenses',        'expenses',        'Team & Finance',    '/manager/expenses',        'expenses.manage',   22),
-    ('mgr_vouchers',        'Vouchers',        'vouchers',        'Team & Finance',    '/manager/vouchers',        'vouchers.manage',   23),
-    ('mgr_reports',         'Reports',         'reports',         'Team & Finance',    '/manager/reports',         'reports.view',      24),
-    ('mgr_tickets',         'Tickets',         'tickets',         'Comms & Profile',   '/manager/tickets',         'tickets.manage',    30),
-    ('mgr_contacts',        'Contacts',        'contacts',        'Comms & Profile',   '/manager/contacts',        'contacts.manage',   31),
-    ('mgr_live_chats',      'Live Chats',      'live-chats',      'Comms & Profile',   '/manager/live-chats',      'live_chats.manage', 32),
-    ('mgr_meta_chats',      'Meta Chats',      'meta-chats',      'Comms & Profile',   '/manager/meta-chats',      'meta_chats.manage', 33),
-    ('mgr_issues',          'Issues',          'issues',          'Comms & Profile',   '/manager/issues',          'issues.manage',     34),
-    ('mgr_notices',         'Notices',         'notices',         'Comms & Profile',   '/manager/notices',         'notices.manage',    35),
-    ('mgr_internal_notice', 'Internal Notice', 'internal-notice', 'Comms & Profile',   '/manager/internal-notice', 'notices.manage',    36),
-    ('mgr_notes',           'Notes',           'notes',           'Comms & Profile',   '/manager/notes',           'notes.manage',      37),
-    ('mgr_mails',           'Mails',           'mails',           'Comms & Profile',   '/manager/mails',           'mails.manage',      38),
-    ('mgr_login_logs',      'Login Logs',      'login-logs',      'Comms & Profile',   '/manager/login-logs',      'logs.view',         39),
-    ('mgr_devices',         'Devices',         'devices',         'Comms & Profile',   '/manager/devices',         'devices.manage',    40),
-    ('mgr_spam_devices',    'Spam Devices',    'spam-devices',    'Comms & Profile',   '/manager/spam-devices',    'devices.manage',    41),
-    ('mgr_profile',         'Profile',         'profile',         'Comms & Profile',   '/manager/profile',         NULL,                42)
-) AS v(code, name, slug, group_name, route_path, perm_code, sort_order)
-LEFT JOIN permissions p ON p.code = v.perm_code
-ON CONFLICT (code) DO UPDATE
-SET name = EXCLUDED.name, group_name = EXCLUDED.group_name, route_path = EXCLUDED.route_path,
-    permission_id = EXCLUDED.permission_id, sort_order = EXCLUDED.sort_order;
-
-INSERT INTO manager_module_permissions (module_id, permission_id)
-SELECT id, permission_id FROM manager_modules WHERE permission_id IS NOT NULL
-ON CONFLICT DO NOTHING;
-
--- Seed Staff Modules linked to permissions
-INSERT INTO staff_modules (code, name, slug, group_name, route_path, permission_id, sort_order)
-SELECT v.code, v.name, v.slug, v.group_name, v.route_path, p.id, v.sort_order
-FROM (VALUES
-    ('stf_dashboard',       'Dashboard',       'dashboard',       'Daily Work',        '/staff',                 NULL,                1),
-    ('stf_sale',            'POS Sale',        'sale',            'Daily Work',        '/staff/sale',            'pos.sale',          2),
-    ('stf_orders',          'Orders',          'orders',          'Daily Work',        '/staff/orders',          'orders.view',       3),
-    ('stf_customers',       'Customers',       'customers',       'Daily Work',        '/staff/customers',       'customers.view',    4),
-    ('stf_users',           'Users',           'users',           'Daily Work',        '/staff/users',           'customers.view',    5),
-    ('stf_items',           'Items',           'items',           'Inventory',         '/staff/items',           'products.view',     10),
-    ('stf_category',        'Categories',      'category',        'Inventory',         '/staff/category',        'products.view',     11),
-    ('stf_brands',          'Brands',          'brands',          'Inventory',         '/staff/brands',          'products.view',     12),
-    ('stf_suppliers',       'Suppliers',       'suppliers',       'Inventory',         '/staff/suppliers',       'suppliers.manage',  14),
-    ('stf_purchases',       'Purchases',       'purchases',       'Inventory',         '/staff/purchases',       'purchases.view',    15),
-    ('stf_payments',        'Payments',        'payments',        'Inventory',         '/staff/payments',        'payments.manage',   16),
-    ('stf_vouchers',        'Vouchers',        'vouchers',        'Inventory',         '/staff/vouchers',        'vouchers.manage',   17),
-    ('stf_reports',         'Reports',         'reports',         'Inventory',         '/staff/reports',         'reports.view',      18),
-    ('stf_tickets',         'Tickets',         'tickets',         'Support & Account', '/staff/tickets',         'tickets.manage',    20),
-    ('stf_contacts',        'Contacts',        'contacts',        'Support & Account', '/staff/contacts',        'contacts.manage',   21),
-    ('stf_live_chats',      'Live Chats',      'live-chats',      'Support & Account', '/staff/live-chats',      'live_chats.manage', 22),
-    ('stf_meta_chats',      'Meta Chats',      'meta-chats',      'Support & Account', '/staff/meta-chats',      'meta_chats.manage', 23),
-    ('stf_issues',          'Issues',          'issues',          'Support & Account', '/staff/issues',          'issues.manage',     24),
-    ('stf_notices',         'Notices',         'notices',         'Support & Account', '/staff/notices',         'notices.manage',    25),
-    ('stf_internal_notice', 'Internal Notice', 'internal-notice', 'Support & Account', '/staff/internal-notice', 'notices.manage',    26),
-    ('stf_notes',           'Notes',           'notes',           'Support & Account', '/staff/notes',           'notes.manage',      27),
-    ('stf_mails',           'Mails',           'mails',           'Support & Account', '/staff/mails',           'mails.manage',      28),
-    ('stf_login_logs',      'Login Logs',      'login-logs',      'Support & Account', '/staff/login-logs',      'logs.view',         29),
-    ('stf_devices',         'Devices',         'devices',         'Support & Account', '/staff/devices',         'devices.manage',    30),
-    ('stf_spam_devices',    'Spam Devices',    'spam-devices',    'Support & Account', '/staff/spam-devices',    'devices.manage',    31),
-    ('stf_profile',         'Profile',         'profile',         'Support & Account', '/staff/profile',         NULL,                32)
-) AS v(code, name, slug, group_name, route_path, perm_code, sort_order)
-LEFT JOIN permissions p ON p.code = v.perm_code
-ON CONFLICT (code) DO UPDATE
-SET name = EXCLUDED.name, group_name = EXCLUDED.group_name, route_path = EXCLUDED.route_path,
-    permission_id = EXCLUDED.permission_id, sort_order = EXCLUDED.sort_order;
-
-INSERT INTO staff_module_permissions (module_id, permission_id)
-SELECT id, permission_id FROM staff_modules WHERE permission_id IS NOT NULL
-ON CONFLICT DO NOTHING;
-
--- Default CMS pages
-INSERT INTO cms_pages (slug, title, content, is_published) VALUES
-    ('about-identity',   'Our Identity',       'Monihari — your trusted multi-branch online and offline marketplace.', TRUE),
-    ('about-mission',    'Our Mission',        'Delivering quality products fast and reliably across online and branch stores.', TRUE),
-    ('about-delivery',   'Delivery Policy',    'Standard and express delivery available across Bangladesh.', TRUE),
-    ('privacy-policy',   'Privacy Policy',     'We protect your personal data and never sell your information.', TRUE),
-    ('term-conditions',  'Terms & Conditions', 'Terms governing purchases, returns, and account usage on Monihari.', TRUE)
-ON CONFLICT (slug) DO NOTHING;
-
--- Default product units
-INSERT INTO product_units (name, slug, type) VALUES
-    ('Piece',      'piece',      'count'),
-    ('Dozen',      'dozen',      'count'),
-    ('Set',        'set',        'count'),
-    ('Pair',       'pair',       'count'),
-    ('Box',        'box',        'pack'),
-    ('Pack',       'pack',       'pack'),
-    ('Carton',     'carton',     'pack'),
-    ('Kilogram',   'kilogram',   'weight'),
-    ('Gram',       'gram',       'weight'),
-    ('Liter',      'liter',      'volume'),
-    ('Milliliter', 'milliliter', 'volume'),
-    ('Meter',      'meter',      'length')
-ON CONFLICT (slug) DO NOTHING;
