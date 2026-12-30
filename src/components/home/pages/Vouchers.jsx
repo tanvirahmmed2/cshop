@@ -18,7 +18,7 @@ export default function Vouchers({ vouchers = [] }) {
       ) : (
         <AutoSlider
           intervalMs={4200}
-          itemClassName="w-[260px] lg:w-[280px] shrink-0 snap-start"
+          itemClassName="w-[280px] lg:w-[300px] shrink-0 snap-start"
           gridClassName="grid grid-cols-1 sm:grid-cols-2 gap-3"
           ariaLabel="Active vouchers slider"
         >

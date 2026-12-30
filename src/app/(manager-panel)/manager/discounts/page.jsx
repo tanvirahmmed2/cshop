@@ -222,11 +222,11 @@ export default function ManagerDiscountsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="panel-page">
+      <div className="panel-header">
         <div>
           <h1 className="panel-title">Product Discounts</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Apply fixed or percentage discounts to one variant, multiple variants, or an entire category.</p>
+          <p className="panel-subtitle">Apply fixed or percentage discounts to one variant, multiple variants, or an entire category.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {selectedIds.length > 0 ? (
@@ -242,7 +242,7 @@ export default function ManagerDiscountsPage() {
                 type="button"
                 disabled={saving}
                 onClick={clearSelected}
-                className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--fg)] hover:border-[var(--primary)] cursor-pointer disabled:opacity-50"
+                className="magic-btn-secondary text-xs cursor-pointer disabled:opacity-50"
               >
                 Clear Selected
               </button>
@@ -259,22 +259,22 @@ export default function ManagerDiscountsPage() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="magic-card p-3.5">
-          <p className="text-xs text-[var(--fg-muted)]">Total variants</p>
-          <p className="text-lg font-medium text-[var(--fg)] mt-0.5">{meta.total_variants}</p>
+        <div className="panel-stat">
+          <p className="panel-stat-label">Total variants</p>
+          <p className="panel-stat-value">{meta.total_variants}</p>
         </div>
-        <div className="magic-card p-3.5">
-          <p className="text-xs text-[var(--fg-muted)]">Discounted variants</p>
-          <p className="text-lg font-medium text-[var(--primary)] mt-0.5">{meta.discounted_count}</p>
+        <div className="panel-stat">
+          <p className="panel-stat-label">Discounted variants</p>
+          <p className="panel-stat-value text-[var(--primary)]">{meta.discounted_count}</p>
         </div>
-        <div className="magic-card p-3.5">
-          <p className="text-xs text-[var(--fg-muted)]">Selected in table</p>
-          <p className="text-lg font-medium text-[var(--fg)] mt-0.5">{selectedIds.length}</p>
+        <div className="panel-stat">
+          <p className="panel-stat-label">Selected in table</p>
+          <p className="panel-stat-value">{selectedIds.length}</p>
         </div>
       </div>
 
       {formOpen ? (
-        <form onSubmit={handleApply} className="magic-card p-4 space-y-4">
+        <form onSubmit={handleApply} className="panel-card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
             <h2 className="text-sm font-medium text-[var(--fg)]">Apply or Clear Discount</h2>
             <div className="flex flex-wrap gap-1.5">
@@ -427,44 +427,44 @@ export default function ManagerDiscountsPage() {
         </form>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="panel-card grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
         <input
           type="search"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           placeholder="Search product, variant, or barcode..."
-          className="input-style max-w-xs"
+          className="input-style min-w-0"
         />
         <select
           value={categoryFilter}
           onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}
-          className="input-style max-w-[220px]"
+          className="input-style min-w-0"
         >
           <option value="">All categories</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
-        <label className="inline-flex items-center gap-2 text-xs text-[var(--fg-muted)] px-2 cursor-pointer">
+        <label className="inline-flex items-center gap-2 text-xs text-[var(--fg-muted)] px-1 cursor-pointer">
           <input
             type="checkbox"
             checked={onlyDiscounted}
             onChange={(e) => { setOnlyDiscounted(e.target.checked); setPage(1); }}
           />
-          Discounted only
+          Show discounted variants only
         </label>
       </div>
 
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {error ? <p className="panel-alert-error">{error}</p> : null}
 
-      <div className="magic-card overflow-x-auto">
-        <table className="table-style w-full">
+      <div className="panel-table-wrap">
+        <table className="panel-table">
           <thead>
             <tr>
-              <th className="w-9">
+              <th className="w-10">
                 <input type="checkbox" checked={allOnPageSelected} onChange={toggleAllOnPage} aria-label="Select all on page" />
               </th>
-              <th className="w-12">Image</th>
+              <th className="w-14">Image</th>
               <th>Product / Variant</th>
               <th>Category</th>
               <th>Selling price</th>
@@ -475,9 +475,9 @@ export default function ManagerDiscountsPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={8} className="py-8 text-center text-sm text-[var(--fg-muted)]">Loading...</td></tr>
+              <tr><td colSpan={8} className="panel-empty">Loading product variants...</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={8} className="py-8 text-center text-sm text-[var(--fg-muted)]">No product variants found.</td></tr>
+              <tr><td colSpan={8} className="panel-empty">No product variants found.</td></tr>
             ) : rows.map((row) => {
               const hasDisc = Number(row.discount || 0) > 0;
               return (
@@ -492,13 +492,13 @@ export default function ManagerDiscountsPage() {
                   </td>
                   <td>
                     {row.image_url ? (
-                      <img src={row.image_url} alt={row.product_name} className="h-9 w-9 rounded border border-[var(--border)] object-cover" />
+                      <img src={row.image_url} alt={row.product_name} className="h-9 w-9 rounded border border-[var(--border)] bg-[var(--bg)] object-contain" />
                     ) : (
                       <span className="text-xs text-[var(--fg-subtle)]">—</span>
                     )}
                   </td>
                   <td>
-                    <Link href={`/manager/items/${row.product_slug}`} className="text-sm font-medium hover:text-[var(--primary)] hover:underline">
+                    <Link href={`/manager/items/${row.product_slug}`} className="text-sm font-medium text-[var(--fg)] hover:text-[var(--primary)] hover:underline">
                       {row.product_name}
                     </Link>
                     <p className="text-xs text-[var(--fg-subtle)]">{row.variant_name}{row.barcode ? ` · ${row.barcode}` : ''}</p>
@@ -507,15 +507,13 @@ export default function ManagerDiscountsPage() {
                   <td className="text-sm whitespace-nowrap">৳{Number(row.selling_price || 0).toLocaleString()}</td>
                   <td className="text-xs whitespace-nowrap">
                     {hasDisc ? (
-                      <span className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[var(--secondary)]">
-                        {formatDiscountLabel(row)}
-                      </span>
+                      <span className="panel-badge">{formatDiscountLabel(row)}</span>
                     ) : (
                       <span className="text-[var(--fg-subtle)]">—</span>
                     )}
                   </td>
                   <td className="text-sm whitespace-nowrap">
-                    <span className={hasDisc ? 'text-[var(--primary)] font-medium' : ''}>
+                    <span className={hasDisc ? 'text-[var(--primary)] font-medium' : 'text-[var(--fg)]'}>
                       ৳{Number(row.final_price ?? row.selling_price ?? 0).toLocaleString()}
                     </span>
                   </td>
@@ -540,8 +538,8 @@ export default function ManagerDiscountsPage() {
         <div className="flex items-center justify-between text-xs text-[var(--fg-muted)]">
           <span>Page {page} of {meta.totalPages} ({meta.total} variants)</span>
           <div className="flex gap-2">
-            <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded border border-[var(--border)] px-2.5 py-1 disabled:opacity-40 cursor-pointer">Prev</button>
-            <button type="button" disabled={page >= meta.totalPages} onClick={() => setPage((p) => p + 1)} className="rounded border border-[var(--border)] px-2.5 py-1 disabled:opacity-40 cursor-pointer">Next</button>
+            <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="magic-btn-secondary px-3 py-1 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
+            <button type="button" disabled={page >= meta.totalPages} onClick={() => setPage((p) => p + 1)} className="magic-btn-secondary px-3 py-1 text-xs disabled:opacity-40 cursor-pointer">Next</button>
           </div>
         </div>
       ) : null}
