@@ -1,110 +1,239 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
+import { toast } from '@/components/ui/Toaster';
 
-export default function Page() {
+const EMPTY_FORM = {
+  supplier_id: '',
+  status_code: 'received',
+  reference_no: '',
+  paid_amount: '0',
+  account_target: 'branch',
+  branch_balance_id: '',
+  balance_id: '',
+  payment_method: 'cash',
+};
+
+const fmtMoney = (v) => `৳${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+
+export default function StaffPurchasesPage() {
   const [rows, setRows] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [variants, setVariants] = useState([]);
+  const [branchBalances, setBranchBalances] = useState([]);
+  const [balances, setBalances] = useState([]);
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [items, setItems] = useState([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
-      const res = await fetch(`/api/staff/purchases?page=${page}&limit=20&search=${encodeURIComponent(search)}`);
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setRows(Array.isArray(json.data) ? json.data : []);
-        setTotalPages(json.meta?.totalPages || 1);
+      const r = await fetch('/api/staff/purchases');
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) {
+        setRows(Array.isArray(j.data) ? j.data : []);
+        setSuppliers(Array.isArray(j.meta?.suppliers) ? j.meta.suppliers : []);
+        setVariants(Array.isArray(j.meta?.variants) ? j.meta.variants : []);
+        setBranchBalances(Array.isArray(j.meta?.branch_balances) ? j.meta.branch_balances : []);
+        setBalances(Array.isArray(j.meta?.balances) ? j.meta.balances : []);
       } else {
-        setRows([]);
-        setError(json.error || 'Could not load records.');
+        toast.error(j.error || 'Could not load purchases.');
       }
     } catch {
-      setError('Network error while loading data.');
+      toast.error('Network error while loading purchases.');
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, []);
 
   useEffect(() => {
-    load();
+    let active = true;
+    const t = setTimeout(() => { if (active) load(); }, 0);
+    return () => { active = false; clearTimeout(t); };
   }, [load]);
 
+  function closeForm() {
+    setForm(EMPTY_FORM);
+    setItems([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
+    setFormOpen(false);
+  }
+
+  const grandTotal = items.reduce((s, it) => s + Number(it.ordered_quantity || 0) * Number(it.unit_cost || 0), 0);
+  const selectedBalance = form.account_target === 'central'
+    ? (form.balance_id ? balances.find((b) => b.id === form.balance_id) : balances.find((b) => b.is_default) || balances[0])
+    : (form.branch_balance_id ? branchBalances.find((bb) => bb.id === form.branch_balance_id) : branchBalances[0]);
+  const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
+  const paidNum = Math.min(Number(form.paid_amount || 0), grandTotal > 0 ? grandTotal : Number(form.paid_amount || 0));
+  const insufficientBalance = paidNum > 0 && paidNum > availableBalance;
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (insufficientBalance) {
+      toast.error(`Insufficient balance. Available: ${fmtMoney(availableBalance)}`);
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await fetch('/api/staff/purchases', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...form,
+          paid_amount: Number(form.paid_amount || 0),
+          branch_balance_id: form.account_target === 'branch' ? (form.branch_balance_id || null) : null,
+          balance_id: form.account_target === 'central' ? (form.balance_id || null) : null,
+          items: items.map((i) => ({ ...i, ordered_quantity: Number(i.ordered_quantity), unit_cost: Number(i.unit_cost) })),
+        }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) {
+        toast.error(j.error || 'Could not create purchase.');
+        return;
+      }
+      toast.success('Purchase recorded.');
+      closeForm();
+      load();
+    } catch {
+      toast.error('Network error while saving purchase.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="panel-page">
+      <div className="panel-header">
         <div>
           <h1 className="panel-title">Purchases</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage purchases records.</p>
+          <p className="panel-subtitle">Create branch purchase orders guarded by available account balance.</p>
         </div>
-        
+        <button type="button" onClick={formOpen ? closeForm : () => setFormOpen(true)} className="magic-btn-primary cursor-pointer">
+          {formOpen ? 'Close' : '+ Create Purchase'}
+        </button>
       </div>
 
-      {error ? (
-        <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800">{error}</div>
-      ) : null}
+      {formOpen ? (
+        <form onSubmit={onSubmit} className="panel-card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+            <h2 className="text-sm font-medium">New branch purchase</h2>
+            <span className="text-xs text-[var(--fg-muted)]">Available balance: <span className="font-medium text-[var(--fg)]">{fmtMoney(availableBalance)}</span></span>
+          </div>
 
-      <div className="magic-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search purchases..."
-            className="input-style sm:max-w-xs"
-          />
-          <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
-            Refresh
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="panel-table">
-            <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
-              <tr>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">PO #</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Date</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Total</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Due</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Payment</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {loading ? (
-                <tr><td colSpan={5} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
-              ) : (
-                rows.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.purchase_number ?? '—'}</td>
-                    <td className="px-4 py-3 text-[var(--fg-muted)]">{row.purchase_date ? new Date(row.purchase_date).toLocaleDateString() : '—'}</td>
-                    <td className="px-4 py-3">৳{Number(row.total_amount || 0).toLocaleString()}</td>
-                    <td className="px-4 py-3">৳{Number(row.due_amount || 0).toLocaleString()}</td>
-                    <td className="px-4 py-3"><span className="capitalize">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3 text-xs text-[var(--fg-muted)]">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="magic-btn-secondary py-1 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="panel-label">Supplier *</label>
+              <select required value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className="input-style">
+                <option value="">Supplier *</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.company_name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="panel-label">Status</label>
+              <select value={form.status_code} onChange={(e) => setForm({ ...form, status_code: e.target.value })} className="input-style">
+                <option value="received">Received</option>
+                <option value="ordered">Ordered</option>
+                <option value="pending">Pending</option>
+              </select>
+            </div>
+            <div>
+              <label className="panel-label">Reference #</label>
+              <input value={form.reference_no} onChange={(e) => setForm({ ...form, reference_no: e.target.value })} placeholder="Invoice ref" className="input-style" />
+            </div>
+            <div>
+              <label className="panel-label">Pay from</label>
+              <select value={form.account_target} onChange={(e) => setForm({ ...form, account_target: e.target.value, branch_balance_id: '', balance_id: '' })} className="input-style">
+                <option value="branch">Branch balance</option>
+                <option value="central">Central account</option>
+              </select>
+            </div>
+            {form.account_target === 'branch' ? (
+              <div>
+                <label className="panel-label">Branch account</label>
+                <select value={form.branch_balance_id} onChange={(e) => setForm({ ...form, branch_balance_id: e.target.value })} className="input-style">
+                  <option value="">Default branch balance</option>
+                  {branchBalances.map((bb) => <option key={bb.id} value={bb.id}>{bb.branch_name} · {bb.currency} ({fmtMoney(bb.current_balance)})</option>)}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="panel-label">Central account</label>
+                <select value={form.balance_id} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
+                  <option value="">Default central account</option>
+                  {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
+                </select>
+              </div>
+            )}
+            <div>
+              <label className="panel-label">Paid amount (৳)</label>
+              <input type="number" step="0.01" min="0" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} className="input-style" />
+              {insufficientBalance ? <p className="text-[11px] text-rose-600 mt-1">Insufficient balance ({fmtMoney(availableBalance)} available).</p> : null}
             </div>
           </div>
-        ) : null}
+
+          <div className="space-y-2 border-t border-[var(--border)] pt-3">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-medium text-[var(--fg-muted)]">Product variants</span>
+              <button type="button" onClick={() => setItems((p) => [...p, { variant_id: '', ordered_quantity: 1, unit_cost: 0 }])} className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer">+ Add variant</button>
+            </div>
+            {items.map((it, i) => (
+              <div key={i} className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                <select required value={it.variant_id} onChange={(e) => { const v = variants.find((x) => x.variant_id === e.target.value); setItems((p) => p.map((x, idx) => idx === i ? { ...x, variant_id: e.target.value, unit_cost: v ? Number(v.cost_price || 0) : 0 } : x)); }} className="input-style md:col-span-2">
+                  <option value="">Select Product Variant *</option>
+                  {variants.map((v) => <option key={v.variant_id} value={v.variant_id}>{v.product_name} — {v.variant_name}</option>)}
+                </select>
+                <input required type="number" min="1" value={it.ordered_quantity} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, ordered_quantity: Number(e.target.value) } : x))} className="input-style" />
+                <input required type="number" step="0.01" min="0" value={it.unit_cost} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, unit_cost: Number(e.target.value) } : x))} className="input-style" />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
+            <span className="text-sm font-medium">Total: {fmtMoney(grandTotal)}</span>
+            <div className="flex gap-2">
+              <button type="button" onClick={closeForm} className="magic-btn-secondary cursor-pointer">Cancel</button>
+              <button type="submit" disabled={saving || insufficientBalance} className="magic-btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : 'Save Purchase'}
+              </button>
+            </div>
+          </div>
+        </form>
+      ) : null}
+
+      <div className="panel-table-wrap">
+        <table className="panel-table">
+          <thead>
+            <tr>
+              <th>PO #</th>
+              <th>Supplier</th>
+              <th>Date</th>
+              <th>Total</th>
+              <th>Due</th>
+              <th>Payment</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={6} className="panel-empty"><span className="loader loader-sm" /></td></tr>
+            ) : rows.length === 0 ? (
+              <tr><td colSpan={6} className="panel-empty">No purchases found.</td></tr>
+            ) : (
+              rows.map((row) => (
+                <tr key={row.id}>
+                  <td className="font-mono text-xs">{row.purchase_number}</td>
+                  <td>{row.supplier_name || '—'}</td>
+                  <td className="text-xs text-[var(--fg-muted)]">{row.purchase_date ? String(row.purchase_date).slice(0, 10) : '—'}</td>
+                  <td>{fmtMoney(row.total_amount)}</td>
+                  <td>{fmtMoney(row.due_amount)}</td>
+                  <td><span className="panel-badge capitalize">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );
 }
-

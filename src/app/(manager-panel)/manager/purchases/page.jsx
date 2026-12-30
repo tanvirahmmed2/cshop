@@ -1,64 +1,237 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from '@/components/ui/Toaster';
+
+const EMPTY_FORM = {
+  supplier_id: '',
+  status_code: 'received',
+  reference_no: '',
+  paid_amount: '0',
+  account_target: 'branch',
+  branch_balance_id: '',
+  balance_id: '',
+  payment_method: 'cash',
+};
+
+const fmtMoney = (v) => `৳${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 export default function ManagerPurchasesPage() {
   const [rows, setRows] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [variants, setVariants] = useState([]);
-  const [form, setForm] = useState({ supplier_id: '', status_code: 'received', reference_no: '', paid_amount: 0 });
+  const [branchBalances, setBranchBalances] = useState([]);
+  const [balances, setBalances] = useState([]);
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
   const [items, setItems] = useState([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await fetch('/api/manager/purchases');
-    const j = await r.json().catch(() => ({}));
-    if (r.ok && j.ok) { setRows(j.data || []); setSuppliers(j.meta?.suppliers || []); setVariants(j.meta?.variants || []); }
+    setLoading(true);
+    try {
+      const r = await fetch('/api/manager/purchases');
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) {
+        setRows(Array.isArray(j.data) ? j.data : []);
+        setSuppliers(Array.isArray(j.meta?.suppliers) ? j.meta.suppliers : []);
+        setVariants(Array.isArray(j.meta?.variants) ? j.meta.variants : []);
+        setBranchBalances(Array.isArray(j.meta?.branch_balances) ? j.meta.branch_balances : []);
+        setBalances(Array.isArray(j.meta?.balances) ? j.meta.balances : []);
+      } else {
+        toast.error(j.error || 'Could not load purchases.');
+      }
+    } catch {
+      toast.error('Network error while loading purchases.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
-  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    const t = setTimeout(() => { if (active) load(); }, 0);
+    return () => { active = false; clearTimeout(t); };
+  }, [load]);
+
+  function closeForm() {
+    setForm(EMPTY_FORM);
+    setItems([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
+    setFormOpen(false);
+  }
+
+  const grandTotal = items.reduce((s, it) => s + Number(it.ordered_quantity || 0) * Number(it.unit_cost || 0), 0);
+  const selectedBalance = form.account_target === 'central'
+    ? (form.balance_id ? balances.find((b) => b.id === form.balance_id) : balances.find((b) => b.is_default) || balances[0])
+    : (form.branch_balance_id ? branchBalances.find((bb) => bb.id === form.branch_balance_id) : branchBalances[0]);
+  const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
+  const paidNum = Math.min(Number(form.paid_amount || 0), grandTotal > 0 ? grandTotal : Number(form.paid_amount || 0));
+  const insufficientBalance = paidNum > 0 && paidNum > availableBalance;
 
   async function onSubmit(e) {
     e.preventDefault();
-    setError(''); setNotice('');
-    const r = await fetch('/api/manager/purchases', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...form, paid_amount: Number(form.paid_amount || 0), items: items.map((i) => ({ ...i, ordered_quantity: Number(i.ordered_quantity), unit_cost: Number(i.unit_cost) })) }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) { setError(j.error || 'Could not create purchase.'); return; }
-    setNotice('Purchase recorded and branch stock updated.');
-    setItems([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
-    load();
+    if (insufficientBalance) {
+      toast.error(`Insufficient balance. Available: ${fmtMoney(availableBalance)}`);
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await fetch('/api/manager/purchases', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...form,
+          paid_amount: Number(form.paid_amount || 0),
+          branch_balance_id: form.account_target === 'branch' ? (form.branch_balance_id || null) : null,
+          balance_id: form.account_target === 'central' ? (form.balance_id || null) : null,
+          items: items.map((i) => ({ ...i, ordered_quantity: Number(i.ordered_quantity), unit_cost: Number(i.unit_cost) })),
+        }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) {
+        toast.error(j.error || 'Could not create purchase.');
+        return;
+      }
+      toast.success('Purchase recorded.');
+      closeForm();
+      load();
+    } catch {
+      toast.error('Network error while saving purchase.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <div className="space-y-5 w-full">
-      <h1 className="panel-title">Branch Purchases</h1>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
-      <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <select required value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className="input-style min-w-0"><option value="">Supplier *</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.company_name}</option>)}</select>
-          <select value={form.status_code} onChange={(e) => setForm({ ...form, status_code: e.target.value })} className="input-style min-w-0"><option value="received">Received</option><option value="ordered">Ordered</option><option value="pending">Pending</option></select>
-          <input type="number" step="0.01" placeholder="Paid Amount" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: Number(e.target.value) })} className="input-style min-w-0" />
+    <div className="panel-page">
+      <div className="panel-header">
+        <div>
+          <h1 className="panel-title">Branch Purchases</h1>
+          <p className="panel-subtitle">Create branch purchase orders guarded by available account balance.</p>
         </div>
-        {items.map((it, i) => (
-          <div key={i} className="grid grid-cols-1 md:grid-cols-4 gap-2">
-            <select required value={it.variant_id} onChange={(e) => { const v = variants.find((x) => x.variant_id === e.target.value); setItems((p) => p.map((x, idx) => idx === i ? { ...x, variant_id: e.target.value, unit_cost: v ? Number(v.cost_price || 0) : 0 } : x)); }} className="input-style min-w-0 md:col-span-2"><option value="">Select Product Variant *</option>{variants.map((v) => <option key={v.variant_id} value={v.variant_id}>{v.product_name} — {v.variant_name} ({v.sku})</option>)}</select>
-            <input required type="number" min="1" value={it.ordered_quantity} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, ordered_quantity: Number(e.target.value) } : x))} className="input-style min-w-0" />
-            <input required type="number" step="0.01" value={it.unit_cost} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, unit_cost: Number(e.target.value) } : x))} className="input-style min-w-0" />
+        <button type="button" onClick={formOpen ? closeForm : () => setFormOpen(true)} className="magic-btn-primary cursor-pointer">
+          {formOpen ? 'Close' : '+ Create Purchase'}
+        </button>
+      </div>
+
+      {formOpen ? (
+        <form onSubmit={onSubmit} className="panel-card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+            <h2 className="text-sm font-medium">New branch purchase</h2>
+            <span className="text-xs text-[var(--fg-muted)]">Available balance: <span className="font-medium text-[var(--fg)]">{fmtMoney(availableBalance)}</span></span>
           </div>
-        ))}
-        <div className="flex justify-between">
-          <button type="button" onClick={() => setItems((p) => [...p, { variant_id: '', ordered_quantity: 1, unit_cost: 0 }])} className="magic-btn-secondary cursor-pointer">+ Add Variant</button>
-          <button type="submit" className="magic-btn-primary cursor-pointer">Save Purchase</button>
-        </div>
-      </form>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="panel-label">Supplier *</label>
+              <select required value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })} className="input-style">
+                <option value="">Supplier *</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.company_name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="panel-label">Status</label>
+              <select value={form.status_code} onChange={(e) => setForm({ ...form, status_code: e.target.value })} className="input-style">
+                <option value="received">Received</option>
+                <option value="ordered">Ordered</option>
+                <option value="pending">Pending</option>
+              </select>
+            </div>
+            <div>
+              <label className="panel-label">Reference #</label>
+              <input value={form.reference_no} onChange={(e) => setForm({ ...form, reference_no: e.target.value })} placeholder="Invoice ref" className="input-style" />
+            </div>
+            <div>
+              <label className="panel-label">Pay from</label>
+              <select value={form.account_target} onChange={(e) => setForm({ ...form, account_target: e.target.value, branch_balance_id: '', balance_id: '' })} className="input-style">
+                <option value="branch">Branch balance</option>
+                <option value="central">Central account</option>
+              </select>
+            </div>
+            {form.account_target === 'branch' ? (
+              <div>
+                <label className="panel-label">Branch account</label>
+                <select value={form.branch_balance_id} onChange={(e) => setForm({ ...form, branch_balance_id: e.target.value })} className="input-style">
+                  <option value="">Default branch balance</option>
+                  {branchBalances.map((bb) => <option key={bb.id} value={bb.id}>{bb.branch_name} · {bb.currency} ({fmtMoney(bb.current_balance)})</option>)}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="panel-label">Central account</label>
+                <select value={form.balance_id} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
+                  <option value="">Default central account</option>
+                  {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
+                </select>
+              </div>
+            )}
+            <div>
+              <label className="panel-label">Paid amount (৳)</label>
+              <input type="number" step="0.01" min="0" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} className="input-style" />
+              {insufficientBalance ? <p className="text-[11px] text-rose-600 mt-1">Insufficient balance ({fmtMoney(availableBalance)} available).</p> : null}
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-[var(--border)] pt-3">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-medium text-[var(--fg-muted)]">Product variants</span>
+              <button type="button" onClick={() => setItems((p) => [...p, { variant_id: '', ordered_quantity: 1, unit_cost: 0 }])} className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer">+ Add variant</button>
+            </div>
+            {items.map((it, i) => (
+              <div key={i} className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                <select required value={it.variant_id} onChange={(e) => { const v = variants.find((x) => x.variant_id === e.target.value); setItems((p) => p.map((x, idx) => idx === i ? { ...x, variant_id: e.target.value, unit_cost: v ? Number(v.cost_price || 0) : 0 } : x)); }} className="input-style md:col-span-2">
+                  <option value="">Select Product Variant *</option>
+                  {variants.map((v) => <option key={v.variant_id} value={v.variant_id}>{v.product_name} — {v.variant_name}</option>)}
+                </select>
+                <input required type="number" min="1" value={it.ordered_quantity} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, ordered_quantity: Number(e.target.value) } : x))} className="input-style" />
+                <input required type="number" step="0.01" min="0" value={it.unit_cost} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, unit_cost: Number(e.target.value) } : x))} className="input-style" />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
+            <span className="text-sm font-medium">Total: {fmtMoney(grandTotal)}</span>
+            <div className="flex gap-2">
+              <button type="button" onClick={closeForm} className="magic-btn-secondary cursor-pointer">Cancel</button>
+              <button type="submit" disabled={saving || insufficientBalance} className="magic-btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : 'Save Purchase'}
+              </button>
+            </div>
+          </div>
+        </form>
+      ) : null}
+
       <div className="panel-table-wrap">
         <table className="panel-table">
-          <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]"><tr><th className="px-4 py-3">Purchase #</th><th className="px-4 py-3">Supplier</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Due</th></tr></thead>
-          <tbody className="divide-y divide-[var(--border)]">{rows.map((p) => (<tr key={p.id}><td className="px-4 py-2.5 font-mono text-xs">{p.purchase_number}</td><td className="px-4 py-2.5">{p.supplier_name}</td><td className="px-4 py-2.5 text-xs">{p.status_name}</td><td className="px-4 py-2.5">৳{Number(p.total_amount).toFixed(2)}</td><td className="px-4 py-2.5">৳{Number(p.due_amount).toFixed(2)}</td></tr>))}</tbody>
+          <thead>
+            <tr>
+              <th>Purchase #</th>
+              <th>Supplier</th>
+              <th>Status</th>
+              <th>Total</th>
+              <th>Paid</th>
+              <th>Due</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={6} className="panel-empty"><span className="loader loader-sm" /></td></tr>
+            ) : rows.length === 0 ? (
+              <tr><td colSpan={6} className="panel-empty">No purchases found.</td></tr>
+            ) : (
+              rows.map((p) => (
+                <tr key={p.id}>
+                  <td className="font-mono text-xs">{p.purchase_number}</td>
+                  <td>{p.supplier_name || '—'}</td>
+                  <td><span className="panel-badge">{p.status_name || '—'}</span></td>
+                  <td>{fmtMoney(p.total_amount)}</td>
+                  <td>{fmtMoney(p.paid_amount)}</td>
+                  <td>{fmtMoney(p.due_amount)}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
         </table>
       </div>
     </div>

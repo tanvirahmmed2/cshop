@@ -13,7 +13,6 @@ const createSchema = z.object({
   phone: z.string().trim().max(30).optional().or(z.literal('')),
   national_id: z.string().trim().max(50).optional().or(z.literal('')),
   address: z.string().trim().max(1000).optional().or(z.literal('')),
-  ownership_percentage: z.coerce.number().min(0).max(100).default(0),
   joined_date: z.string().trim().optional().or(z.literal('')),
   status: z.enum(['active', 'inactive', 'exited']).default('active'),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
@@ -22,6 +21,34 @@ const createSchema = z.object({
 const patchSchema = createSchema.partial().extend({
   id: z.string().uuid(),
 });
+
+const COMPUTED_SHAREHOLDERS_CTE = `
+  WITH sh_pct AS (
+    SELECT shareholder_id,
+           COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
+    FROM shares
+    GROUP BY shareholder_id
+  ),
+  sh_inv AS (
+    SELECT shareholder_id,
+           COALESCE(SUM(amount), 0)::numeric(16,2) AS total_invested
+    FROM investments
+    GROUP BY shareholder_id
+  ),
+  sh_prf AS (
+    SELECT shareholder_id,
+           COALESCE(SUM(allocated_amount) FILTER (WHERE status IN ('credited', 'reinvested', 'withdrawn')), 0)::numeric(16,2) AS total_profit_earned
+    FROM profit_allocations
+    GROUP BY shareholder_id
+  ),
+  sh_wdr AS (
+    SELECT shareholder_id,
+           COALESCE(SUM(amount) FILTER (WHERE status = 'completed'), 0)::numeric(16,2) AS total_withdrawn
+    FROM withdrawals
+    WHERE shareholder_id IS NOT NULL
+    GROUP BY shareholder_id
+  )
+`;
 
 export async function GET(request) {
   try {
@@ -32,39 +59,55 @@ export async function GET(request) {
     const search = (sp.get('search') || '').trim();
     const status = (sp.get('status') || '').trim();
 
-    const clauses = ['deleted_at IS NULL'];
+    const clauses = ['sh.deleted_at IS NULL'];
     const params = [];
     if (search) {
       params.push(`%${search}%`);
       const i = params.length;
-      clauses.push(`(shareholder_code ILIKE $${i} OR full_name ILIKE $${i} OR COALESCE(email, '') ILIKE $${i} OR COALESCE(phone, '') ILIKE $${i})`);
+      clauses.push(`(sh.shareholder_code ILIKE $${i} OR sh.full_name ILIKE $${i} OR COALESCE(sh.email, '') ILIKE $${i} OR COALESCE(sh.phone, '') ILIKE $${i})`);
     }
     if (status) {
       params.push(status);
-      clauses.push(`status = $${params.length}`);
+      clauses.push(`sh.status = $${params.length}`);
     }
 
     const whereSql = `WHERE ${clauses.join(' AND ')}`;
     const [rowsRes, summaryRes] = await Promise.all([
       query(
-        `SELECT id, shareholder_code, full_name, email, phone, national_id, address,
-                total_shares, ownership_percentage, total_invested, total_withdrawn,
-                total_profit_earned, current_equity_balance, joined_date, status, notes,
-                created_at, updated_at
-         FROM shareholders
+        `${COMPUTED_SHAREHOLDERS_CTE}
+         SELECT sh.id, sh.shareholder_code, sh.full_name, sh.email, sh.phone, sh.national_id, sh.address,
+                sh.bank_details, sh.joined_date, sh.status, sh.notes, sh.created_at, sh.updated_at,
+                COALESCE(p.ownership_percentage, 0)::numeric(7,4) AS ownership_percentage,
+                COALESCE(i.total_invested, 0)::numeric(16,2) AS total_invested,
+                COALESCE(pr.total_profit_earned, 0)::numeric(16,2) AS total_profit_earned,
+                COALESCE(w.total_withdrawn, 0)::numeric(16,2) AS total_withdrawn,
+                GREATEST(COALESCE(pr.total_profit_earned, 0) - COALESCE(w.total_withdrawn, 0), 0)::numeric(16,2) AS available_profit,
+                (COALESCE(i.total_invested, 0) + COALESCE(pr.total_profit_earned, 0) - COALESCE(w.total_withdrawn, 0))::numeric(16,2) AS current_equity_balance
+         FROM shareholders sh
+         LEFT JOIN sh_pct p ON p.shareholder_id = sh.id
+         LEFT JOIN sh_inv i ON i.shareholder_id = sh.id
+         LEFT JOIN sh_prf pr ON pr.shareholder_id = sh.id
+         LEFT JOIN sh_wdr w ON w.shareholder_id = sh.id
          ${whereSql}
-         ORDER BY ownership_percentage DESC, full_name ASC`,
+         ORDER BY COALESCE(p.ownership_percentage, 0) DESC, sh.full_name ASC`,
         params
       ),
       query(
-        `SELECT COUNT(*)::int AS total_shareholders,
-                COUNT(*) FILTER (WHERE status = 'active')::int AS active_shareholders,
-                COALESCE(SUM(ownership_percentage) FILTER (WHERE status = 'active'), 0)::numeric(7,2) AS total_ownership,
-                COALESCE(SUM(total_invested), 0)::numeric(16,2) AS total_invested,
-                COALESCE(SUM(total_withdrawn), 0)::numeric(16,2) AS total_withdrawn,
-                COALESCE(SUM(current_equity_balance), 0)::numeric(16,2) AS total_equity
-         FROM shareholders
-         WHERE deleted_at IS NULL`
+        `${COMPUTED_SHAREHOLDERS_CTE}
+         SELECT COUNT(*)::int AS total_shareholders,
+                COUNT(*) FILTER (WHERE sh.status = 'active')::int AS active_shareholders,
+                COALESCE(SUM(COALESCE(p.ownership_percentage, 0)) FILTER (WHERE sh.status = 'active'), 0)::numeric(7,4) AS total_ownership,
+                GREATEST(100 - COALESCE(SUM(COALESCE(p.ownership_percentage, 0)) FILTER (WHERE sh.status = 'active'), 0), 0)::numeric(7,4) AS remaining_ownership,
+                COALESCE(SUM(COALESCE(i.total_invested, 0)), 0)::numeric(16,2) AS total_invested,
+                COALESCE(SUM(COALESCE(pr.total_profit_earned, 0)), 0)::numeric(16,2) AS total_profit_earned,
+                COALESCE(SUM(COALESCE(w.total_withdrawn, 0)), 0)::numeric(16,2) AS total_withdrawn,
+                COALESCE(SUM(COALESCE(i.total_invested, 0) + COALESCE(pr.total_profit_earned, 0) - COALESCE(w.total_withdrawn, 0)), 0)::numeric(16,2) AS total_equity
+         FROM shareholders sh
+         LEFT JOIN sh_pct p ON p.shareholder_id = sh.id
+         LEFT JOIN sh_inv i ON i.shareholder_id = sh.id
+         LEFT JOIN sh_prf pr ON pr.shareholder_id = sh.id
+         LEFT JOIN sh_wdr w ON w.shareholder_id = sh.id
+         WHERE sh.deleted_at IS NULL`
       ),
     ]);
 
@@ -94,8 +137,8 @@ export async function POST(request) {
 
     const res = await query(
       `INSERT INTO shareholders
-         (shareholder_code, full_name, email, phone, national_id, address, ownership_percentage, joined_date, status, notes, created_by, created_by_type)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,$11,'admin')
+         (shareholder_code, full_name, email, phone, national_id, address, joined_date, status, notes, created_by, created_by_type)
+       VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8,$9,$10,'admin')
        RETURNING *`,
       [
         makeCode('SH'),
@@ -104,13 +147,13 @@ export async function POST(request) {
         d.phone || null,
         d.national_id || null,
         d.address || null,
-        d.ownership_percentage,
         d.joined_date || null,
         d.status,
         d.notes || null,
         auth.admin.id,
       ]
     );
+
     await logAdminActivity({ account: auth.admin, module: 'shares-holders', action: 'create', entityType: 'shareholders', entityId: res.rows[0].id, request });
     return NextResponse.json({ ok: true, message: 'Shareholder added.', data: res.rows[0] }, { status: 201 });
   } catch (err) {
@@ -143,7 +186,6 @@ export async function PATCH(request) {
     if (d.phone !== undefined) push('phone', d.phone || null);
     if (d.national_id !== undefined) push('national_id', d.national_id || null);
     if (d.address !== undefined) push('address', d.address || null);
-    if (d.ownership_percentage !== undefined) push('ownership_percentage', d.ownership_percentage);
     if (d.joined_date !== undefined && d.joined_date) push('joined_date', d.joined_date, '::date');
     if (d.status !== undefined) push('status', d.status);
     if (d.notes !== undefined) push('notes', d.notes || null);

@@ -10,15 +10,18 @@ function makeCode(prefix) {
 const VALID_CATEGORIES = ['general', 'management', 'salary', 'utility', 'rent', 'marketing', 'logistics', 'maintenance', 'tax', 'other'];
 
 const schema = z.object({
-  branch_id: z.string().uuid().optional(),
-  supplier_id: z.string().uuid().nullable().optional(),
+  branch_id: z.string().uuid().optional().or(z.literal('')),
+  supplier_id: z.string().uuid().nullable().optional().or(z.literal('')),
   category: z.enum(VALID_CATEGORIES).default('general'),
   title: z.string().trim().min(2).max(200),
   description: z.string().trim().max(2000).optional().or(z.literal('')),
   amount: z.coerce.number().positive(),
   paid_amount: z.coerce.number().min(0).optional(),
+  account_target: z.enum(['branch', 'central']).default('branch'),
+  branch_balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
+  balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
   payment_method: z.enum(['cash', 'card', 'bank_transfer', 'mobile_banking', 'bkash', 'nagad', 'rocket', 'check', 'other']).default('cash'),
-  expense_date: z.string().optional(),
+  expense_date: z.string().optional().or(z.literal('')),
 });
 
 export async function GET(request) {
@@ -32,7 +35,7 @@ export async function GET(request) {
       params.push(category);
       clauses.push(`e.category = $${params.length}`);
     }
-    const [rowsRes, branchesRes] = await Promise.all([
+    const [rowsRes, branchesRes, balancesRes, bbRes] = await Promise.all([
       query(
         `SELECT e.id, e.expense_number, e.branch_id, b.name AS branch_name, e.supplier_id, s.company_name AS supplier_name,
                 e.category, e.title, e.description, e.amount, e.paid_amount, e.currency, e.expense_date, e.status, e.created_at
@@ -43,9 +46,19 @@ export async function GET(request) {
          ORDER BY e.expense_date DESC, e.created_at DESC LIMIT 100`,
         params
       ),
-      query(`SELECT id, name FROM branches WHERE deleted_at IS NULL ORDER BY name ASC`),
+      query(`SELECT id, code, name FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY is_main DESC, name ASC`),
+      query(`SELECT id, code, name, currency, current_balance, is_default FROM balances WHERE is_active = TRUE ORDER BY is_default DESC, name ASC`),
+      query(`SELECT bb.id, bb.branch_id, b.name AS branch_name, bb.currency, bb.current_balance FROM branch_balances bb LEFT JOIN branches b ON b.id = bb.branch_id WHERE bb.is_active = TRUE ORDER BY b.name ASC`),
     ]);
-    return NextResponse.json({ ok: true, data: rowsRes.rows, meta: { branches: branchesRes.rows } });
+    return NextResponse.json({
+      ok: true,
+      data: rowsRes.rows,
+      meta: {
+        branches: branchesRes.rows,
+        balances: balancesRes.rows,
+        branch_balances: bbRes.rows,
+      },
+    });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
@@ -72,6 +85,41 @@ export async function POST(request) {
     const status = paid >= d.amount ? 'paid' : paid > 0 ? 'partially_paid' : 'approved';
 
     const expense = await withTransaction(async (client) => {
+      // STRICT BALANCE GUARD BEFORE ANY COMMIT
+      let targetBranchBal = null;
+      let targetCentralBal = null;
+      if (paid > 0) {
+        if (d.account_target === 'central' || (!d.branch_balance_id && d.balance_id)) {
+          const balRes = d.balance_id
+            ? await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [d.balance_id])
+            : await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`);
+          targetCentralBal = balRes.rows[0] || null;
+        } else {
+          const bbRes = d.branch_balance_id
+            ? await client.query(`SELECT id, current_balance FROM branch_balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [d.branch_balance_id])
+            : await client.query(`SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`, [branchId]);
+          targetBranchBal = bbRes.rows[0] || null;
+          if (!targetBranchBal) {
+            targetCentralBal = (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null;
+          }
+        }
+        const activeBal = targetBranchBal || targetCentralBal;
+        if (!activeBal) {
+          const err = new Error('No active balance account found to pay this expense.');
+          err.status = 400;
+          err.code = 'INSUFFICIENT_BALANCE';
+          throw err;
+        }
+        const avail = Number(activeBal.current_balance || 0);
+        if (paid > avail) {
+          const err = new Error(`Insufficient balance. Available: ৳${avail.toFixed(2)}, Required: ৳${paid.toFixed(2)}.`);
+          err.status = 400;
+          err.code = 'INSUFFICIENT_BALANCE';
+          err.available_balance = avail;
+          throw err;
+        }
+      }
+
       const eRes = await client.query(
         `INSERT INTO expenses (expense_number, branch_id, supplier_id, category, title, description, amount, paid_amount, expense_date, status, created_by, created_by_type, approved_by, approved_by_type, approved_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::date, CURRENT_DATE),$10,$11,'admin',$11,'admin',NOW())
@@ -81,45 +129,40 @@ export async function POST(request) {
       const exp = eRes.rows[0];
 
       if (paid > 0) {
-        const bbRes = await client.query(
-          `SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`,
-          [branchId]
-        );
-        const bb = bbRes.rows[0] || null;
-        const bal = !bb
-          ? (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null
-          : null;
-
         const payRes = await client.query(
           `INSERT INTO expense_payments (payment_number, expense_id, branch_id, balance_id, branch_balance_id, payment_method, amount, status, paid_by, paid_by_type)
            VALUES ($1,$2,$3,$4,$5,$6,$7,'completed',$8,'admin') RETURNING id`,
-          [makeCode('EPAY'), exp.id, branchId, bal?.id || null, bb?.id || null, d.payment_method, paid, auth.admin.id]
+          [makeCode('EPAY'), exp.id, branchId, targetCentralBal?.id || null, targetBranchBal?.id || null, d.payment_method, paid, auth.admin.id]
         );
-        if (bb) {
-          const before = Number(bb.current_balance);
-          const after = before - paid;
-          await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
+        if (targetBranchBal) {
+          const before = Number(targetBranchBal.current_balance);
+          const after = Number((before - paid).toFixed(2));
+          await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetBranchBal.id]);
           await client.query(
-            `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
-            [makeCode('ETXN'), exp.id, payRes.rows[0].id, branchId, bb.id, paid, before, after, exp.title, auth.admin.id]
+            `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10::jsonb,$11,'admin')`,
+            [makeCode('ETXN'), exp.id, payRes.rows[0].id, branchId, targetBranchBal.id, paid, before, after, exp.title, JSON.stringify({ expense_number: exp.expense_number, category: exp.category }), auth.admin.id]
           );
-        } else if (bal) {
-          const before = Number(bal.current_balance);
-          const after = before - paid;
-          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bal.id]);
+        } else {
+          const before = Number(targetCentralBal.current_balance);
+          const after = Number((before - paid).toFixed(2));
+          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetCentralBal.id]);
           await client.query(
-            `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
-            [makeCode('ETXN'), exp.id, payRes.rows[0].id, branchId, bal.id, paid, before, after, exp.title, auth.admin.id]
+            `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10::jsonb,$11,'admin')`,
+            [makeCode('ETXN'), exp.id, payRes.rows[0].id, branchId, targetCentralBal.id, paid, before, after, exp.title, JSON.stringify({ expense_number: exp.expense_number, category: exp.category }), auth.admin.id]
           );
         }
       }
       return exp;
     });
+
     await logAdminActivity({ account: auth.admin, branchId, module: 'expenses', action: 'create', entityType: 'expenses', entityId: expense.id, request });
-    return NextResponse.json({ ok: true, data: expense }, { status: 201 });
+    return NextResponse.json({ ok: true, message: 'Expense recorded.', data: expense }, { status: 201 });
   } catch (err) {
+    if (err?.status) {
+      return NextResponse.json({ ok: false, code: err.code, available_balance: err.available_balance, error: err.message }, { status: err.status });
+    }
     return NextResponse.json({ ok: false, error: err.message || 'Internal server error.' }, { status: 500 });
   }
 }

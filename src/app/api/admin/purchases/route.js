@@ -18,6 +18,9 @@ const createSchema = z.object({
   tax_amount: z.coerce.number().min(0).default(0),
   shipping_cost: z.coerce.number().min(0).default(0),
   paid_amount: z.coerce.number().min(0).default(0),
+  account_target: z.enum(['central', 'branch']).default('branch'),
+  balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
+  branch_balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
   payment_method: z.enum(['cash', 'card', 'bank_transfer', 'mobile_banking', 'bkash', 'nagad', 'rocket', 'check', 'other']).default('cash'),
   notes: z.string().trim().max(2000).optional().or(z.literal('')),
   items: z.array(z.object({
@@ -51,7 +54,7 @@ export async function GET(request) {
     if (branchId) { params.push(branchId); clauses.push(`pu.branch_id = $${params.length}`); }
 
     const whereSql = clauses.join(' AND ');
-    const [countRes, rowsRes, branchesRes, suppliersRes, variantsRes] = await Promise.all([
+    const [countRes, rowsRes, branchesRes, suppliersRes, variantsRes, balancesRes, branchBalancesRes] = await Promise.all([
       query(`SELECT COUNT(*)::int AS total FROM purchases pu LEFT JOIN suppliers s ON s.id = pu.supplier_id WHERE ${whereSql}`, params),
       query(
         `SELECT pu.id, pu.purchase_number, pu.reference_no, pu.branch_id, b.name AS branch_name,
@@ -76,6 +79,8 @@ export async function GET(request) {
          WHERE pv.deleted_at IS NULL AND p.deleted_at IS NULL
          ORDER BY p.name ASC, pv.is_default DESC`
       ),
+      query(`SELECT id, code, name, currency, current_balance, is_default FROM balances WHERE is_active = TRUE ORDER BY is_default DESC, name ASC`),
+      query(`SELECT bb.id, bb.branch_id, b.name AS branch_name, bb.currency, bb.current_balance FROM branch_balances bb LEFT JOIN branches b ON b.id = bb.branch_id WHERE bb.is_active = TRUE ORDER BY b.name ASC`),
     ]);
 
     const total = countRes.rows[0]?.total || 0;
@@ -87,6 +92,8 @@ export async function GET(request) {
         branches: branchesRes.rows,
         suppliers: suppliersRes.rows,
         variants: variantsRes.rows,
+        balances: balancesRes.rows,
+        branch_balances: branchBalancesRes.rows,
       },
     });
   } catch (err) {
@@ -109,7 +116,11 @@ export async function POST(request) {
     const created = await withTransaction(async (client) => {
       const stRes = await client.query(`SELECT id FROM purchase_statuses WHERE code = $1 LIMIT 1`, [d.status_code]);
       const statusId = stRes.rows[0]?.id;
-      if (!statusId) throw new Error(`Purchase status '${d.status_code}' not found.`);
+      if (!statusId) {
+        const err = new Error(`Purchase status '${d.status_code}' not found.`);
+        err.status = 400;
+        throw err;
+      }
 
       let subtotal = 0;
       const prepared = [];
@@ -119,9 +130,17 @@ export async function POST(request) {
           [item.variant_id]
         );
         const variant = vRes.rows[0];
-        if (!variant) throw new Error(`Variant not found: ${item.variant_id}`);
+        if (!variant) {
+          const err = new Error(`Variant not found: ${item.variant_id}`);
+          err.status = 400;
+          throw err;
+        }
         const qty = Number(item.quantity ?? item.ordered_quantity ?? 0);
-        if (qty <= 0) throw new Error('Item quantity must be positive.');
+        if (qty <= 0) {
+          const err = new Error('Item quantity must be positive.');
+          err.status = 422;
+          throw err;
+        }
         const receivedQty = d.status_code === 'received'
           ? (item.received_quantity ?? qty)
           : (item.received_quantity ?? 0);
@@ -132,6 +151,44 @@ export async function POST(request) {
 
       const totalAmount = Math.max(subtotal - d.discount_amount + d.tax_amount + d.shipping_cost, 0);
       const appliedPaid = Math.min(d.paid_amount, totalAmount);
+
+      // STRICT BALANCE GUARD BEFORE ANY COMMIT
+      let targetBranchBal = null;
+      let targetCentralBal = null;
+      if (appliedPaid > 0) {
+        if (d.account_target === 'central' || (!d.branch_balance_id && d.balance_id)) {
+          const balRes = d.balance_id
+            ? await client.query(`SELECT id, name, current_balance FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [d.balance_id])
+            : await client.query(`SELECT id, name, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`);
+          targetCentralBal = balRes.rows[0] || null;
+        } else {
+          const bbRes = d.branch_balance_id
+            ? await client.query(`SELECT id, current_balance FROM branch_balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [d.branch_balance_id])
+            : await client.query(`SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`, [d.branch_id]);
+          targetBranchBal = bbRes.rows[0] || null;
+          if (!targetBranchBal) {
+            const balRes = await client.query(`SELECT id, name, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`);
+            targetCentralBal = balRes.rows[0] || null;
+          }
+        }
+
+        const activeBal = targetBranchBal || targetCentralBal;
+        if (!activeBal) {
+          const err = new Error('No active balance account found to pay this purchase.');
+          err.status = 400;
+          err.code = 'INSUFFICIENT_BALANCE';
+          throw err;
+        }
+        const avail = Number(activeBal.current_balance || 0);
+        if (appliedPaid > avail) {
+          const err = new Error(`Insufficient balance. Available: ৳${avail.toFixed(2)}, Required: ৳${appliedPaid.toFixed(2)}.`);
+          err.status = 400;
+          err.code = 'INSUFFICIENT_BALANCE';
+          err.available_balance = avail;
+          throw err;
+        }
+      }
+
       const paymentStatus = appliedPaid >= totalAmount ? 'paid' : appliedPaid > 0 ? 'partial' : 'unpaid';
       const purchaseNumber = makeCode('PUR');
 
@@ -157,7 +214,6 @@ export async function POST(request) {
            VALUES ($1,$2,$3,$4,$5,$6)`,
           [purchase.id, pi.product_id, pi.id, pi.quantity, pi.unit_cost, pi.line_total]
         );
-
         await client.query(`UPDATE product_variants SET cost_price = $1, updated_at = NOW() WHERE id = $2`, [pi.unit_cost, pi.id]);
 
         if (pi.received_quantity > 0) {
@@ -193,38 +249,28 @@ export async function POST(request) {
       }
 
       if (appliedPaid > 0) {
-        // Prefer branch_balance for this branch; fallback to default central balance (never both)
-        const bbRes = await client.query(
-          `SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`,
-          [d.branch_id]
-        );
-        const bb = bbRes.rows[0] || null;
-        const bal = !bb
-          ? (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null
-          : null;
-
         const payRes = await client.query(
           `INSERT INTO purchase_payments (payment_number, purchase_id, branch_id, balance_id, branch_balance_id, supplier_id, payment_method, amount, status, paid_by, paid_by_type)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'completed',$9,'admin') RETURNING id`,
-          [makeCode('PPAY'), purchase.id, d.branch_id, bal?.id || null, bb?.id || null, d.supplier_id, d.payment_method, appliedPaid, auth.admin.id]
+          [makeCode('PPAY'), purchase.id, d.branch_id, targetCentralBal?.id || null, targetBranchBal?.id || null, d.supplier_id, d.payment_method, appliedPaid, auth.admin.id]
         );
-        if (bb) {
-          const before = Number(bb.current_balance);
-          const after = before - appliedPaid;
-          await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
+        if (targetBranchBal) {
+          const before = Number(targetBranchBal.current_balance);
+          const after = Number((before - appliedPaid).toFixed(2));
+          await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetBranchBal.id]);
           await client.query(
-            `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
-            [makeCode('PTXN'), purchase.id, payRes.rows[0].id, d.branch_id, bb.id, appliedPaid, before, after, `Purchase ${purchase.purchase_number}`, auth.admin.id]
+            `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10::jsonb,$11,'admin')`,
+            [makeCode('PTXN'), purchase.id, payRes.rows[0].id, d.branch_id, targetBranchBal.id, appliedPaid, before, after, `Purchase ${purchase.purchase_number}`, JSON.stringify({ purchase_number: purchase.purchase_number }), auth.admin.id]
           );
-        } else if (bal) {
-          const before = Number(bal.current_balance);
-          const after = before - appliedPaid;
-          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bal.id]);
+        } else {
+          const before = Number(targetCentralBal.current_balance);
+          const after = Number((before - appliedPaid).toFixed(2));
+          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetCentralBal.id]);
           await client.query(
-            `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, branch_id, balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
-            [makeCode('PTXN'), purchase.id, payRes.rows[0].id, d.branch_id, bal.id, appliedPaid, before, after, `Purchase ${purchase.purchase_number}`, auth.admin.id]
+            `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, branch_id, balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10::jsonb,$11,'admin')`,
+            [makeCode('PTXN'), purchase.id, payRes.rows[0].id, d.branch_id, targetCentralBal.id, appliedPaid, before, after, `Purchase ${purchase.purchase_number}`, JSON.stringify({ purchase_number: purchase.purchase_number }), auth.admin.id]
           );
         }
       }
@@ -247,7 +293,9 @@ export async function POST(request) {
     await logAdminActivity({ account: auth.admin, branchId: d.branch_id, module: 'purchases', action: 'create', entityType: 'purchases', entityId: created.id, description: `Created purchase ${created.purchase_number}`, request });
     return NextResponse.json({ ok: true, message: 'Purchase created and branch stock updated.', data: created }, { status: 201 });
   } catch (err) {
-    if (err?.message?.includes('not found')) return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
+    if (err?.status) {
+      return NextResponse.json({ ok: false, code: err.code, available_balance: err.available_balance, error: err.message }, { status: err.status });
+    }
     console.error('[api/admin/purchases:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
@@ -257,8 +305,7 @@ export async function DELETE(request) {
   try {
     const auth = await requireAdminPermission('purchases.manage');
     if (!auth.ok) return auth.response;
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
+    const id = new URL(request.url).searchParams.get('id');
     if (!id) return NextResponse.json({ ok: false, error: 'Purchase id required.' }, { status: 400 });
     await query(`UPDATE purchases SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, [id]);
     return NextResponse.json({ ok: true, data: { deleted: true } });

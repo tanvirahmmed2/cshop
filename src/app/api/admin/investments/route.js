@@ -8,27 +8,13 @@ function makeCode(prefix) {
 }
 
 const createSchema = z.object({
-  shareholder_id: z.string().uuid().nullable().optional().or(z.literal('')),
+  shareholder_id: z.string().uuid('Select a shareholder.'),
   share_id: z.string().uuid().nullable().optional().or(z.literal('')),
-  branch_id: z.string().uuid().nullable().optional().or(z.literal('')),
-  account_target: z.enum(['central', 'branch']).default('central'),
   balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
-  branch_balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
-  investment_type: z.enum(['equity', 'capital_injection', 'loan', 'branch_funding', 'reinvestment', 'other']).default('equity'),
-  title: z.string().trim().min(2).max(200),
-  amount: z.coerce.number().positive(),
+  amount: z.coerce.number().positive('Capital amount must be greater than zero.'),
   currency: z.string().trim().min(3).max(10).default('BDT'),
-  payment_method: z.string().trim().max(30).optional().or(z.literal('')),
-  expected_return_rate: z.coerce.number().min(0).optional().or(z.literal('')),
+  payment_method: z.enum(['cash', 'bank_transfer', 'bkash', 'nagad', 'rocket', 'cheque', 'other']).default('cash'),
   investment_date: z.string().trim().optional().or(z.literal('')),
-  maturity_date: z.string().trim().optional().or(z.literal('')),
-  status: z.enum(['pending', 'approved', 'received']).default('received'),
-  notes: z.string().trim().max(1000).optional().or(z.literal('')),
-});
-
-const patchSchema = z.object({
-  id: z.string().uuid(),
-  status: z.enum(['approved', 'received', 'cancelled', 'refunded']),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
 });
 
@@ -37,58 +23,66 @@ export async function GET(request) {
     const auth = await requireAdminPermission('investments.manage');
     if (!auth.ok) return auth.response;
 
-    const sp = new URL(request.url).searchParams;
-    const search = (sp.get('search') || '').trim();
-    const status = (sp.get('status') || '').trim();
-    const invType = (sp.get('investment_type') || '').trim();
-
+    const search = (new URL(request.url).searchParams.get('search') || '').trim();
     const clauses = [];
     const params = [];
     if (search) {
       params.push(`%${search}%`);
       const i = params.length;
-      clauses.push(`(i.investment_number ILIKE $${i} OR i.title ILIKE $${i} OR COALESCE(sh.full_name, '') ILIKE $${i})`);
-    }
-    if (status) {
-      params.push(status);
-      clauses.push(`i.status = $${params.length}`);
-    }
-    if (invType) {
-      params.push(invType);
-      clauses.push(`i.investment_type = $${params.length}`);
+      clauses.push(`(i.investment_number ILIKE $${i} OR COALESCE(sh.full_name, '') ILIKE $${i} OR COALESCE(i.notes, '') ILIKE $${i})`);
     }
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 
-    const [rowsRes, holdersRes, sharesRes, branchesRes, balancesRes, branchBalancesRes, summaryRes] = await Promise.all([
+    const [rowsRes, txRes, holdersRes, sharesRes, balancesRes, summaryRes] = await Promise.all([
       query(
-        `SELECT i.id, i.investment_number, i.shareholder_id, sh.full_name AS shareholder_name,
-                i.share_id, s.share_code, i.branch_id, b.name AS branch_name,
-                i.balance_id, bal.name AS balance_name,
-                i.branch_balance_id, bb_br.name AS branch_balance_name,
-                i.investment_type, i.title, i.amount, i.currency, i.payment_method,
-                i.expected_return_rate, i.investment_date, i.maturity_date, i.status,
-                i.notes, i.created_at
+        `SELECT i.id, i.investment_number, i.shareholder_id, sh.full_name AS shareholder_name, sh.shareholder_code,
+                i.share_id, s.share_code, i.balance_id, bal.name AS balance_name,
+                i.amount, i.currency, i.payment_method, i.investment_date, i.notes, i.created_at
          FROM investments i
          LEFT JOIN shareholders sh ON sh.id = i.shareholder_id
          LEFT JOIN shares s ON s.id = i.share_id
-         LEFT JOIN branches b ON b.id = i.branch_id
          LEFT JOIN balances bal ON bal.id = i.balance_id
-         LEFT JOIN branch_balances bb ON bb.id = i.branch_balance_id
-         LEFT JOIN branches bb_br ON bb_br.id = bb.branch_id
          ${whereSql}
          ORDER BY i.investment_date DESC, i.created_at DESC
          LIMIT 200`,
         params
       ),
-      query(`SELECT id, shareholder_code, full_name FROM shareholders WHERE deleted_at IS NULL ORDER BY full_name ASC`),
-      query(`SELECT id, share_code, shareholder_id FROM shares ORDER BY created_at DESC LIMIT 100`),
-      query(`SELECT id, code, name FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY name ASC`),
+      query(
+        `SELECT it.id, it.transaction_number, it.investment_id, i.investment_number,
+                it.shareholder_id, sh.full_name AS shareholder_name,
+                it.balance_id, bal.name AS balance_name,
+                it.amount, it.balance_before, it.balance_after, it.currency, it.notes, it.transacted_at
+         FROM investment_transactions it
+         LEFT JOIN investments i ON i.id = it.investment_id
+         LEFT JOIN shareholders sh ON sh.id = it.shareholder_id
+         LEFT JOIN balances bal ON bal.id = it.balance_id
+         ORDER BY it.transacted_at DESC
+         LIMIT 100`
+      ),
+      query(
+        `WITH sh_pct AS (
+           SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
+           FROM shares GROUP BY shareholder_id
+         ),
+         sh_inv AS (
+           SELECT shareholder_id, COALESCE(SUM(amount), 0)::numeric(16,2) AS total_invested
+           FROM investments GROUP BY shareholder_id
+         )
+         SELECT sh.id, sh.shareholder_code, sh.full_name,
+                COALESCE(p.ownership_percentage, 0)::numeric(7,4) AS ownership_percentage,
+                COALESCE(iv.total_invested, 0)::numeric(16,2) AS total_invested
+         FROM shareholders sh
+         LEFT JOIN sh_pct p ON p.shareholder_id = sh.id
+         LEFT JOIN sh_inv iv ON iv.shareholder_id = sh.id
+         WHERE sh.deleted_at IS NULL AND sh.status = 'active'
+         ORDER BY sh.full_name ASC`
+      ),
+      query(`SELECT id, share_code, shareholder_id, percentage FROM shares ORDER BY created_at DESC LIMIT 100`),
       query(`SELECT id, code, name, currency, current_balance, is_default FROM balances WHERE is_active = TRUE ORDER BY is_default DESC, name ASC`),
-      query(`SELECT bb.id, bb.branch_id, b.name AS branch_name, bb.currency, bb.current_balance FROM branch_balances bb LEFT JOIN branches b ON b.id = bb.branch_id WHERE bb.is_active = TRUE ORDER BY b.name ASC`),
       query(
         `SELECT COUNT(*)::int AS total_count,
-                COALESCE(SUM(amount) FILTER (WHERE status = 'received'), 0)::numeric(16,2) AS received_total,
-                COALESCE(SUM(amount) FILTER (WHERE status IN ('pending','approved')), 0)::numeric(16,2) AS pending_total
+                COALESCE(SUM(amount), 0)::numeric(16,2) AS total_capital,
+                COALESCE(SUM(amount) FILTER (WHERE date_trunc('month', investment_date) = date_trunc('month', CURRENT_DATE)), 0)::numeric(16,2) AS this_month_capital
          FROM investments`
       ),
     ]);
@@ -97,11 +91,10 @@ export async function GET(request) {
       ok: true,
       data: rowsRes.rows,
       meta: {
+        transactions: txRes.rows,
         shareholders: holdersRes.rows,
         shares: sharesRes.rows,
-        branches: branchesRes.rows,
         balances: balancesRes.rows,
-        branch_balances: branchBalancesRes.rows,
         summary: summaryRes.rows[0],
       },
     });
@@ -125,148 +118,113 @@ export async function POST(request) {
     const d = parsed.data;
 
     const created = await withTransaction(async (client) => {
-      let balanceId = null;
-      let branchBalanceId = null;
-
-      if (d.account_target === 'branch' && d.branch_balance_id) {
-        branchBalanceId = d.branch_balance_id;
-      } else if (d.balance_id) {
-        balanceId = d.balance_id;
-      } else {
-        const defRes = await client.query(`SELECT id FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1`);
-        balanceId = defRes.rows[0]?.id || null;
+      const shRes = await client.query(`SELECT id, full_name FROM shareholders WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [d.shareholder_id]);
+      if (!shRes.rows[0]) {
+        const err = new Error('Shareholder not found.');
+        err.status = 404;
+        throw err;
       }
+
+      const bRes = d.balance_id
+        ? await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [d.balance_id])
+        : await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`);
+      if (!bRes.rows[0]) {
+        const err = new Error('No active central balance account found.');
+        err.status = 404;
+        throw err;
+      }
+
+      const balanceId = bRes.rows[0].id;
+      const before = Number(bRes.rows[0].current_balance);
+      const after = Number((before + d.amount).toFixed(2));
+      await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balanceId]);
 
       const invRes = await client.query(
         `INSERT INTO investments
-           (investment_number, shareholder_id, share_id, branch_id, balance_id, branch_balance_id,
-            investment_type, title, amount, currency, payment_method, expected_return_rate,
-            investment_date, maturity_date, status, notes, created_by, created_by_type,
-            approved_by, approved_by_type, approved_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13::date, CURRENT_DATE),$14::date,$15,$16,$17,'admin',
-                 CASE WHEN $15 IN ('approved','received') THEN $17 ELSE NULL END,
-                 CASE WHEN $15 IN ('approved','received') THEN 'admin' ELSE NULL END,
-                 CASE WHEN $15 IN ('approved','received') THEN NOW() ELSE NULL END)
+           (investment_number, shareholder_id, share_id, balance_id, amount, currency, payment_method, investment_date, notes, created_by, created_by_type)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,'admin')
          RETURNING *`,
         [
           makeCode('INV'),
-          d.shareholder_id || null,
+          d.shareholder_id,
           d.share_id || null,
-          d.branch_id || null,
           balanceId,
-          branchBalanceId,
-          d.investment_type,
-          d.title,
           d.amount,
           d.currency.toUpperCase(),
-          d.payment_method || null,
-          d.expected_return_rate === '' || d.expected_return_rate === undefined ? null : Number(d.expected_return_rate),
+          d.payment_method,
           d.investment_date || null,
-          d.maturity_date || null,
-          d.status,
           d.notes || null,
           auth.admin.id,
         ]
       );
+      const inv = invRes.rows[0];
 
-      if (d.status === 'received') {
-        if (branchBalanceId) {
-          await client.query(`SELECT id FROM branch_balances WHERE id = $1 FOR UPDATE`, [branchBalanceId]);
-          await client.query(`UPDATE branch_balances SET current_balance = current_balance + $1, updated_at = NOW() WHERE id = $2`, [d.amount, branchBalanceId]);
-        } else if (balanceId) {
-          await client.query(`SELECT id FROM balances WHERE id = $1 FOR UPDATE`, [balanceId]);
-          await client.query(`UPDATE balances SET current_balance = current_balance + $1, updated_at = NOW() WHERE id = $2`, [d.amount, balanceId]);
-        }
-        if (d.shareholder_id) {
-          await client.query(
-            `UPDATE shareholders SET total_invested = total_invested + $1, current_equity_balance = current_equity_balance + $1, updated_at = NOW() WHERE id = $2`,
-            [d.amount, d.shareholder_id]
-          );
-        }
-      }
-      return invRes.rows[0];
+      await client.query(
+        `INSERT INTO investment_transactions
+           (transaction_number, investment_id, shareholder_id, balance_id, amount, balance_before, balance_after, currency, notes, created_by, created_by_type)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'admin')`,
+        [
+          makeCode('ITXN'),
+          inv.id,
+          d.shareholder_id,
+          balanceId,
+          d.amount,
+          before,
+          after,
+          d.currency.toUpperCase(),
+          d.notes || `Capital added by ${shRes.rows[0].full_name}`,
+          auth.admin.id,
+        ]
+      );
+
+      return { ...inv, balance_before: before, balance_after: after };
     });
 
-    await logAdminActivity({ account: auth.admin, branchId: d.branch_id || null, module: 'investments', action: 'create', entityType: 'investments', entityId: created.id, request });
-    return NextResponse.json({ ok: true, message: 'Investment recorded.', data: created }, { status: 201 });
+    await logAdminActivity({ account: auth.admin, module: 'investments', action: 'add_capital', entityType: 'investments', entityId: created.id, request });
+    return NextResponse.json({ ok: true, message: 'Capital added and balance updated.', data: created }, { status: 201 });
   } catch (err) {
+    if (err?.status) return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
     console.error('[api/admin/investments:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
-export async function PATCH(request) {
+export async function DELETE(request) {
   try {
     const auth = await requireAdminPermission('investments.manage');
     if (!auth.ok) return auth.response;
 
-    const body = await request.json().catch(() => null);
-    const parsed = patchSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input.' }, { status: 422 });
-    }
-    const d = parsed.data;
+    const id = new URL(request.url).searchParams.get('id');
+    if (!id) return NextResponse.json({ ok: false, error: 'id required.' }, { status: 400 });
 
-    const updated = await withTransaction(async (client) => {
-      const curRes = await client.query(`SELECT * FROM investments WHERE id = $1 FOR UPDATE`, [d.id]);
+    await withTransaction(async (client) => {
+      const curRes = await client.query(`SELECT * FROM investments WHERE id = $1 FOR UPDATE`, [id]);
       const cur = curRes.rows[0];
-      if (!cur) return null;
-
-      const uRes = await client.query(
-        `UPDATE investments
-         SET status = $1,
-             notes = COALESCE($2, notes),
-             approved_by = CASE WHEN $1 IN ('approved','received') THEN $3 ELSE approved_by END,
-             approved_by_type = CASE WHEN $1 IN ('approved','received') THEN 'admin' ELSE approved_by_type END,
-             approved_at = CASE WHEN $1 IN ('approved','received') AND approved_at IS NULL THEN NOW() ELSE approved_at END,
-             updated_at = NOW()
-         WHERE id = $4
-         RETURNING *`,
-        [d.status, d.notes !== undefined ? (d.notes || null) : null, auth.admin.id, d.id]
-      );
-
-      // Idempotent balance & shareholder credit ONLY when transitioning into 'received'
-      if (d.status === 'received' && cur.status !== 'received') {
-        if (cur.branch_balance_id) {
-          await client.query(`SELECT id FROM branch_balances WHERE id = $1 FOR UPDATE`, [cur.branch_balance_id]);
-          await client.query(`UPDATE branch_balances SET current_balance = current_balance + $1, updated_at = NOW() WHERE id = $2`, [cur.amount, cur.branch_balance_id]);
-        } else if (cur.balance_id) {
-          await client.query(`SELECT id FROM balances WHERE id = $1 FOR UPDATE`, [cur.balance_id]);
-          await client.query(`UPDATE balances SET current_balance = current_balance + $1, updated_at = NOW() WHERE id = $2`, [cur.amount, cur.balance_id]);
-        }
-        if (cur.shareholder_id) {
-          await client.query(
-            `UPDATE shareholders SET total_invested = total_invested + $1, current_equity_balance = current_equity_balance + $1, updated_at = NOW() WHERE id = $2`,
-            [cur.amount, cur.shareholder_id]
-          );
-        }
+      if (!cur) {
+        const err = new Error('Investment not found.');
+        err.status = 404;
+        throw err;
       }
 
-      // Reverse strictly when refunding a previously 'received' investment
-      if (d.status === 'refunded' && cur.status === 'received') {
-        if (cur.branch_balance_id) {
-          await client.query(`SELECT id FROM branch_balances WHERE id = $1 FOR UPDATE`, [cur.branch_balance_id]);
-          await client.query(`UPDATE branch_balances SET current_balance = current_balance - $1, updated_at = NOW() WHERE id = $2`, [cur.amount, cur.branch_balance_id]);
-        } else if (cur.balance_id) {
-          await client.query(`SELECT id FROM balances WHERE id = $1 FOR UPDATE`, [cur.balance_id]);
-          await client.query(`UPDATE balances SET current_balance = current_balance - $1, updated_at = NOW() WHERE id = $2`, [cur.amount, cur.balance_id]);
-        }
-        if (cur.shareholder_id) {
-          await client.query(
-            `UPDATE shareholders SET total_invested = GREATEST(total_invested - $1, 0), current_equity_balance = current_equity_balance - $1, updated_at = NOW() WHERE id = $2`,
-            [cur.amount, cur.shareholder_id]
-          );
-        }
+      const amt = Number(cur.amount);
+      const bRes = await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 FOR UPDATE`, [cur.balance_id]);
+      const avail = Number(bRes.rows[0]?.current_balance || 0);
+      if (amt > avail) {
+        const err = new Error(`Cannot reverse capital: insufficient central balance (৳${avail.toFixed(2)} available).`);
+        err.status = 400;
+        err.code = 'INSUFFICIENT_BALANCE';
+        throw err;
       }
-
-      return uRes.rows[0];
+      await client.query(`UPDATE balances SET current_balance = current_balance - $1, updated_at = NOW() WHERE id = $2`, [amt, cur.balance_id]);
+      await client.query(`DELETE FROM investment_transactions WHERE investment_id = $1`, [id]);
+      await client.query(`DELETE FROM investments WHERE id = $1`, [id]);
     });
 
-    if (!updated) return NextResponse.json({ ok: false, error: 'Investment not found.' }, { status: 404 });
-    await logAdminActivity({ account: auth.admin, module: 'investments', action: d.status, entityType: 'investments', entityId: d.id, request });
-    return NextResponse.json({ ok: true, message: `Investment marked as ${d.status}.`, data: updated });
+    await logAdminActivity({ account: auth.admin, module: 'investments', action: 'reverse_capital', entityType: 'investments', entityId: id, request });
+    return NextResponse.json({ ok: true, message: 'Capital entry reversed and balance adjusted.', data: { deleted: true } });
   } catch (err) {
-    console.error('[api/admin/investments:PATCH]', err.message);
+    if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
+    console.error('[api/admin/investments:DELETE]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }

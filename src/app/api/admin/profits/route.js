@@ -60,7 +60,7 @@ export async function GET(request) {
     }
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 
-    const [rowsRes, branchesRes, summaryRes] = await Promise.all([
+    const [rowsRes, branchesRes, holdersRes, summaryRes] = await Promise.all([
       query(
         `SELECT p.id, p.profit_code, p.branch_id, b.name AS branch_name, p.order_id,
                 p.period_type, p.period_start, p.period_end,
@@ -77,6 +77,17 @@ export async function GET(request) {
       ),
       query(`SELECT id, code, name FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY name ASC`),
       query(
+        `WITH sh_pct AS (
+           SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
+           FROM shares GROUP BY shareholder_id
+         )
+         SELECT sh.id, sh.shareholder_code, sh.full_name, p.ownership_percentage
+         FROM shareholders sh
+         INNER JOIN sh_pct p ON p.shareholder_id = sh.id
+         WHERE sh.deleted_at IS NULL AND sh.status = 'active' AND p.ownership_percentage > 0
+         ORDER BY p.ownership_percentage DESC, sh.full_name ASC`
+      ),
+      query(
         `SELECT COUNT(*)::int AS total_entries,
                 COALESCE(SUM(total_revenue), 0)::numeric(16,2) AS total_revenue,
                 COALESCE(SUM(gross_profit), 0)::numeric(16,2) AS gross_profit,
@@ -92,6 +103,7 @@ export async function GET(request) {
       data: rowsRes.rows,
       meta: {
         branches: branchesRes.rows,
+        shareholders: holdersRes.rows,
         summary: summaryRes.rows[0],
       },
     });

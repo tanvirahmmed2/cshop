@@ -62,7 +62,17 @@ export async function GET(request) {
         params
       ),
       query(`SELECT id, profit_code, period_type, net_profit, distributed_amount, retained_amount, distribution_status FROM profits ORDER BY created_at DESC LIMIT 100`),
-      query(`SELECT id, shareholder_code, full_name, ownership_percentage FROM shareholders WHERE deleted_at IS NULL AND status = 'active' ORDER BY ownership_percentage DESC, full_name ASC`),
+      query(
+        `WITH sh_pct AS (
+           SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
+           FROM shares GROUP BY shareholder_id
+         )
+         SELECT sh.id, sh.shareholder_code, sh.full_name, COALESCE(p.ownership_percentage, 0)::numeric(7,4) AS ownership_percentage
+         FROM shareholders sh
+         LEFT JOIN sh_pct p ON p.shareholder_id = sh.id
+         WHERE sh.deleted_at IS NULL AND sh.status = 'active'
+         ORDER BY COALESCE(p.ownership_percentage, 0) DESC, sh.full_name ASC`
+      ),
       query(
         `SELECT COUNT(*)::int AS total_count,
                 COALESCE(SUM(allocated_amount), 0)::numeric(16,2) AS total_allocated,
@@ -109,14 +119,31 @@ export async function POST(request) {
         if (net <= 0) throw new Error('BAD_AMOUNT:Net profit must be positive to distribute.');
 
         const shRes = await client.query(
-          `SELECT id, ownership_percentage FROM shareholders WHERE deleted_at IS NULL AND status = 'active' AND ownership_percentage > 0 ORDER BY ownership_percentage DESC`
+          `WITH sh_pct AS (
+             SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
+             FROM shares GROUP BY shareholder_id
+           )
+           SELECT sh.id, p.ownership_percentage
+           FROM shareholders sh
+           INNER JOIN sh_pct p ON p.shareholder_id = sh.id
+           WHERE sh.deleted_at IS NULL AND sh.status = 'active' AND p.ownership_percentage > 0
+           ORDER BY p.ownership_percentage DESC, sh.id ASC`
         );
-        if (shRes.rowCount === 0) throw new Error('NO_HOLDERS:No active shareholders with ownership percentage > 0.');
+        if (shRes.rowCount === 0) throw new Error('NO_HOLDERS:No active shareholders with assigned share percentage > 0.');
 
+        const totalPct = shRes.rows.reduce((s, r) => s + Number(r.ownership_percentage), 0);
+        const targetDist = Number(((net * Math.min(totalPct, 100)) / 100).toFixed(2));
+        let runningSum = 0;
         let createdCount = 0;
-        for (const sh of shRes.rows) {
+
+        for (let i = 0; i < shRes.rows.length; i += 1) {
+          const sh = shRes.rows[i];
           const pct = Number(sh.ownership_percentage);
-          const amt = Number(((net * pct) / 100).toFixed(2));
+          const isLast = i === shRes.rows.length - 1;
+          const rawAmt = Number(((net * pct) / 100).toFixed(2));
+          const amt = isLast ? Math.max(Number((targetDist - runningSum).toFixed(2)), 0) : rawAmt;
+          runningSum = Number((runningSum + amt).toFixed(2));
+
           const ins = await client.query(
             `INSERT INTO profit_allocations (profit_id, shareholder_id, ownership_percentage, allocated_amount, status)
              VALUES ($1,$2,$3,$4,'pending')
@@ -200,33 +227,14 @@ export async function PATCH(request) {
     }
     const d = parsed.data;
 
-    const updated = await withTransaction(async (client) => {
-      const curRes = await client.query(`SELECT * FROM profit_allocations WHERE id = $1 FOR UPDATE`, [d.id]);
-      const cur = curRes.rows[0];
-      if (!cur) return null;
+    const res = await query(
+      `UPDATE profit_allocations SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+      [d.status, d.id]
+    );
+    if (res.rowCount === 0) return NextResponse.json({ ok: false, error: 'Allocation not found.' }, { status: 404 });
 
-      const uRes = await client.query(
-        `UPDATE profit_allocations SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
-        [d.status, d.id]
-      );
-
-      // Idempotently credit shareholder earned profit & equity balance when transitioning out of 'pending' into 'credited' or 'reinvested'
-      if (['credited', 'reinvested'].includes(d.status) && cur.status === 'pending') {
-        await client.query(
-          `UPDATE shareholders
-           SET total_profit_earned = total_profit_earned + $1,
-               current_equity_balance = current_equity_balance + $1,
-               updated_at = NOW()
-           WHERE id = $2`,
-          [cur.allocated_amount, cur.shareholder_id]
-        );
-      }
-      return uRes.rows[0];
-    });
-
-    if (!updated) return NextResponse.json({ ok: false, error: 'Allocation not found.' }, { status: 404 });
     await logAdminActivity({ account: auth.admin, module: 'profit-allocations', action: d.status, entityType: 'profit_allocations', entityId: d.id, request });
-    return NextResponse.json({ ok: true, message: `Allocation marked as ${d.status}.`, data: updated });
+    return NextResponse.json({ ok: true, message: `Allocation marked as ${d.status}.`, data: res.rows[0] });
   } catch (err) {
     console.error('[api/admin/profit-allocations:PATCH]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });

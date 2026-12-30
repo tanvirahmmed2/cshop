@@ -5,32 +5,23 @@ import { toast } from '@/components/ui/Toaster';
 
 const EMPTY_FORM = {
   shareholder_id: '',
-  branch_id: '',
-  share_class: 'common',
-  transaction_type: 'issuance',
-  quantity: '',
-  unit_price: '',
-  ownership_percentage: '',
+  percentage: '',
   issued_date: '',
   maturity_date: '',
   notes: '',
 };
 
-const fmtMoney = (v) => `৳${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 const fmtDate = (v) => (v ? String(v).slice(0, 10) : '—');
-const labelize = (v) => String(v || '—').replace(/_/g, ' ');
 
 export default function AdminSharesPage() {
   const [rows, setRows] = useState([]);
   const [shareholders, setShareholders] = useState([]);
-  const [branches, setBranches] = useState([]);
-  const [summary, setSummary] = useState({ total_entries: 0, net_shares: 0, total_value: 0 });
+  const [summary, setSummary] = useState({ total_entries: 0, total_percentage: 0, remaining_percentage: 100 });
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [classFilter, setClassFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
 
   const load = useCallback(async () => {
@@ -38,14 +29,11 @@ export default function AdminSharesPage() {
     try {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
-      if (statusFilter) qs.set('status', statusFilter);
-      if (classFilter) qs.set('share_class', classFilter);
       const res = await fetch(`/api/admin/shares?${qs.toString()}`);
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.ok) {
         setRows(Array.isArray(json.data) ? json.data : []);
         setShareholders(Array.isArray(json.meta?.shareholders) ? json.meta.shareholders : []);
-        setBranches(Array.isArray(json.meta?.branches) ? json.meta.branches : []);
         if (json.meta?.summary) setSummary(json.meta.summary);
       } else {
         toast.error(json.error || 'Could not load shares.');
@@ -55,7 +43,7 @@ export default function AdminSharesPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, classFilter]);
+  }, [search]);
 
   useEffect(() => {
     let active = true;
@@ -64,36 +52,68 @@ export default function AdminSharesPage() {
   }, [load]);
 
   function openCreate() {
+    setEditingId(null);
     setForm(EMPTY_FORM);
     setFormOpen(true);
   }
 
+  function openEdit(row) {
+    setEditingId(row.id);
+    setForm({
+      shareholder_id: row.shareholder_id || '',
+      percentage: row.percentage ?? '',
+      issued_date: row.issued_date ? String(row.issued_date).slice(0, 10) : '',
+      maturity_date: row.maturity_date ? String(row.maturity_date).slice(0, 10) : '',
+      notes: row.notes || '',
+    });
+    setFormOpen(true);
+  }
+
   function closeForm() {
+    setEditingId(null);
     setForm(EMPTY_FORM);
     setFormOpen(false);
   }
 
+  const reqPct = Number(form.percentage || 0);
+  const remainingPct = Number(summary.remaining_percentage ?? 100);
+  const editingRow = editingId ? rows.find((r) => r.id === editingId) : null;
+  const maxAllowed = editingRow ? Number((remainingPct + Number(editingRow.percentage || 0)).toFixed(4)) : remainingPct;
+  const pctExceeded = reqPct > 0 && reqPct > maxAllowed + 0.0001;
+
   async function handleSubmit(e) {
     e.preventDefault();
+    if (pctExceeded) {
+      toast.error(`Total cannot exceed 100%. Max allowed: ${maxAllowed}%.`);
+      return;
+    }
     setSaving(true);
     try {
+      const payload = editingId
+        ? {
+            id: editingId,
+            percentage: Number(form.percentage || 0),
+            maturity_date: form.maturity_date || null,
+            notes: form.notes,
+          }
+        : {
+            shareholder_id: form.shareholder_id,
+            percentage: Number(form.percentage || 0),
+            issued_date: form.issued_date || undefined,
+            maturity_date: form.maturity_date || undefined,
+            notes: form.notes,
+          };
       const res = await fetch('/api/admin/shares', {
-        method: 'POST',
+        method: editingId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...form,
-          branch_id: form.branch_id || null,
-          quantity: Number(form.quantity),
-          unit_price: Number(form.unit_price),
-          ownership_percentage: Number(form.ownership_percentage || 0),
-        }),
+        body: JSON.stringify(payload),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
         toast.error(json.error || 'Could not save share.');
         return;
       }
-      toast.success(json.message || 'Share record created.');
+      toast.success(json.message || 'Share record saved.');
       closeForm();
       load();
     } catch {
@@ -103,36 +123,31 @@ export default function AdminSharesPage() {
     }
   }
 
-  async function updateStatus(id, status) {
+  async function handleDelete(row) {
+    if (!window.confirm(`Delete share record ${row.share_code}?`)) return;
     try {
-      const res = await fetch('/api/admin/shares', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, status }),
-      });
+      const res = await fetch(`/api/admin/shares?id=${encodeURIComponent(row.id)}`, { method: 'DELETE' });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
-        toast.error(json.error || 'Could not update share status.');
+        toast.error(json.error || 'Could not delete share.');
         return;
       }
-      toast.success(`Share marked as ${status}.`);
+      toast.success('Share record deleted.');
       load();
     } catch {
-      toast.error('Network error while updating share.');
+      toast.error('Network error while deleting share.');
     }
   }
-
-  const previewTotal = (Number(form.quantity) || 0) * (Number(form.unit_price) || 0);
 
   return (
     <div className="panel-page">
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Shares</h1>
-          <p className="panel-subtitle">Issue, transfer, buy back, and track share certificates.</p>
+          <p className="panel-subtitle">Assign and manage shareholder ownership percentages (total capped at 100%).</p>
         </div>
-        <button type="button" onClick={formOpen ? closeForm : openCreate} className="magic-btn-primary cursor-pointer">
-          {formOpen ? 'Close' : '+ Issue Share'}
+        <button type="button" onClick={formOpen && !editingId ? closeForm : openCreate} className="magic-btn-primary cursor-pointer">
+          {formOpen && !editingId ? 'Close' : '+ Issue Share'}
         </button>
       </div>
 
@@ -142,114 +157,64 @@ export default function AdminSharesPage() {
           <p className="panel-stat-value">{Number(summary.total_entries || 0)}</p>
         </div>
         <div className="panel-stat">
-          <p className="panel-stat-label">Net active shares</p>
-          <p className="panel-stat-value">{Number(summary.net_shares || 0).toLocaleString()}</p>
+          <p className="panel-stat-label">Allocated share %</p>
+          <p className="panel-stat-value text-[var(--primary)]">{Number(summary.total_percentage || 0).toFixed(2)}%</p>
         </div>
         <div className="panel-stat">
-          <p className="panel-stat-label">Active share value</p>
-          <p className="panel-stat-value text-[var(--primary)]">{fmtMoney(summary.total_value)}</p>
+          <p className="panel-stat-label">Remaining allocatable %</p>
+          <p className="panel-stat-value">{Number(summary.remaining_percentage ?? 100).toFixed(2)}%</p>
         </div>
       </div>
 
       {formOpen ? (
         <form onSubmit={handleSubmit} className="panel-card space-y-4">
-          <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-            <h2 className="text-sm font-medium">New share transaction</h2>
-            <span className="text-xs text-[var(--fg-muted)]">Total value: {fmtMoney(previewTotal)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+            <h2 className="text-sm font-medium">{editingId ? 'Edit share entry' : 'New share entry'}</h2>
+            <span className="text-xs text-[var(--fg-muted)]">Max allowed: {maxAllowed.toFixed(2)}%</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="panel-label">Shareholder *</label>
-              <select required value={form.shareholder_id} onChange={(e) => setForm({ ...form, shareholder_id: e.target.value })} className="input-style">
+              <select required disabled={Boolean(editingId)} value={form.shareholder_id} onChange={(e) => setForm({ ...form, shareholder_id: e.target.value })} className="input-style disabled:opacity-60">
                 <option value="">Select shareholder</option>
                 {shareholders.map((s) => (
-                  <option key={s.id} value={s.id}>{s.full_name} ({s.shareholder_code})</option>
+                  <option key={s.id} value={s.id}>{s.full_name} ({Number(s.ownership_percentage || 0).toFixed(2)}%)</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="panel-label">Share class</label>
-              <select value={form.share_class} onChange={(e) => setForm({ ...form, share_class: e.target.value })} className="input-style">
-                <option value="founder">Founder</option>
-                <option value="common">Common</option>
-                <option value="preferred">Preferred</option>
-                <option value="silent">Silent</option>
-              </select>
-            </div>
-            <div>
-              <label className="panel-label">Transaction type</label>
-              <select value={form.transaction_type} onChange={(e) => setForm({ ...form, transaction_type: e.target.value })} className="input-style">
-                <option value="issuance">Issuance</option>
-                <option value="transfer_in">Transfer In</option>
-                <option value="transfer_out">Transfer Out</option>
-                <option value="buyback">Buyback</option>
-                <option value="bonus">Bonus</option>
-                <option value="split">Split</option>
-              </select>
-            </div>
-            <div>
-              <label className="panel-label">Branch (optional)</label>
-              <select value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: e.target.value })} className="input-style">
-                <option value="">Company-wide</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="panel-label">Quantity *</label>
-              <input required type="number" step="0.0001" min="0.0001" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} placeholder="e.g. 100" className="input-style" />
-            </div>
-            <div>
-              <label className="panel-label">Unit price (৳) *</label>
-              <input required type="number" step="0.01" min="0" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} placeholder="e.g. 1000" className="input-style" />
-            </div>
-            <div>
-              <label className="panel-label">Ownership %</label>
-              <input type="number" step="0.01" min="0" max="100" value={form.ownership_percentage} onChange={(e) => setForm({ ...form, ownership_percentage: e.target.value })} placeholder="0 - 100" className="input-style" />
+              <label className="panel-label">Percentage % *</label>
+              <input required type="number" step="0.0001" min="0" max="100" value={form.percentage} onChange={(e) => setForm({ ...form, percentage: e.target.value })} placeholder="e.g. 25" className="input-style" />
+              {pctExceeded ? (
+                <p className="text-[11px] text-rose-600 mt-1">Exceeds 100% total. Max: {maxAllowed}%.</p>
+              ) : null}
             </div>
             <div>
               <label className="panel-label">Issued date</label>
-              <input type="date" value={form.issued_date} onChange={(e) => setForm({ ...form, issued_date: e.target.value })} className="input-style" />
+              <input disabled={Boolean(editingId)} type="date" value={form.issued_date} onChange={(e) => setForm({ ...form, issued_date: e.target.value })} className="input-style disabled:opacity-60" />
             </div>
             <div>
               <label className="panel-label">Maturity date</label>
               <input type="date" value={form.maturity_date} onChange={(e) => setForm({ ...form, maturity_date: e.target.value })} className="input-style" />
             </div>
-            <div className="sm:col-span-2 lg:col-span-3">
+            <div className="sm:col-span-2 lg:col-span-4">
               <label className="panel-label">Notes</label>
-              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes or agreement reference" className="input-style" />
+              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" className="input-style" />
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
             <button type="button" onClick={closeForm} className="magic-btn-secondary cursor-pointer">Cancel</button>
-            <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">
-              {saving ? 'Saving...' : 'Save share'}
+            <button type="submit" disabled={saving || pctExceeded} className="magic-btn-primary cursor-pointer disabled:opacity-60">
+              {saving ? 'Saving...' : editingId ? 'Update share' : 'Save share'}
             </button>
           </div>
         </form>
       ) : null}
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
-        <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, certificate, shareholder..." className="input-style sm:max-w-xs" />
-          <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="input-style sm:w-40">
-            <option value="">All classes</option>
-            <option value="founder">Founder</option>
-            <option value="common">Common</option>
-            <option value="preferred">Preferred</option>
-            <option value="silent">Silent</option>
-          </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input-style sm:w-40">
-            <option value="">All statuses</option>
-            <option value="active">Active</option>
-            <option value="transferred">Transferred</option>
-            <option value="redeemed">Redeemed</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-        </div>
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, certificate, shareholder..." className="input-style sm:max-w-xs" />
         <button type="button" onClick={load} className="magic-btn-secondary text-xs cursor-pointer">Refresh</button>
       </div>
 
@@ -259,21 +224,18 @@ export default function AdminSharesPage() {
             <tr>
               <th>Code / Cert</th>
               <th>Shareholder</th>
-              <th>Class</th>
-              <th>Type</th>
-              <th>Qty</th>
-              <th>Unit Price</th>
-              <th>Total Value</th>
+              <th>Percentage</th>
               <th>Issued</th>
-              <th>Status</th>
+              <th>Maturity</th>
+              <th>Notes</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={10} className="panel-empty"><span className="loader loader-sm" /></td></tr>
+              <tr><td colSpan={7} className="panel-empty"><span className="loader loader-sm" /></td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={10} className="panel-empty">No share records found.</td></tr>
+              <tr><td colSpan={7} className="panel-empty">No share records found.</td></tr>
             ) : (
               rows.map((r) => (
                 <tr key={r.id}>
@@ -281,27 +243,16 @@ export default function AdminSharesPage() {
                     <div className="font-medium">{r.share_code}</div>
                     <div className="text-xs text-[var(--fg-subtle)]">{r.certificate_number || '—'}</div>
                   </td>
-                  <td>
-                    <div>{r.shareholder_name || '—'}</div>
-                    {r.branch_name ? <div className="text-xs text-[var(--fg-subtle)]">{r.branch_name}</div> : null}
-                  </td>
-                  <td className="capitalize">{labelize(r.share_class)}</td>
-                  <td className="capitalize">{labelize(r.transaction_type)}</td>
-                  <td>{Number(r.quantity || 0).toLocaleString()}</td>
-                  <td>{fmtMoney(r.unit_price)}</td>
-                  <td className="font-medium">{fmtMoney(r.total_value)}</td>
+                  <td>{r.shareholder_name || '—'}</td>
+                  <td className="font-medium text-[var(--primary)]">{Number(r.percentage || 0).toFixed(2)}%</td>
                   <td className="whitespace-nowrap">{fmtDate(r.issued_date)}</td>
-                  <td><span className="panel-badge capitalize">{labelize(r.status)}</span></td>
+                  <td className="whitespace-nowrap">{fmtDate(r.maturity_date)}</td>
+                  <td className="text-xs text-[var(--fg-muted)] max-w-48 truncate">{r.notes || '—'}</td>
                   <td className="whitespace-nowrap">
-                    {r.status === 'active' ? (
-                      <div className="flex gap-1.5">
-                        <button type="button" onClick={() => updateStatus(r.id, 'transferred')} className="text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] underline cursor-pointer">Transfer</button>
-                        <button type="button" onClick={() => updateStatus(r.id, 'redeemed')} className="text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] underline cursor-pointer">Redeem</button>
-                        <button type="button" onClick={() => updateStatus(r.id, 'cancelled')} className="text-xs text-rose-600 hover:underline cursor-pointer">Cancel</button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-[var(--fg-subtle)]">—</span>
-                    )}
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => openEdit(r)} className="text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] underline cursor-pointer">Edit</button>
+                      <button type="button" onClick={() => handleDelete(r)} className="text-xs text-rose-600 hover:underline cursor-pointer">Delete</button>
+                    </div>
                   </td>
                 </tr>
               ))

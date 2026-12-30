@@ -24,6 +24,7 @@ const labelize = (v) => String(v || '—').replace(/_/g, ' ');
 export default function AdminProfitsPage() {
   const [rows, setRows] = useState([]);
   const [branches, setBranches] = useState([]);
+  const [shareholders, setShareholders] = useState([]);
   const [summary, setSummary] = useState({ total_entries: 0, total_revenue: 0, gross_profit: 0, net_profit: 0, distributed_amount: 0, retained_amount: 0 });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -47,6 +48,7 @@ export default function AdminProfitsPage() {
       if (res.ok && json.ok) {
         setRows(Array.isArray(json.data) ? json.data : []);
         setBranches(Array.isArray(json.meta?.branches) ? json.meta.branches : []);
+        setShareholders(Array.isArray(json.meta?.shareholders) ? json.meta.shareholders : []);
         if (json.meta?.summary) setSummary(json.meta.summary);
       } else {
         toast.error(json.error || 'Could not load profits.');
@@ -271,6 +273,30 @@ export default function AdminProfitsPage() {
               {saving ? 'Saving...' : editingId ? 'Update profit' : 'Save profit'}
             </button>
           </div>
+          {netPreview > 0 && shareholders.length > 0 ? (
+            <div className="border-t border-[var(--border)] pt-3 space-y-2">
+              <p className="text-xs font-medium text-[var(--fg-muted)]">Shareholder allocation preview (by active ownership %)</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {(() => {
+                  const totalPct = shareholders.reduce((s, r) => s + Number(r.ownership_percentage || 0), 0);
+                  const target = Number(((netPreview * Math.min(totalPct, 100)) / 100).toFixed(2));
+                  let running = 0;
+                  return shareholders.map((sh, i) => {
+                    const pct = Number(sh.ownership_percentage || 0);
+                    const isLast = i === shareholders.length - 1;
+                    const amt = isLast ? Math.max(Number((target - running).toFixed(2)), 0) : Number(((netPreview * pct) / 100).toFixed(2));
+                    running = Number((running + amt).toFixed(2));
+                    return (
+                      <div key={sh.id} className="rounded-md border border-[var(--border)] px-3 py-2 text-xs">
+                        <div className="font-medium truncate">{sh.full_name}</div>
+                        <div className="text-[var(--fg-subtle)]">{pct.toFixed(2)}% → <span className="text-[var(--primary)] font-medium">{fmtMoney(amt)}</span></div>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+          ) : null}
         </form>
       ) : null}
 

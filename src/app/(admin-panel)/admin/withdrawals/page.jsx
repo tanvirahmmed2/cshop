@@ -132,6 +132,17 @@ export default function AdminWithdrawalsPage() {
     }
   }
 
+  const selectedHolder = shareholders.find((s) => s.id === form.shareholder_id) || null;
+  const availableProfit = selectedHolder ? Number(selectedHolder.available_profit ?? Math.max(Number(selectedHolder.total_profit_earned || 0) - Number(selectedHolder.total_withdrawn || 0), 0)) : null;
+  const requiresProfitCheck = Boolean(selectedHolder && ['profit_share', 'dividend'].includes(form.withdrawal_type));
+  const selectedBalance = form.account_target === 'branch'
+    ? branchBalances.find((bb) => bb.id === form.branch_balance_id)
+    : (form.balance_id ? balances.find((b) => b.id === form.balance_id) : balances.find((b) => b.is_default) || balances[0]);
+  const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
+  const reqAmount = Number(form.amount || 0);
+  const exceedsBalance = reqAmount > 0 && reqAmount > availableBalance;
+  const exceedsProfit = requiresProfitCheck && reqAmount > 0 && reqAmount > (availableProfit ?? 0);
+
   return (
     <div className="panel-page">
       <div className="panel-header">
@@ -175,9 +186,12 @@ export default function AdminWithdrawalsPage() {
               <select value={form.shareholder_id} onChange={(e) => setForm({ ...form, shareholder_id: e.target.value })} className="input-style">
                 <option value="">None / General</option>
                 {shareholders.map((s) => (
-                  <option key={s.id} value={s.id}>{s.full_name} ({fmtMoney(s.current_equity_balance)})</option>
+                  <option key={s.id} value={s.id}>{s.full_name} (Profit avail: {fmtMoney(s.available_profit ?? 0)})</option>
                 ))}
               </select>
+              {selectedHolder ? (
+                <p className="text-[11px] text-[var(--fg-subtle)] mt-1">Available profit: {fmtMoney(availableProfit)}</p>
+              ) : null}
             </div>
             <div>
               <label className="panel-label">Withdrawal type</label>
@@ -194,6 +208,9 @@ export default function AdminWithdrawalsPage() {
             <div>
               <label className="panel-label">Amount (৳) *</label>
               <input required type="number" step="0.01" min="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" className="input-style" />
+              <p className="text-[11px] text-[var(--fg-subtle)] mt-1">Account available: {fmtMoney(availableBalance)}</p>
+              {exceedsBalance ? <p className="text-[11px] text-rose-600 mt-0.5">Exceeds account balance ({fmtMoney(availableBalance)}).</p> : null}
+              {exceedsProfit ? <p className="text-[11px] text-rose-600 mt-0.5">Exceeds shareholder profit ({fmtMoney(availableProfit)}).</p> : null}
             </div>
             <div>
               <label className="panel-label">Deduct from</label>
@@ -254,7 +271,7 @@ export default function AdminWithdrawalsPage() {
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
             <button type="button" onClick={closeForm} className="magic-btn-secondary cursor-pointer">Cancel</button>
-            <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">
+            <button type="submit" disabled={saving || exceedsBalance || exceedsProfit} className="magic-btn-primary cursor-pointer disabled:opacity-60">
               {saving ? 'Saving...' : 'Submit request'}
             </button>
           </div>

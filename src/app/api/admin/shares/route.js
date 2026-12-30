@@ -9,12 +9,7 @@ function makeCode(prefix) {
 
 const createSchema = z.object({
   shareholder_id: z.string().uuid(),
-  branch_id: z.string().uuid().nullable().optional().or(z.literal('')),
-  share_class: z.enum(['founder', 'common', 'preferred', 'silent']).default('common'),
-  transaction_type: z.enum(['issuance', 'transfer_in', 'transfer_out', 'buyback', 'bonus', 'split']).default('issuance'),
-  quantity: z.coerce.number().positive(),
-  unit_price: z.coerce.number().min(0),
-  ownership_percentage: z.coerce.number().min(0).max(100).default(0),
+  percentage: z.coerce.number().min(0).max(100),
   issued_date: z.string().trim().optional().or(z.literal('')),
   maturity_date: z.string().trim().optional().or(z.literal('')),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
@@ -22,7 +17,7 @@ const createSchema = z.object({
 
 const patchSchema = z.object({
   id: z.string().uuid(),
-  status: z.enum(['active', 'transferred', 'redeemed', 'cancelled']).optional(),
+  percentage: z.coerce.number().min(0).max(100).optional(),
   maturity_date: z.string().trim().nullable().optional().or(z.literal('')),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
 });
@@ -32,11 +27,7 @@ export async function GET(request) {
     const auth = await requireAdminPermission('shares.manage');
     if (!auth.ok) return auth.response;
 
-    const sp = new URL(request.url).searchParams;
-    const search = (sp.get('search') || '').trim();
-    const status = (sp.get('status') || '').trim();
-    const shareClass = (sp.get('share_class') || '').trim();
-
+    const search = (new URL(request.url).searchParams.get('search') || '').trim();
     const clauses = [];
     const params = [];
     if (search) {
@@ -44,48 +35,53 @@ export async function GET(request) {
       const i = params.length;
       clauses.push(`(s.share_code ILIKE $${i} OR COALESCE(s.certificate_number, '') ILIKE $${i} OR COALESCE(sh.full_name, '') ILIKE $${i})`);
     }
-    if (status) {
-      params.push(status);
-      clauses.push(`s.status = $${params.length}`);
-    }
-    if (shareClass) {
-      params.push(shareClass);
-      clauses.push(`s.share_class = $${params.length}`);
-    }
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 
-    const [rowsRes, holdersRes, branchesRes, summaryRes] = await Promise.all([
+    const [rowsRes, holdersRes, summaryRes] = await Promise.all([
       query(
         `SELECT s.id, s.share_code, s.shareholder_id, sh.full_name AS shareholder_name,
-                sh.shareholder_code, s.branch_id, b.name AS branch_name,
-                s.share_class, s.transaction_type, s.quantity, s.unit_price, s.total_value,
-                s.ownership_percentage, s.certificate_number, s.status, s.issued_date,
-                s.maturity_date, s.notes, s.created_at
+                sh.shareholder_code, s.percentage, s.certificate_number,
+                s.issued_date, s.maturity_date, s.notes, s.created_at
          FROM shares s
          LEFT JOIN shareholders sh ON sh.id = s.shareholder_id
-         LEFT JOIN branches b ON b.id = s.branch_id
          ${whereSql}
          ORDER BY s.issued_date DESC, s.created_at DESC
          LIMIT 200`,
         params
       ),
-      query(`SELECT id, shareholder_code, full_name, ownership_percentage FROM shareholders WHERE deleted_at IS NULL ORDER BY full_name ASC`),
-      query(`SELECT id, code, name FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY name ASC`),
+      query(
+        `WITH sh_pct AS (
+           SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
+           FROM shares GROUP BY shareholder_id
+         )
+         SELECT sh.id, sh.shareholder_code, sh.full_name,
+                COALESCE(p.ownership_percentage, 0)::numeric(7,4) AS ownership_percentage
+         FROM shareholders sh
+         LEFT JOIN sh_pct p ON p.shareholder_id = sh.id
+         WHERE sh.deleted_at IS NULL AND sh.status = 'active'
+         ORDER BY sh.full_name ASC`
+      ),
       query(
         `SELECT COUNT(*)::int AS total_entries,
-                COALESCE(SUM(CASE WHEN transaction_type IN ('transfer_out','buyback') THEN -quantity ELSE quantity END) FILTER (WHERE status = 'active'), 0)::numeric(14,2) AS net_shares,
-                COALESCE(SUM(CASE WHEN transaction_type IN ('transfer_out','buyback') THEN -total_value ELSE total_value END) FILTER (WHERE status = 'active'), 0)::numeric(16,2) AS total_value
-         FROM shares`
+                COALESCE(SUM(s.percentage) FILTER (WHERE sh.deleted_at IS NULL AND sh.status = 'active'), 0)::numeric(7,4) AS total_percentage
+         FROM shares s
+         LEFT JOIN shareholders sh ON sh.id = s.shareholder_id`
       ),
     ]);
+
+    const totalPct = Number(summaryRes.rows[0]?.total_percentage || 0);
+    const remainingPct = Math.max(Number((100 - totalPct).toFixed(4)), 0);
 
     return NextResponse.json({
       ok: true,
       data: rowsRes.rows,
       meta: {
         shareholders: holdersRes.rows,
-        branches: branchesRes.rows,
-        summary: summaryRes.rows[0],
+        summary: {
+          total_entries: Number(summaryRes.rows[0]?.total_entries || 0),
+          total_percentage: totalPct,
+          remaining_percentage: remainingPct,
+        },
       },
     });
   } catch (err) {
@@ -108,20 +104,39 @@ export async function POST(request) {
     const d = parsed.data;
 
     const created = await withTransaction(async (client) => {
+      await client.query(`SELECT id FROM shareholders WHERE deleted_at IS NULL AND status = 'active' FOR UPDATE`);
+      const shRes = await client.query(`SELECT id, full_name FROM shareholders WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [d.shareholder_id]);
+      if (!shRes.rows[0]) {
+        const err = new Error('Shareholder not found.');
+        err.status = 404;
+        throw err;
+      }
+
+      if (d.percentage > 0) {
+        const totRes = await client.query(
+          `SELECT COALESCE(SUM(s.percentage) FILTER (WHERE sh.deleted_at IS NULL AND sh.status = 'active'), 0)::numeric(7,4) AS total_pct
+           FROM shares s
+           LEFT JOIN shareholders sh ON sh.id = s.shareholder_id`
+        );
+        const used = Number(totRes.rows[0]?.total_pct || 0);
+        if (used + d.percentage > 100.0001) {
+          const remaining = Math.max(Number((100 - used).toFixed(4)), 0);
+          const err = new Error(`Total allocated share percentage cannot exceed 100%. Remaining: ${remaining}%.`);
+          err.status = 422;
+          err.code = 'OWNERSHIP_EXCEEDED';
+          throw err;
+        }
+      }
+
       const sRes = await client.query(
         `INSERT INTO shares
-           (share_code, shareholder_id, branch_id, share_class, transaction_type, quantity, unit_price, ownership_percentage, certificate_number, status, issued_date, maturity_date, notes, approved_by, approved_by_type, approved_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',COALESCE($10::date, CURRENT_DATE),$11::date,$12,$13,'admin',NOW())
+           (share_code, shareholder_id, percentage, certificate_number, issued_date, maturity_date, notes, approved_by, approved_by_type, approved_at)
+         VALUES ($1,$2,$3,$4,COALESCE($5::date, CURRENT_DATE),$6::date,$7,$8,'admin',NOW())
          RETURNING *`,
         [
           makeCode('SHR'),
           d.shareholder_id,
-          d.branch_id || null,
-          d.share_class,
-          d.transaction_type,
-          d.quantity,
-          d.unit_price,
-          d.ownership_percentage,
+          d.percentage,
           makeCode('CERT'),
           d.issued_date || null,
           d.maturity_date || null,
@@ -129,25 +144,13 @@ export async function POST(request) {
           auth.admin.id,
         ]
       );
-      const isOut = ['transfer_out', 'buyback'].includes(d.transaction_type);
-      const deltaQty = isOut ? -d.quantity : d.quantity;
-      const deltaVal = deltaQty * d.unit_price;
-      await client.query(
-        `UPDATE shareholders
-         SET total_shares = GREATEST(total_shares + $1, 0),
-             total_invested = GREATEST(total_invested + $2, 0),
-             current_equity_balance = current_equity_balance + $2,
-             ownership_percentage = CASE WHEN $3 > 0 THEN $3 ELSE ownership_percentage END,
-             updated_at = NOW()
-         WHERE id = $4`,
-        [deltaQty, deltaVal, d.ownership_percentage, d.shareholder_id]
-      );
       return sRes.rows[0];
     });
 
-    await logAdminActivity({ account: auth.admin, branchId: d.branch_id || null, module: 'shares', action: 'create', entityType: 'shares', entityId: created.id, request });
+    await logAdminActivity({ account: auth.admin, module: 'shares', action: 'create', entityType: 'shares', entityId: created.id, request });
     return NextResponse.json({ ok: true, message: 'Share record created.', data: created }, { status: 201 });
   } catch (err) {
+    if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
     console.error('[api/admin/shares:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
@@ -165,19 +168,63 @@ export async function PATCH(request) {
     }
     const d = parsed.data;
 
-    const sets = ['updated_at = NOW()'];
-    const vals = [];
-    if (d.status !== undefined) { vals.push(d.status); sets.push(`status = $${vals.length}`); }
-    if (d.maturity_date !== undefined) { vals.push(d.maturity_date || null); sets.push(`maturity_date = $${vals.length}::date`); }
-    if (d.notes !== undefined) { vals.push(d.notes || null); sets.push(`notes = $${vals.length}`); }
-    vals.push(d.id);
+    const updated = await withTransaction(async (client) => {
+      const curRes = await client.query(`SELECT * FROM shares WHERE id = $1 FOR UPDATE`, [d.id]);
+      const cur = curRes.rows[0];
+      if (!cur) return null;
 
-    const res = await query(`UPDATE shares SET ${sets.join(', ')} WHERE id = $${vals.length} RETURNING *`, vals);
-    if (res.rowCount === 0) return NextResponse.json({ ok: false, error: 'Share record not found.' }, { status: 404 });
+      if (d.percentage !== undefined && d.percentage !== Number(cur.percentage)) {
+        const totRes = await client.query(
+          `SELECT COALESCE(SUM(s.percentage) FILTER (WHERE sh.deleted_at IS NULL AND sh.status = 'active'), 0)::numeric(7,4) AS total_pct
+           FROM shares s
+           LEFT JOIN shareholders sh ON sh.id = s.shareholder_id
+           WHERE s.id <> $1`,
+          [d.id]
+        );
+        const others = Number(totRes.rows[0]?.total_pct || 0);
+        if (others + d.percentage > 100.0001) {
+          const remaining = Math.max(Number((100 - others).toFixed(4)), 0);
+          const err = new Error(`Total allocated share percentage cannot exceed 100%. Max for this entry: ${remaining}%.`);
+          err.status = 422;
+          err.code = 'OWNERSHIP_EXCEEDED';
+          throw err;
+        }
+      }
+
+      const sets = ['updated_at = NOW()'];
+      const vals = [];
+      if (d.percentage !== undefined) { vals.push(d.percentage); sets.push(`percentage = $${vals.length}`); }
+      if (d.maturity_date !== undefined) { vals.push(d.maturity_date || null); sets.push(`maturity_date = $${vals.length}::date`); }
+      if (d.notes !== undefined) { vals.push(d.notes || null); sets.push(`notes = $${vals.length}`); }
+      vals.push(d.id);
+
+      const res = await client.query(`UPDATE shares SET ${sets.join(', ')} WHERE id = $${vals.length} RETURNING *`, vals);
+      return res.rows[0];
+    });
+
+    if (!updated) return NextResponse.json({ ok: false, error: 'Share record not found.' }, { status: 404 });
     await logAdminActivity({ account: auth.admin, module: 'shares', action: 'update', entityType: 'shares', entityId: d.id, request });
-    return NextResponse.json({ ok: true, message: 'Share updated.', data: res.rows[0] });
+    return NextResponse.json({ ok: true, message: 'Share updated.', data: updated });
   } catch (err) {
+    if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
     console.error('[api/admin/shares:PATCH]', err.message);
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request) {
+  try {
+    const auth = await requireAdminPermission('shares.manage');
+    if (!auth.ok) return auth.response;
+    const id = new URL(request.url).searchParams.get('id');
+    if (!id) return NextResponse.json({ ok: false, error: 'id required.' }, { status: 400 });
+    const res = await query(`DELETE FROM shares WHERE id = $1 RETURNING id`, [id]);
+    if (res.rowCount === 0) return NextResponse.json({ ok: false, error: 'Share record not found.' }, { status: 404 });
+    await logAdminActivity({ account: auth.admin, module: 'shares', action: 'delete', entityType: 'shares', entityId: id, request });
+    return NextResponse.json({ ok: true, message: 'Share record deleted.', data: { deleted: true } });
+  } catch (err) {
+    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Cannot delete share linked to an investment.' }, { status: 409 });
+    console.error('[api/admin/shares:DELETE]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }

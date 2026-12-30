@@ -9,7 +9,6 @@ const EMPTY_FORM = {
   phone: '',
   national_id: '',
   address: '',
-  ownership_percentage: '',
   joined_date: '',
   status: 'active',
   notes: '',
@@ -19,7 +18,16 @@ const fmtMoney = (v) => `৳${Number(v || 0).toLocaleString(undefined, { maximum
 
 export default function AdminShareholdersPage() {
   const [rows, setRows] = useState([]);
-  const [summary, setSummary] = useState({ total_shareholders: 0, active_shareholders: 0, total_ownership: 0, total_invested: 0, total_withdrawn: 0, total_equity: 0 });
+  const [summary, setSummary] = useState({
+    total_shareholders: 0,
+    active_shareholders: 0,
+    total_ownership: 0,
+    remaining_ownership: 100,
+    total_invested: 0,
+    total_withdrawn: 0,
+    total_profit_earned: 0,
+    total_equity: 0,
+  });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
@@ -69,7 +77,6 @@ export default function AdminShareholdersPage() {
       phone: row.phone || '',
       national_id: row.national_id || '',
       address: row.address || '',
-      ownership_percentage: row.ownership_percentage ?? '',
       joined_date: row.joined_date ? String(row.joined_date).slice(0, 10) : '',
       status: row.status || 'active',
       notes: row.notes || '',
@@ -93,7 +100,6 @@ export default function AdminShareholdersPage() {
         body: JSON.stringify({
           ...(editingId ? { id: editingId } : {}),
           ...form,
-          ownership_percentage: Number(form.ownership_percentage || 0),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -132,7 +138,7 @@ export default function AdminShareholdersPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Shareholders</h1>
-          <p className="panel-subtitle">Manage owners, partners, ownership stakes, and equity totals.</p>
+          <p className="panel-subtitle">Shareholder profiles with live totals computed from Shares, Investments, Profits, and Withdrawals.</p>
         </div>
         <button type="button" onClick={formOpen && !editingId ? closeForm : openCreate} className="magic-btn-primary cursor-pointer">
           {formOpen && !editingId ? 'Close' : '+ Add Shareholder'}
@@ -147,21 +153,23 @@ export default function AdminShareholdersPage() {
         <div className="panel-stat">
           <p className="panel-stat-label">Allocated ownership</p>
           <p className="panel-stat-value">{Number(summary.total_ownership || 0).toFixed(2)}%</p>
+          <p className="text-[11px] text-[var(--fg-subtle)] mt-0.5">Remaining: {Number(summary.remaining_ownership ?? 100).toFixed(2)}%</p>
         </div>
         <div className="panel-stat">
           <p className="panel-stat-label">Total invested</p>
           <p className="panel-stat-value text-[var(--primary)]">{fmtMoney(summary.total_invested)}</p>
         </div>
         <div className="panel-stat">
-          <p className="panel-stat-label">Current equity balance</p>
+          <p className="panel-stat-label">Computed equity</p>
           <p className="panel-stat-value">{fmtMoney(summary.total_equity)}</p>
         </div>
       </div>
 
       {formOpen ? (
         <form onSubmit={handleSubmit} className="panel-card space-y-4">
-          <div className="border-b border-[var(--border)] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
             <h2 className="text-sm font-medium">{editingId ? 'Edit shareholder' : 'Add shareholder'}</h2>
+            <span className="text-xs text-[var(--fg-subtle)]">Assign share % from the Shares module after creating.</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -176,10 +184,6 @@ export default function AdminShareholdersPage() {
             <div>
               <label className="panel-label">Email</label>
               <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" className="input-style" />
-            </div>
-            <div>
-              <label className="panel-label">Ownership %</label>
-              <input type="number" step="0.01" min="0" max="100" value={form.ownership_percentage} onChange={(e) => setForm({ ...form, ownership_percentage: e.target.value })} placeholder="0 - 100" className="input-style" />
             </div>
             <div>
               <label className="panel-label">National ID</label>
@@ -201,7 +205,7 @@ export default function AdminShareholdersPage() {
               <label className="panel-label">Address</label>
               <input type="text" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Mailing address" className="input-style" />
             </div>
-            <div className="sm:col-span-2 lg:col-span-3">
+            <div>
               <label className="panel-label">Notes</label>
               <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" className="input-style" />
             </div>
@@ -235,11 +239,11 @@ export default function AdminShareholdersPage() {
             <tr>
               <th>Shareholder</th>
               <th>Contact</th>
-              <th>Shares</th>
-              <th>Ownership</th>
+              <th>Share %</th>
               <th>Invested</th>
-              <th>Withdrawn</th>
               <th>Profit Earned</th>
+              <th>Withdrawn</th>
+              <th>Avail. Profit</th>
               <th>Equity</th>
               <th>Status</th>
               <th>Actions</th>
@@ -261,11 +265,11 @@ export default function AdminShareholdersPage() {
                     <div className="text-xs">{r.phone || '—'}</div>
                     <div className="text-xs text-[var(--fg-subtle)]">{r.email || ''}</div>
                   </td>
-                  <td>{Number(r.total_shares || 0).toLocaleString()}</td>
                   <td>{Number(r.ownership_percentage || 0).toFixed(2)}%</td>
                   <td>{fmtMoney(r.total_invested)}</td>
-                  <td>{fmtMoney(r.total_withdrawn)}</td>
                   <td>{fmtMoney(r.total_profit_earned)}</td>
+                  <td>{fmtMoney(r.total_withdrawn)}</td>
+                  <td>{fmtMoney(r.available_profit)}</td>
                   <td className="font-medium">{fmtMoney(r.current_equity_balance)}</td>
                   <td><span className="panel-badge capitalize">{r.status}</span></td>
                   <td className="whitespace-nowrap">
