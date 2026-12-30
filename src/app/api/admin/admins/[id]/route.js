@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { hashAdminPassword, logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 const patchSchema = z.object({
@@ -72,7 +73,7 @@ export async function PATCH(request, { params }) {
 
     if (d.full_name !== undefined) { vals.push(d.full_name); sets.push(`full_name = $${vals.length}`); }
     if (d.email !== undefined) { vals.push(d.email.toLowerCase()); sets.push(`email = $${vals.length}`); }
-    if (d.phone !== undefined) { vals.push(d.phone || null); sets.push(`phone = $${vals.length}`); }
+    if (d.phone !== undefined) { vals.push(normalizePhone(d.phone)); sets.push(`phone = $${vals.length}`); }
     if (d.designation !== undefined) { vals.push(d.designation || null); sets.push(`designation = $${vals.length}`); }
     if (d.role_id !== undefined) { vals.push(d.role_id); sets.push(`role_id = $${vals.length}`); }
     if (d.is_super_admin !== undefined) { vals.push(d.is_super_admin); sets.push(`is_super_admin = $${vals.length}`); }

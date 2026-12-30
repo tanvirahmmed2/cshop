@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { normalizePhone } from '@/lib/phone';
 import { query } from '@/lib/database/db';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 import { z } from 'zod';
@@ -66,7 +67,7 @@ export async function PATCH(request, { params }) {
     if (d.company_name !== undefined) { vals.push(d.company_name); sets.push(`company_name = $${vals.length}`); }
     for (const key of nullableFields) {
       if (d[key] !== undefined) {
-        vals.push(d[key] || null);
+        vals.push(key === 'phone' || key === 'alt_phone' ? normalizePhone(d[key]) : (d[key] || null));
         sets.push(`${key} = $${vals.length}`);
       }
     }

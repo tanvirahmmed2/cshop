@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { LIVE_CHAT_COOKIE } from '@/lib/database/secret';
+import { normalizePhone } from '@/lib/phone';
 
 const messageSchema = z.object({
   message: z.string().trim().min(1, 'Message cannot be empty.').max(2000),
@@ -98,7 +99,7 @@ export async function POST(request) {
           [
             parsed.data.guest_name || null,
             parsed.data.guest_email || null,
-            parsed.data.guest_phone || null,
+            normalizePhone(parsed.data.guest_phone),
             token,
             ip,
             userAgent,

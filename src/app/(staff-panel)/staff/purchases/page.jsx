@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from '@/components/ui/Toaster';
+import { printPurchaseSlip } from '@/lib/slips/purchaseSlip';
 
 const EMPTY_FORM = {
   supplier_id: '',
@@ -94,6 +95,12 @@ export default function StaffPurchasesPage() {
         return;
       }
       toast.success('Purchase recorded.');
+      if (j.data?.id) {
+        fetch(`/api/staff/purchases/${j.data.id}`)
+          .then((pr) => pr.json())
+          .then((pj) => { if (pj?.ok && pj.data) printPurchaseSlip(pj.data, { signLabel: 'Staff' }); })
+          .catch(() => {});
+      }
       closeForm();
       load();
     } catch {
@@ -212,13 +219,14 @@ export default function StaffPurchasesPage() {
               <th>Total</th>
               <th>Due</th>
               <th>Payment</th>
+              <th>Slip</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={6} className="panel-empty"><span className="loader loader-sm" /></td></tr>
+              <tr><td colSpan={7} className="panel-empty"><span className="loader loader-sm" /></td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={6} className="panel-empty">No purchases found.</td></tr>
+              <tr><td colSpan={7} className="panel-empty">No purchases found.</td></tr>
             ) : (
               rows.map((row) => (
                 <tr key={row.id}>
@@ -228,6 +236,7 @@ export default function StaffPurchasesPage() {
                   <td>{fmtMoney(row.total_amount)}</td>
                   <td>{fmtMoney(row.due_amount)}</td>
                   <td><span className="panel-badge capitalize">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
+                  <td><button type="button" onClick={() => { fetch(`/api/staff/purchases/${row.id}`).then((r) => r.json()).then((pj) => { if (pj?.ok && pj.data) printPurchaseSlip(pj.data, { signLabel: 'Staff' }); }); }} className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer">Print Slip</button></td>
                 </tr>
               ))
             )}

@@ -447,8 +447,8 @@ export default function NewAdminItemPage() {
                   <input required value={v.name} onChange={(e) => updateVariant(idx, { name: e.target.value })} placeholder="e.g. 500ml Bottle" className="input-style min-w-0" />
                 </div>
                 <div>
-                  <label className="panel-label">Barcode</label>
-                  <input value={v.barcode} onChange={(e) => updateVariant(idx, { barcode: e.target.value })} placeholder="EAN / UPC / internal" className="input-style min-w-0 font-mono" />
+                  <label className="panel-label">Barcode *</label>
+                  <input required value={v.barcode} onChange={(e) => updateVariant(idx, { barcode: e.target.value })} placeholder="EAN / UPC / internal" className="input-style min-w-0 font-mono" />
                 </div>
                 <div>
                   <label className="panel-label">Cost price (৳) *</label>

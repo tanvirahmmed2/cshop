@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { hashManagerPassword, requireManagerPermission } from '@/lib/middlewares/manager';
 
 const createSchema = z.object({
@@ -50,7 +51,7 @@ export async function POST(request) {
         `INSERT INTO staff (branch_id, role_id, full_name, email, phone, password, designation, salary, status, is_active, created_by, created_by_type)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active',TRUE,$9,'manager')
          RETURNING id, branch_id, full_name, email, phone, designation, salary, status`,
-        [branchId, d.role_id, d.full_name, d.email.toLowerCase(), d.phone || null, hash, d.designation || null, d.salary, auth.manager.id]
+        [branchId, d.role_id, d.full_name, d.email.toLowerCase(), normalizePhone(d.phone), hash, d.designation || null, d.salary, auth.manager.id]
       );
       return r.rows[0];
     });

@@ -2,16 +2,21 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
-function VerifyInner() {
+function VerifyLegacyInner() {
+  const router = useRouter();
   const sp = useSearchParams();
   const token = sp.get('token') || '';
-  const [status, setStatus] = useState(token ? 'verifying' : 'missing');
-  const [message, setMessage] = useState(token ? 'Verifying your link...' : 'Missing verification token.');
+  const email = sp.get('email') || '';
+  const [status, setStatus] = useState(token ? 'verifying' : 'redirecting');
+  const [message, setMessage] = useState(token ? 'Verifying your link...' : 'Redirecting...');
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      router.replace(`/verify${email ? `?email=${encodeURIComponent(email)}` : ''}`);
+      return;
+    }
     fetch(`/api/user-auth/verify/${encodeURIComponent(token)}`)
       .then((r) => r.json().then((j) => ({ ok: r.ok && j.ok, j })))
       .then(({ ok, j }) => {
@@ -22,12 +27,16 @@ function VerifyInner() {
         setStatus('error');
         setMessage('Network error.');
       });
-  }, [token]);
+  }, [token, email, router]);
 
   return (
     <>
-      {status === 'verifying' ? <div className="flex justify-center"><span className="loader loader-sm" /></div> : null}
-      <p className={`text-sm ${status === 'success' ? 'text-emerald-700 dark:text-emerald-300' : 'text-[var(--fg-muted)]'}`}>{message}</p>
+      {status === 'verifying' || status === 'redirecting' ? (
+        <div className="flex justify-center"><span className="loader loader-sm" /></div>
+      ) : null}
+      <p className={`text-sm ${status === 'success' ? 'text-[var(--secondary)]' : 'text-[var(--fg-muted)]'}`}>
+        {message}
+      </p>
     </>
   );
 }
@@ -35,12 +44,14 @@ function VerifyInner() {
 export default function UserVerifyPage() {
   return (
     <div className="w-full flex-1 min-h-[70vh] flex items-center justify-center p-4">
-      <div className="magic-card w-full max-w-md p-6 sm:p-8 text-center space-y-4">
-        <h1 className="text-xl font-semibold">Email Verification</h1>
+      <div className="w-full max-w-sm rounded-lg border border-[var(--border)] bg-[var(--bg)] p-6 sm:p-7 text-center space-y-4">
+        <h1 className="text-xl font-medium text-[var(--fg)]">Verify your account</h1>
         <Suspense fallback={<div className="flex justify-center"><span className="loader loader-sm" /></div>}>
-          <VerifyInner />
+          <VerifyLegacyInner />
         </Suspense>
-        <Link href="/user-auth/signin" className="magic-btn-primary inline-flex">Go to Sign In</Link>
+        <Link href="/user-auth/signin" className="magic-btn-primary w-full">
+          Sign in
+        </Link>
       </div>
     </div>
   );

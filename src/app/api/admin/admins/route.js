@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { hashAdminPassword, logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 const createSchema = z.object({
@@ -108,7 +109,7 @@ export async function POST(request) {
           d.role_id,
           d.full_name,
           d.email.toLowerCase(),
-          d.phone || null,
+          normalizePhone(d.phone),
           passwordHash,
           d.designation || null,
           d.is_super_admin,

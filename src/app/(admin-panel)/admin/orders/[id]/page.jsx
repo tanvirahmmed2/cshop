@@ -3,6 +3,7 @@
 import { Suspense, use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from '@/components/ui/Toaster';
+import { printOrderSlip } from '@/lib/slips/orderSlip';
 
 function OrderDetailInner({ params }) {
   const { id } = use(params);
@@ -71,7 +72,10 @@ function OrderDetailInner({ params }) {
             {order.branch_name || '—'} · {order.channel} · {order.payment_method || '—'} · Stock: {order.stock_state || 'none'} · {new Date(order.placed_at).toLocaleString()}
           </p>
         </div>
-        <Link href="/admin/orders" className="magic-btn-secondary text-xs">Back to Orders</Link>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => printOrderSlip(order)} className="magic-btn-secondary text-xs cursor-pointer">Print Order Slip</button>
+          <Link href="/admin/orders" className="magic-btn-secondary text-xs">Back to Orders</Link>
+        </div>
       </div>
 
       {/* Lifecycle & Courier Dispatch Actions (works for both online & POS orders) */}

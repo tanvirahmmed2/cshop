@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const orderNumber = (searchParams.get('order_number') || '').trim();
-    const phone = (searchParams.get('phone') || '').trim();
+    const phone = normalizePhone(searchParams.get('phone'));
     if (!orderNumber) {
       return NextResponse.json({ ok: false, error: 'Order number is required.' }, { status: 400 });
     }
@@ -13,7 +14,7 @@ export async function GET(request) {
     let phoneClause = '';
     if (phone) {
       params.push(phone);
-      phoneClause = ` AND o.customer_phone_snapshot = $${params.length}`;
+      phoneClause = ` AND RIGHT(REGEXP_REPLACE(COALESCE(o.customer_phone_snapshot, ''), '\\D', '', 'g'), 11) = $${params.length}`;
     }
     const res = await query(
       `SELECT o.order_number, o.channel, o.total_amount, o.paid_amount, o.due_amount,

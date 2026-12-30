@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { normalizePhone } from '@/lib/phone';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
@@ -119,7 +120,7 @@ export async function POST(request) {
           makeCode('SH'),
           d.full_name,
           d.email || null,
-          d.phone || null,
+          normalizePhone(d.phone),
           d.national_id || null,
           d.address || null,
           d.joined_date || null,
@@ -166,7 +167,7 @@ export async function PATCH(request) {
     };
     if (d.full_name !== undefined) push('full_name', d.full_name);
     if (d.email !== undefined) push('email', d.email || null);
-    if (d.phone !== undefined) push('phone', d.phone || null);
+    if (d.phone !== undefined) push('phone', normalizePhone(d.phone));
     if (d.national_id !== undefined) push('national_id', d.national_id || null);
     if (d.address !== undefined) push('address', d.address || null);
     if (d.joined_date !== undefined && d.joined_date) push('joined_date', d.joined_date, '::date');

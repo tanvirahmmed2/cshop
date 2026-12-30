@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { requireUser } from '@/lib/middlewares/user';
+import { normalizePhone } from '@/lib/phone';
 
 const addressSchema = z.object({
   label: z.string().trim().min(1).max(60).default('Home'),
@@ -73,7 +74,7 @@ export async function POST(request) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          RETURNING *`,
         [
-          auth.user.id, d.label, d.recipient_name, d.phone, d.address_line_1,
+          auth.user.id, d.label, d.recipient_name, normalizePhone(d.phone) || d.phone, d.address_line_1,
           d.address_line_2 || null, d.city, d.state || null, d.postal_code || null,
           d.country || 'Bangladesh', setShip, setBill,
         ]
@@ -114,7 +115,10 @@ export async function PATCH(request) {
       const vals = [];
       for (const field of ['label', 'recipient_name', 'phone', 'address_line_1', 'address_line_2', 'city', 'state', 'postal_code', 'country', 'is_default_shipping', 'is_default_billing']) {
         if (d[field] !== undefined) {
-          vals.push(field === 'address_line_2' || field === 'state' || field === 'postal_code' ? (d[field] || null) : d[field]);
+          const val = field === 'phone'
+            ? (normalizePhone(d[field]) || d[field])
+            : (field === 'address_line_2' || field === 'state' || field === 'postal_code' ? (d[field] || null) : d[field]);
+          vals.push(val);
           sets.push(`${field} = $${vals.length}`);
         }
       }

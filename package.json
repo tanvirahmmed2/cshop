@@ -21,6 +21,7 @@
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.12.1",
     "ioredis": "^6.2.0",
+    "jsbarcode": "^3.12.3",
     "next": "16.5.3",
     "nodemailer": "^11.4.1",
     "pg": "^8.23.1",

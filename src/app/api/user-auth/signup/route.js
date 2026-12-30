@@ -1,14 +1,25 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
-import { sendMail } from '@/lib/database/mailer';
-import { createUserSession, generateUserToken, hashUserPassword, hashUserToken, logUserLogin } from '@/lib/middlewares/user';
+import {
+  createAndSendEmailVerificationCode,
+  hashUserPassword,
+  isSafeRedirectPath,
+  normalizePhone,
+  syncCustomerByPhone,
+} from '@/lib/middlewares/user';
 
 const signupSchema = z.object({
-  full_name: z.string().trim().min(2, 'Full name is required').max(150),
-  email: z.string().trim().email('Valid email required'),
-  phone: z.string().trim().min(6).max(30).optional().or(z.literal('')),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  full_name: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(150),
+  email: z.string().trim().email('Please enter a valid email address.'),
+  phone: z
+    .string()
+    .trim()
+    .min(6, 'Please enter a valid phone number.')
+    .max(30, 'Phone number is too long.')
+    .regex(/^[+\d\s\-()]+$/, 'Please enter a valid phone number.'),
+  password: z.string().min(8, 'Password must be at least 8 characters.'),
+  next: z.string().optional().nullable(),
 });
 
 export async function POST(request) {
@@ -16,82 +27,111 @@ export async function POST(request) {
     const body = await request.json().catch(() => null);
     const parsed = signupSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' }, { status: 422 });
+      return NextResponse.json(
+        { ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' },
+        { status: 422 }
+      );
     }
+
     const email = parsed.data.email.toLowerCase();
-    const phone = parsed.data.phone ? parsed.data.phone.trim() : null;
+    const phone = normalizePhone(parsed.data.phone);
+    if (!phone || phone.replace(/\D/g, '').length < 6) {
+      return NextResponse.json({ ok: false, error: 'Please enter a valid phone number.' }, { status: 422 });
+    }
 
     const dup = await query(
-      `SELECT id FROM users WHERE deleted_at IS NULL AND (LOWER(email) = $1 OR ($2::text IS NOT NULL AND phone = $2)) LIMIT 1`,
+      `SELECT LOWER(email) = $1 AS email_match,
+              (phone = $2 OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $2) AS phone_match
+       FROM users
+       WHERE deleted_at IS NULL
+         AND (
+           LOWER(email) = $1
+           OR phone = $2
+           OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $2
+         )
+       LIMIT 5`,
       [email, phone]
     );
+
     if (dup.rowCount > 0) {
-      return NextResponse.json({ ok: false, error: 'An account with this email or phone already exists.' }, { status: 409 });
+      const emailTaken = dup.rows.some((r) => r.email_match);
+      const phoneTaken = dup.rows.some((r) => r.phone_match);
+      let message = 'This account already exists. Please sign in.';
+      if (emailTaken && phoneTaken) {
+        message = 'This email and phone number are already linked to an account. Please sign in.';
+      } else if (emailTaken) {
+        message = 'This email is already linked to an account. Please sign in.';
+      } else if (phoneTaken) {
+        message = 'This phone number is already linked to an account. Please sign in.';
+      }
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'ACCOUNT_EXISTS',
+          field: emailTaken && phoneTaken ? 'both' : emailTaken ? 'email' : 'phone',
+          error: message,
+        },
+        { status: 409 }
+      );
     }
 
     const passwordHash = await hashUserPassword(parsed.data.password);
 
     const { user, linkedCustomer } = await withTransaction(async (client) => {
       const res = await client.query(
-        `INSERT INTO users (full_name, email, phone, password, is_active)
-         VALUES ($1, $2, $3, $4, TRUE)
-         RETURNING id, full_name, email, phone, created_at`,
+        `INSERT INTO users (full_name, email, phone, password, is_verified, is_active)
+         VALUES ($1, $2, $3, $4, FALSE, TRUE)
+         RETURNING id, full_name, email, phone, is_verified, created_at`,
         [parsed.data.full_name, email, phone, passwordHash]
       );
       const createdUser = res.rows[0];
-      let matchedCustomer = null;
-
-      if (phone) {
-        const custRes = await client.query(
-          `UPDATE customers
-           SET user_id = $1, updated_at = NOW()
-           WHERE phone = $2 AND (user_id IS NULL OR user_id = $1)
-           RETURNING id, name, phone, user_id`,
-          [createdUser.id, phone]
-        );
-        if (custRes.rows[0]) {
-          matchedCustomer = custRes.rows[0];
-          await client.query(
-            `UPDATE orders
-             SET user_id = $1, updated_at = NOW()
-             WHERE customer_id = $2 AND user_id IS NULL`,
-            [createdUser.id, matchedCustomer.id]
-          );
-        }
-      }
+      const matchedCustomer = await syncCustomerByPhone(client, {
+        userId: createdUser.id,
+        fullName: createdUser.full_name,
+        phone: createdUser.phone,
+      });
 
       return { user: createdUser, linkedCustomer: matchedCustomer };
     });
 
-    const rawToken = generateUserToken(32);
-    const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null;
-    await query(
-      `INSERT INTO auth_tokens (account_type, account_id, token_hash, token_type, expires_at, request_ip)
-       VALUES ('user', $1, $2, 'email_verify', NOW() + INTERVAL '24 hours', $3)`,
-      [user.id, hashUserToken(rawToken), ip]
-    ).catch(() => {});
+    const mailStatus = await createAndSendEmailVerificationCode({
+      userId: user.id,
+      email: user.email,
+      fullName: user.full_name,
+      request,
+    });
 
-    const base = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-    await sendMail({
-      to: user.email,
-      subject: 'Verify your Monihari account',
-      text: `Hello ${user.full_name}, verify here: ${base}/user-auth/verify?token=${rawToken}`,
-    }).catch(() => {});
-
-    const { sessionId } = await createUserSession(user.id, request);
-    await logUserLogin({ accountId: user.id, identifier: email, status: 'success', sessionId, request });
+    const safeNext = isSafeRedirectPath(parsed.data.next);
+    const verifyParams = new URLSearchParams({ email: user.email });
+    if (safeNext) verifyParams.set('next', safeNext);
 
     return NextResponse.json(
       {
         ok: true,
-        message: linkedCustomer ? 'Account created and linked to your existing customer history.' : 'Account created',
-        data: { ...user, panel: 'user', linked_customer_id: linkedCustomer?.id || null },
+        requiresVerification: true,
+        mailConfigured: mailStatus.mailConfigured,
+        redirectTo: `/verify?${verifyParams.toString()}`,
+        message: mailStatus.mailConfigured
+          ? 'Verification code sent to your email.'
+          : 'Account created. Enter the verification code sent to your email.',
+        data: {
+          ...user,
+          panel: 'user',
+          linked_customer_id: linkedCustomer?.id || null,
+        },
       },
       { status: 201 }
     );
   } catch (err) {
     if (err?.code === '23505') {
-      return NextResponse.json({ ok: false, error: 'An account with this email or phone already exists.' }, { status: 409 });
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'ACCOUNT_EXISTS',
+          error: 'This email or phone number is already linked to an account. Please sign in.',
+        },
+        { status: 409 }
+      );
     }
     console.error('[user-auth/signup:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });

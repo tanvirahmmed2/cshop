@@ -14,7 +14,10 @@ export async function GET(_request, { params }) {
     );
     const tok = tokRes.rows[0];
     if (!tok) return NextResponse.json({ ok: false, error: 'Token is invalid or expired.' }, { status: 400 });
-    await query(`UPDATE users SET email_verified_at = NOW(), is_active = TRUE WHERE id = $1`, [tok.account_id]);
+    await query(
+      `UPDATE users SET is_verified = TRUE, email_verified_at = COALESCE(email_verified_at, NOW()), is_active = TRUE WHERE id = $1`,
+      [tok.account_id]
+    );
     await query(`UPDATE auth_tokens SET used_at = NOW() WHERE id = $1`, [tok.id]);
     return NextResponse.json({ ok: true, data: { verified: true, message: 'Email verified successfully.' } });
   } catch (err) {
@@ -22,4 +25,3 @@ export async function GET(_request, { params }) {
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-

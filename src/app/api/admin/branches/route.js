@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 function toSlug(v) {
@@ -89,7 +90,7 @@ export async function POST(request) {
         d.name,
         toSlug(d.name),
         d.email || null,
-        d.phone || null,
+        normalizePhone(d.phone),
         d.address_line_1 || null,
         d.address_line_2 || null,
         d.city || null,

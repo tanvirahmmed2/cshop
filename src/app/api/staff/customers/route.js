@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { logStaffActivity, requireStaffPermission } from '@/lib/middlewares/staff';
 
 const createSchema = z.object({ name: z.string().trim().min(1).max(150), phone: z.string().trim().min(5).max(30) });
@@ -39,8 +40,13 @@ export async function POST(request) {
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const d = parsed.data;
-    const uRes = await query(`SELECT id FROM users WHERE phone = $1 AND deleted_at IS NULL LIMIT 1`, [d.phone]);
-    const res = await query(`INSERT INTO customers (user_id, name, phone) VALUES ($1,$2,$3) RETURNING id, user_id, name, phone, total_orders, created_at`, [uRes.rows[0]?.id || null, d.name, d.phone]);
+    const phone = normalizePhone(d.phone);
+    if (!phone || phone.length < 5) return NextResponse.json({ ok: false, error: 'Valid phone is required.' }, { status: 422 });
+    const uRes = await query(
+      `SELECT id FROM users WHERE (phone = $1 OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $1) AND deleted_at IS NULL LIMIT 1`,
+      [phone]
+    );
+    const res = await query(`INSERT INTO customers (user_id, name, phone) VALUES ($1,$2,$3) RETURNING id, user_id, name, phone, total_orders, created_at`, [uRes.rows[0]?.id || null, d.name, phone]);
     await logStaffActivity({ account: auth.staff, module: 'customers', action: 'create', entityType: 'customers', entityId: res.rows[0].id, request });
     return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
   } catch (err) {

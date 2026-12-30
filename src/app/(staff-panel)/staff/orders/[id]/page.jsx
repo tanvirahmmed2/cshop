@@ -3,6 +3,7 @@
 import { Suspense, use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from '@/components/ui/Toaster';
+import { printOrderSlip } from '@/lib/slips/orderSlip';
 
 function StaffOrderDetailInner({ params }) {
   const { id } = use(params);
@@ -61,7 +62,10 @@ function StaffOrderDetailInner({ params }) {
           <h1 className="panel-title">Order {order.order_number}</h1>
           <p className="text-sm text-[var(--fg-muted)]">{order.channel} · {order.payment_method || '—'} · Stock: {order.stock_state || 'none'} · {new Date(order.placed_at).toLocaleString()}</p>
         </div>
-        <Link href="/staff/orders" className="magic-btn-secondary text-xs">Back to Orders</Link>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => printOrderSlip(order)} className="magic-btn-secondary text-xs cursor-pointer">Print Order Slip</button>
+          <Link href="/staff/orders" className="magic-btn-secondary text-xs">Back to Orders</Link>
+        </div>
       </div>
 
       <div className="magic-card p-4 flex flex-wrap items-center gap-2">

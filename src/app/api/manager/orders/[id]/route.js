@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { normalizePhone } from '@/lib/phone';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { logManagerActivity, requireManagerPermission } from '@/lib/middlewares/manager';
@@ -91,7 +92,7 @@ export async function PATCH(request, { params }) {
         ? await createPathaoOrder({
             merchantOrderId: order.order_number,
             recipientName: addr.recipient_name || order.customer_name_snapshot || 'Customer',
-            recipientPhone: addr.phone || order.customer_phone_snapshot || '',
+            recipientPhone: normalizePhone(addr.phone || order.customer_phone_snapshot) || '',
             recipientAddress,
             recipientCity: d.recipient_city || 1,
             recipientZone: d.recipient_zone || 1,
@@ -104,7 +105,7 @@ export async function PATCH(request, { params }) {
         : await createSteadfastOrder({
             invoice: order.order_number,
             recipientName: addr.recipient_name || order.customer_name_snapshot || 'Customer',
-            recipientPhone: addr.phone || order.customer_phone_snapshot || '',
+            recipientPhone: normalizePhone(addr.phone || order.customer_phone_snapshot) || '',
             recipientAddress,
             codAmount,
           });

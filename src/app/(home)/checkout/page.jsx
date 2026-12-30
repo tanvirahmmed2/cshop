@@ -134,7 +134,7 @@ function CheckoutInner() {
 
       await ctx?.clearCart?.();
       toast.success(`Order ${json.data.order_number} placed!`);
-      router.push(`/user/${user?.id || ''}/orders?placed=${encodeURIComponent(json.data.order_number)}`);
+      router.push(`/user/${user?.id || ''}/orders?placed=${encodeURIComponent(json.data.order_number)}&orderId=${encodeURIComponent(json.data.order_id)}`);
     } catch {
       toast.error('Network error while placing order.');
     } finally {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { requireStaff } from '@/lib/middlewares/staff';
 
 const patchSchema = z.object({ full_name: z.string().trim().min(2).max(150).optional(), phone: z.string().trim().max(30).nullable().optional() });
@@ -33,7 +34,7 @@ export async function PATCH(request) {
     const sets = [];
     const vals = [];
     if (parsed.data.full_name !== undefined) { vals.push(parsed.data.full_name); sets.push(`full_name = $${vals.length}`); }
-    if (parsed.data.phone !== undefined) { vals.push(parsed.data.phone || null); sets.push(`phone = $${vals.length}`); }
+    if (parsed.data.phone !== undefined) { vals.push(normalizePhone(parsed.data.phone)); sets.push(`phone = $${vals.length}`); }
     if (!sets.length) return NextResponse.json({ ok: false, error: 'No fields to update.' }, { status: 400 });
     sets.push('updated_at = NOW()');
     vals.push(auth.staff.id);

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 
 const reportSchema = z.object({
   full_name: z.string().trim().min(2, 'Name is required').max(150),
@@ -23,7 +24,7 @@ export async function POST(request) {
       `INSERT INTO contacts (request_code, contact_type, full_name, email, phone, subject, message, ip_address)
        VALUES ($1,'report',$2,$3,$4,$5,$6,$7)
        RETURNING id, request_code, contact_type, status, created_at`,
-      [code, parsed.data.full_name, parsed.data.email || null, parsed.data.phone || null, parsed.data.subject, parsed.data.message, ip]
+      [code, parsed.data.full_name, parsed.data.email || null, normalizePhone(parsed.data.phone), parsed.data.subject, parsed.data.message, ip]
     );
     return NextResponse.json({ ok: true, message: 'Report submitted.', data: res.rows[0] }, { status: 201 });
   } catch (err) {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
-import { hashUserPassword, logUserActivity, requireUser, verifyUserPassword } from '@/lib/middlewares/user';
+import { hashUserPassword, logUserActivity, normalizePhone, requireUser, syncCustomerByPhone, verifyUserPassword } from '@/lib/middlewares/user';
 
 const profileSchema = z.object({
   action: z.literal('profile').optional(),
@@ -56,7 +56,7 @@ export async function PATCH(request) {
     const parsed = profileSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const d = parsed.data;
-    const phone = d.phone ? d.phone.trim() : null;
+    const phone = d.phone ? normalizePhone(d.phone) : null;
 
     const updated = await withTransaction(async (client) => {
       const res = await client.query(
@@ -67,15 +67,11 @@ export async function PATCH(request) {
         [d.full_name, phone, d.gender || null, d.date_of_birth || null, auth.user.id]
       );
       if (phone) {
-        const custRes = await client.query(
-          `UPDATE customers SET user_id = $1, updated_at = NOW()
-           WHERE phone = $2 AND (user_id IS NULL OR user_id = $1)
-           RETURNING id`,
-          [auth.user.id, phone]
-        );
-        if (custRes.rows[0]) {
-          await client.query(`UPDATE orders SET user_id = $1, updated_at = NOW() WHERE customer_id = $2 AND user_id IS NULL`, [auth.user.id, custRes.rows[0].id]);
-        }
+        await syncCustomerByPhone(client, {
+          userId: auth.user.id,
+          fullName: d.full_name,
+          phone,
+        });
       }
       return res.rows[0];
     });

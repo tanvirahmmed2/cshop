@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { normalizePhone } from '@/lib/phone';
 import { query } from '@/lib/database/db';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 import { z } from 'zod';
@@ -104,8 +105,8 @@ export async function POST(request) {
         d.company_name,
         d.contact_person || null,
         d.email || null,
-        d.phone || null,
-        d.alt_phone || null,
+        normalizePhone(d.phone),
+        normalizePhone(d.alt_phone),
         d.tax_id || null,
         d.address_line_1 || null,
         d.address_line_2 || null,

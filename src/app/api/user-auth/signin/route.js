@@ -1,17 +1,22 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { query } from '@/lib/database/db';
+import { query, withTransaction } from '@/lib/database/db';
 import {
+  createAndSendEmailVerificationCode,
   createUserSession,
   getUserSession,
+  isSafeRedirectPath,
   logUserLogin,
+  normalizePhone,
   revokeUserSession,
+  syncCustomerByPhone,
   verifyUserPassword,
 } from '@/lib/middlewares/user';
 
 const signinSchema = z.object({
-  identifier: z.string().trim().min(3, 'Email or phone is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  identifier: z.string().trim().min(3, 'Email or phone is required.'),
+  password: z.string().min(6, 'Password must be at least 6 characters.'),
+  next: z.string().optional().nullable(),
 });
 
 export async function GET() {
@@ -31,14 +36,25 @@ export async function POST(request) {
     const body = await request.json().catch(() => null);
     const parsed = signinSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' }, { status: 422 });
+      return NextResponse.json(
+        { ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' },
+        { status: 422 }
+      );
     }
+
     const identifier = parsed.data.identifier.trim();
+    const normalizedPhone = normalizePhone(identifier) || identifier;
+
     const res = await query(
       `SELECT * FROM users
-       WHERE deleted_at IS NULL AND (LOWER(email) = $1 OR phone = $2)
+       WHERE deleted_at IS NULL
+         AND (
+           LOWER(email) = $1
+           OR phone = $2
+           OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $3
+         )
        LIMIT 1`,
-      [identifier.toLowerCase(), identifier]
+      [identifier.toLowerCase(), identifier, normalizedPhone]
     );
     const account = res.rows[0];
     if (!account) {
@@ -53,6 +69,7 @@ export async function POST(request) {
       await logUserLogin({ accountId: account.id, identifier, status: 'blocked', failureReason: 'Account locked', request });
       return NextResponse.json({ ok: false, error: 'Account temporarily locked. Try again later.' }, { status: 423 });
     }
+
     const valid = await verifyUserPassword(parsed.data.password, account.password);
     if (!valid) {
       const nextAttempts = Number(account.failed_login_attempts || 0) + 1;
@@ -64,29 +81,73 @@ export async function POST(request) {
       await logUserLogin({ accountId: account.id, identifier, status: 'failed', failureReason: 'Invalid password', request });
       return NextResponse.json({ ok: false, error: 'Invalid credentials.' }, { status: 401 });
     }
+
+    if (!account.is_verified) {
+      if (account.email) {
+        await createAndSendEmailVerificationCode({
+          userId: account.id,
+          email: account.email,
+          fullName: account.full_name,
+          request,
+          respectCooldown: true,
+        });
+      }
+      const safeNext = isSafeRedirectPath(parsed.data.next);
+      const verifyParams = new URLSearchParams();
+      if (account.email) verifyParams.set('email', account.email);
+      if (safeNext) verifyParams.set('next', safeNext);
+
+      await logUserLogin({
+        accountId: account.id,
+        identifier,
+        status: 'blocked',
+        failureReason: 'Email not verified',
+        request,
+      });
+
+      return NextResponse.json(
+        {
+          ok: false,
+          requiresVerification: true,
+          email: account.email || '',
+          redirectTo: `/verify${verifyParams.toString() ? `?${verifyParams.toString()}` : ''}`,
+          error: 'Please verify your email address to continue.',
+        },
+        { status: 403 }
+      );
+    }
+
     const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || request.headers.get('x-real-ip') || null;
     await query(
       `UPDATE users SET failed_login_attempts = 0, is_locked = FALSE, locked_until = NULL, last_login_at = NOW(), last_login_ip = $1 WHERE id = $2`,
       [ip, account.id]
     );
+
     if (account.phone) {
-      const custRes = await query(
-        `UPDATE customers SET user_id = $1, updated_at = NOW() WHERE phone = $2 AND user_id IS NULL RETURNING id`,
-        [account.id, account.phone]
-      ).catch(() => ({ rows: [] }));
-      if (custRes.rows[0]) {
-        await query(`UPDATE orders SET user_id = $1, updated_at = NOW() WHERE customer_id = $2 AND user_id IS NULL`, [account.id, custRes.rows[0].id]).catch(() => {});
-      }
+      await withTransaction(async (client) => {
+        await syncCustomerByPhone(client, {
+          userId: account.id,
+          fullName: account.full_name,
+          phone: account.phone,
+        });
+      }).catch((err) => {
+        console.error('[user-auth/signin:syncCustomer]', err.message);
+      });
     }
+
     const { sessionId, expiresAt } = await createUserSession(account.id, request);
     await logUserLogin({ accountId: account.id, identifier, status: 'success', sessionId, request });
+
+    const safeNext = isSafeRedirectPath(parsed.data.next);
     return NextResponse.json({
       ok: true,
+      redirectTo: safeNext || `/user/${account.id}`,
       data: {
         id: account.id,
         full_name: account.full_name,
         email: account.email,
         phone: account.phone,
+        is_verified: true,
         panel: 'user',
         session_expires_at: expiresAt,
       },
@@ -106,4 +167,3 @@ export async function DELETE() {
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
-

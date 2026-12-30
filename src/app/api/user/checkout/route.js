@@ -4,6 +4,7 @@ import { query, withTransaction } from '@/lib/database/db';
 import { requireUser } from '@/lib/middlewares/user';
 import { reserveOrderStock, restoreOrderStock, syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
 import { initiatePayStationPayment } from '@/lib/payments/paystation';
+import { normalizePhone } from '@/lib/phone';
 
 const checkoutSchema = z.object({
   address_id: z.string().uuid('Please select a shipping address.'),
@@ -109,6 +110,8 @@ export async function POST(request) {
       const orderNumber = makeCode('ORD');
       const paystationInvoice = input.payment_method === 'paystation' ? makeCode('PST') : null;
 
+      const addrPhone = normalizePhone(addr.phone) || addr.phone;
+
       // Link or create customer record matched by phone / user_id
       const custRes = await client.query(
         `INSERT INTO customers (user_id, name, phone, total_orders)
@@ -119,14 +122,14 @@ export async function POST(request) {
            total_orders = customers.total_orders + 1,
            updated_at = NOW()
          RETURNING id`,
-        [auth.user.id, addr.recipient_name, addr.phone]
+        [auth.user.id, addr.recipient_name, addrPhone]
       );
       const customerId = custRes.rows[0]?.id || null;
 
       const addressSnapshot = {
         label: addr.label,
         recipient_name: addr.recipient_name,
-        phone: addr.phone,
+        phone: addrPhone,
         address_line_1: addr.address_line_1,
         address_line_2: addr.address_line_2,
         city: addr.city,
@@ -146,7 +149,7 @@ export async function POST(request) {
          RETURNING id, order_number, branch_id, total_amount, stock_state, paystation_invoice_number`,
         [
           orderNumber, orderNumber, branchId, auth.user.id, customerId, pendingStatusId,
-          addr.id, JSON.stringify(addressSnapshot), addr.recipient_name, addr.phone, auth.user.email || null,
+          addr.id, JSON.stringify(addressSnapshot), addr.recipient_name, addrPhone, auth.user.email || null,
           subtotal, totalDiscount, shippingCharge, totalAmount,
           input.payment_method, paystationInvoice, input.customer_note || null,
         ]
@@ -187,7 +190,7 @@ export async function POST(request) {
           invoiceNumber: created.order.paystation_invoice_number,
           amount: created.totalAmount,
           custName: created.addr.recipient_name,
-          custPhone: created.addr.phone,
+          custPhone: normalizePhone(created.addr.phone) || created.addr.phone,
           custEmail: auth.user.email || 'customer@example.com',
           custAddress: `${created.addr.address_line_1}, ${created.addr.city}`,
           callbackUrl: `${siteUrl}/api/payments/paystation/callback`,

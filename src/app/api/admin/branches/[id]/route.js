@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 function toSlug(v) {
@@ -56,7 +57,7 @@ export async function PATCH(request, { params }) {
     if (d.code !== undefined) { vals.push(d.code.toUpperCase()); sets.push(`code = $${vals.length}`); }
     if (d.name !== undefined) { vals.push(d.name); sets.push(`name = $${vals.length}`); vals.push(toSlug(d.name)); sets.push(`slug = $${vals.length}`); }
     if (d.email !== undefined) { vals.push(d.email || null); sets.push(`email = $${vals.length}`); }
-    if (d.phone !== undefined) { vals.push(d.phone || null); sets.push(`phone = $${vals.length}`); }
+    if (d.phone !== undefined) { vals.push(normalizePhone(d.phone)); sets.push(`phone = $${vals.length}`); }
     if (d.address_line_1 !== undefined) { vals.push(d.address_line_1 || null); sets.push(`address_line_1 = $${vals.length}`); }
     if (d.address_line_2 !== undefined) { vals.push(d.address_line_2 || null); sets.push(`address_line_2 = $${vals.length}`); }
     if (d.city !== undefined) { vals.push(d.city || null); sets.push(`city = $${vals.length}`); }

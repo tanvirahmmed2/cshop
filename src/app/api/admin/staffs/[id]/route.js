@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { hashAdminPassword, logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 const patchSchema = z.object({
@@ -63,6 +64,9 @@ export async function PATCH(request, { params }) {
         const hash = await hashAdminPassword(v);
         vals.push(hash);
         sets.push(`password = $${vals.length}`, `password_changed_at = NOW()`);
+      } else if (k === 'phone') {
+        vals.push(normalizePhone(v));
+        sets.push(`phone = $${vals.length}`);
       } else {
         vals.push(v);
         sets.push(`${k} = $${vals.length}`);

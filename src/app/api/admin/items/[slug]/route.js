@@ -5,7 +5,7 @@ import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admi
 
 const variantSchema = z.object({
   id: z.string().uuid().optional(),
-  barcode: z.string().trim().max(100).nullable().optional().or(z.literal('')),
+  barcode: z.string().trim().min(1, 'Barcode is required for every variant.').max(100),
   name: z.string().trim().min(1).max(255).default('Default'),
   cost_price: z.coerce.number().min(0).default(0),
   wholesale_price: z.coerce.number().min(0).nullable().optional(),
@@ -144,7 +144,7 @@ export async function PATCH(request, { params }) {
                    is_default = $8, is_active = $9, sort_order = $10, updated_at = NOW()
                WHERE id = $11 AND product_id = $12
                RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, discount, discount_type, is_default`,
-              [v.barcode || null, v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, v.discount ?? 0, v.discount_type || 'fixed', isDef, v.is_active, i, v.id, productId]
+              [v.barcode.trim(), v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, v.discount ?? 0, v.discount_type || 'fixed', isDef, v.is_active, i, v.id, productId]
             );
             if (vr.rows[0]) variants.push(vr.rows[0]);
           } else {
@@ -153,7 +153,7 @@ export async function PATCH(request, { params }) {
                  (product_id, barcode, name, cost_price, wholesale_price, selling_price, discount, discount_type, is_default, is_active, sort_order)
                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
                RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, discount, discount_type, is_default`,
-              [productId, v.barcode || null, v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, v.discount ?? 0, v.discount_type || 'fixed', isDef, v.is_active, i]
+              [productId, v.barcode.trim(), v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, v.discount ?? 0, v.discount_type || 'fixed', isDef, v.is_active, i]
             );
             variants.push(vr.rows[0]);
           }
@@ -169,6 +169,7 @@ export async function PATCH(request, { params }) {
     return NextResponse.json({ ok: true, message: 'Product updated.', data: updated });
   } catch (err) {
     if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate barcode.' }, { status: 409 });
+    if (err?.code === '23502' || err?.code === '23514') return NextResponse.json({ ok: false, error: 'Barcode is required for every product variant.' }, { status: 422 });
     console.error('[api/admin/items/[slug]:PATCH]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }

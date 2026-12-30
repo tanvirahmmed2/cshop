@@ -4,6 +4,7 @@ import { query, withTransaction } from '@/lib/database/db';
 import { requireStaffPermission, requireStaff, logStaffActivity } from '@/lib/middlewares/staff';
 import { emitStockUpdate } from '@/lib/socket/server';
 import { syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
+import { normalizePhone } from '@/lib/phone';
 
 const saleSchema = z.object({
   branch_id: z.string().uuid().optional(),
@@ -81,9 +82,10 @@ export async function POST(request) {
     if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment is required for staff POS sales.' }, { status: 403 });
 
     const sale = await withTransaction(async (client) => {
+      const customerPhone = normalizePhone(input.customer_phone) || '00000000000';
       const matchedUserRes = await client.query(
-        `SELECT id FROM users WHERE phone = $1 AND deleted_at IS NULL LIMIT 1`,
-        [input.customer_phone]
+        `SELECT id FROM users WHERE (phone = $1 OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $1) AND deleted_at IS NULL LIMIT 1`,
+        [customerPhone]
       );
       const matchedUserId = matchedUserRes.rows[0]?.id || null;
 
@@ -96,7 +98,7 @@ export async function POST(request) {
            total_orders = customers.total_orders + 1,
            updated_at = NOW()
          RETURNING id, name, phone, user_id`,
-        [input.customer_name, input.customer_phone, matchedUserId]
+        [input.customer_name, customerPhone, matchedUserId]
       );
       const customer = custRes.rows[0];
       const statusRes = await client.query(`SELECT id FROM order_statuses WHERE code = 'completed' LIMIT 1`);

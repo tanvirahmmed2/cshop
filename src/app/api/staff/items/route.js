@@ -9,7 +9,7 @@ function toSlug(v) {
 
 const variantSchema = z.object({
   id: z.string().uuid().optional(),
-  barcode: z.string().trim().max(100).optional().or(z.literal('')),
+  barcode: z.string().trim().min(1, 'Barcode is required for every variant.').max(100),
   name: z.string().trim().min(1).max(255).default('Default'),
   cost_price: z.coerce.number().min(0).default(0),
   wholesale_price: z.coerce.number().min(0).nullable().optional(),
@@ -125,7 +125,7 @@ export async function POST(request) {
              (product_id, barcode, name, cost_price, wholesale_price, selling_price, is_default, is_active, sort_order)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
            RETURNING id, product_id, barcode, name, cost_price, wholesale_price, selling_price, is_default, is_active`,
-          [product.id, v.barcode ? v.barcode.trim() : null, v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, Boolean(v.is_default) || (!hasDefault && i === 0), v.is_active, i]
+          [product.id, v.barcode.trim(), v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, Boolean(v.is_default) || (!hasDefault && i === 0), v.is_active, i]
         );
         variants.push(vRes.rows[0]);
       }
@@ -136,6 +136,7 @@ export async function POST(request) {
     return NextResponse.json({ ok: true, message: 'Product and variants saved.', data: created }, { status: 201 });
   } catch (err) {
     if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate barcode or product slug.' }, { status: 409 });
+    if (err?.code === '23502' || err?.code === '23514') return NextResponse.json({ ok: false, error: 'Barcode is required for every product variant.' }, { status: 422 });
     if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Referenced brand, category, or unit not found.' }, { status: 400 });
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }

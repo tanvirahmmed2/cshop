@@ -14,6 +14,9 @@ async function UserAuthGate({ children, params }) {
   const { id } = await params;
   const user = await getUserSession();
   if (!user) redirect('/user-auth/signin');
+  if (user.is_verified === false) {
+    redirect(`/verify${user.email ? `?email=${encodeURIComponent(user.email)}` : ''}`);
+  }
   if (user.id !== id) redirect(`/user/${user.id}`);
 
   return (

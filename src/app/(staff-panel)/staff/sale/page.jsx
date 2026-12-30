@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { printOrderSlip } from '@/lib/slips/orderSlip';
 
 export default function SalePage() {
   const [q, setQ] = useState('');
@@ -73,11 +74,29 @@ export default function SalePage() {
         setMessage({ type: 'error', text: json.error || 'Checkout failed.' });
         return;
       }
-      setReceipt(json.data);
+      const soldItems = cart.map((i) => ({
+        name: i.name,
+        quantity: i.quantity,
+        unit_price: i.unit_price,
+        selling_price: i.selling_price,
+        unit_discount: i.unit_discount * i.quantity,
+        line_total: i.unit_price * i.quantity,
+      }));
+      const receiptData = {
+        ...json.data,
+        items: soldItems,
+        subtotal,
+        discount_amount: Number(discount || 0),
+        customer_name_snapshot: json.data.customer?.name || customerName || 'Walk-in Customer',
+        customer_phone_snapshot: json.data.customer?.phone || customerPhone || '—',
+        payment_method: paymentMethod,
+      };
+      setReceipt(receiptData);
       setCart([]);
       setDiscount(0);
       setPaidAmount('');
       setMessage({ type: 'success', text: `Sale ${json.data.order_number} completed.` });
+      printOrderSlip(receiptData, { thermal: true });
       loadProducts();
     } catch {
       setMessage({ type: 'error', text: 'Network error.' });
@@ -152,9 +171,12 @@ export default function SalePage() {
             {submitting ? 'Processing...' : 'Complete Sale'}
           </button>
           {receipt ? (
-            <div className="rounded-md border border-[var(--border)] p-3 text-xs text-emerald-900">
-              <p className="font-medium">Invoice: {receipt.order_number}</p>
+            <div className="rounded-md border border-[var(--border)] p-3 text-xs space-y-2">
+              <p className="font-medium text-[var(--secondary)]">Invoice: {receipt.order_number}</p>
               <p>Total: ৳{Number(receipt.total_amount).toLocaleString()} | Paid: ৳{Number(receipt.paid_amount).toLocaleString()}</p>
+              <button type="button" onClick={() => printOrderSlip(receipt, { thermal: true })} className="magic-btn-secondary w-full !py-1.5 text-xs cursor-pointer">
+                Reprint Order Slip
+              </button>
             </div>
           ) : null}
         </div>

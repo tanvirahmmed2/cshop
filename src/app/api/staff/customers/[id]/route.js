@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import { logStaffActivity, requireStaffPermission } from '@/lib/middlewares/staff';
 import { z } from 'zod';
 
@@ -42,7 +43,12 @@ export async function PATCH(request, { params }) {
     const sets = [];
     const vals = [];
     if (d.name !== undefined) { vals.push(d.name); sets.push(`name = $${vals.length}`); }
-    if (d.phone !== undefined) { vals.push(d.phone); sets.push(`phone = $${vals.length}`); }
+    if (d.phone !== undefined) {
+      const normPhone = normalizePhone(d.phone);
+      if (!normPhone || normPhone.length < 5) return NextResponse.json({ ok: false, error: 'Valid phone is required.' }, { status: 422 });
+      vals.push(normPhone);
+      sets.push(`phone = $${vals.length}`);
+    }
     if (d.user_id !== undefined) { vals.push(d.user_id || null); sets.push(`user_id = $${vals.length}`); }
     if (!sets.length) return NextResponse.json({ ok: false, error: 'No fields to update.' }, { status: 400 });
     sets.push('updated_at = NOW()');

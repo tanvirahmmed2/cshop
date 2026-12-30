@@ -13,6 +13,7 @@ function ProductDetailInner({ params }) {
   const [product, setProduct] = useState(null);
   const [activeImage, setActiveImage] = useState('');
   const [selectedVariant, setSelectedVariant] = useState(null);
+  const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -55,6 +56,13 @@ function ProductDetailInner({ params }) {
     : Number(activeVar?.available_stock || 0);
   const stock = Number(liveStock ?? 0);
   const isOutOfStock = stock <= 0;
+  const cartQty = (ctx?.cart || []).reduce(
+    (sum, it) => (it.variant_id === activeVar?.id ? sum + Number(it.quantity || 0) : sum),
+    0
+  );
+  const maxAddable = Math.max(stock - cartQty, 0);
+  const maxSelectable = Math.max(maxAddable, 1);
+  const safeQty = Math.min(Math.max(1, Number(quantity) || 1), maxSelectable);
   const saved = Boolean(ctx?.isWishlisted?.(product.id, activeVar?.id || null));
 
   return (
@@ -137,6 +145,7 @@ function ProductDetailInner({ params }) {
                       type="button"
                       onClick={() => {
                         setSelectedVariant(v);
+                        setQuantity(1);
                         const varImg = (product.images || []).find((img) => img.variant_id === v.id);
                         if (varImg?.image_url) setActiveImage(varImg.image_url);
                       }}
@@ -162,24 +171,62 @@ function ProductDetailInner({ params }) {
           ) : null}
 
           <div className="flex flex-wrap items-center gap-3">
+            {!isOutOfStock ? (
+              <div className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--bg)]">
+                <button
+                  type="button"
+                  disabled={safeQty <= 1}
+                  onClick={() => setQuantity((q) => Math.max(1, Math.min(q, maxSelectable) - 1))}
+                  aria-label="Decrease quantity"
+                  className="h-9 w-9 flex items-center justify-center text-base text-[var(--fg)] hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  max={maxSelectable}
+                  value={safeQty}
+                  onChange={(e) => {
+                    const n = Math.floor(Number(e.target.value) || 1);
+                    setQuantity(Math.min(Math.max(1, n), maxSelectable));
+                  }}
+                  aria-label="Quantity"
+                  className="h-9 w-12 bg-transparent text-center text-sm font-medium text-[var(--fg)] outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <button
+                  type="button"
+                  disabled={safeQty >= maxAddable}
+                  onClick={() => setQuantity((q) => Math.min(maxSelectable, Math.max(1, q) + 1))}
+                  aria-label="Increase quantity"
+                  className="h-9 w-9 flex items-center justify-center text-base text-[var(--fg)] hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  +
+                </button>
+              </div>
+            ) : null}
+
             <button
               type="button"
-              disabled={!activeVar || isOutOfStock}
-              onClick={() => ctx?.addToCart({
-                product_id: product.id,
-                variant_id: activeVar?.id || null,
-                slug: product.slug,
-                name: product.name,
-                variant_name: hasMultipleVariants ? (activeVar?.name || '') : '',
-                variant_count: variants.length,
-                image_url: activeImage || product.images?.[0]?.image_url || '',
-                price,
-                compare_at_price: compareAt,
-                available_stock: stock,
-              }, 1)}
+              disabled={!activeVar || isOutOfStock || maxAddable <= 0}
+              onClick={() => {
+                ctx?.addToCart({
+                  product_id: product.id,
+                  variant_id: activeVar?.id || null,
+                  slug: product.slug,
+                  name: product.name,
+                  variant_name: hasMultipleVariants ? (activeVar?.name || '') : '',
+                  variant_count: variants.length,
+                  image_url: activeImage || product.images?.[0]?.image_url || '',
+                  price,
+                  compare_at_price: compareAt,
+                  available_stock: stock,
+                }, safeQty);
+                setQuantity(1);
+              }}
               className="magic-btn-primary text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isOutOfStock ? 'Out of Stock' : 'Add To Cart'}
+              {isOutOfStock ? 'Out of Stock' : maxAddable <= 0 ? 'Max Stock in Cart' : 'Add To Cart'}
             </button>
             <button
               type="button"

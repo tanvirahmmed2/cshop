@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { normalizePhone } from '@/lib/phone';
 import { query } from '@/lib/database/db';
 import { logStaffActivity, requireStaffPermission } from '@/lib/middlewares/staff';
 import { z } from 'zod';
@@ -91,7 +92,7 @@ export async function POST(request) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15::jsonb,$16,$17,$18,'staff')
        RETURNING ${SUPPLIER_COLUMNS}`,
       [
-        d.company_name, d.contact_person || null, d.email || null, d.phone || null, d.alt_phone || null, d.tax_id || null,
+        d.company_name, d.contact_person || null, d.email || null, normalizePhone(d.phone), normalizePhone(d.alt_phone), d.tax_id || null,
         d.address_line_1 || null, d.address_line_2 || null, d.city || null, d.state || null, d.postal_code || null, d.country || 'Bangladesh',
         d.payment_terms_days || 0, d.opening_balance || 0, JSON.stringify(d.bank_details || {}), d.notes || null, d.is_active, auth.staff.id,
       ]

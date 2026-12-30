@@ -214,9 +214,29 @@ export async function POST(request) {
            VALUES ($1,$2,$3,$4,$5,$6)`,
           [purchase.id, pi.product_id, pi.id, pi.quantity, pi.unit_cost, pi.line_total]
         );
-        await client.query(`UPDATE product_variants SET cost_price = $1, updated_at = NOW() WHERE id = $2`, [pi.unit_cost, pi.id]);
-
         if (pi.received_quantity > 0) {
+          const vLockRes = await client.query(
+            `SELECT cost_price FROM product_variants WHERE id = $1 FOR UPDATE`,
+            [pi.id]
+          );
+          const oldCost = Number(vLockRes.rows[0]?.cost_price || 0);
+          const qtySumRes = await client.query(
+            `SELECT COALESCE(SUM(quantity), 0)::int AS total_qty FROM product_variant_stocks WHERE variant_id = $1`,
+            [pi.id]
+          );
+          const oldQty = Math.max(Number(qtySumRes.rows[0]?.total_qty || 0), 0);
+          const newQty = Number(pi.received_quantity);
+          const newCost = Number(pi.unit_cost);
+          if (newCost !== oldCost) {
+            const newAvgCost = oldQty <= 0
+              ? Number(newCost.toFixed(2))
+              : Number((((oldQty * oldCost) + (newQty * newCost)) / (oldQty + newQty)).toFixed(2));
+            await client.query(
+              `UPDATE product_variants SET cost_price = $1, updated_at = NOW() WHERE id = $2`,
+              [newAvgCost, pi.id]
+            );
+          }
+
           const stkRes = await client.query(
             `SELECT id, quantity FROM product_variant_stocks WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
             [d.branch_id, pi.id]

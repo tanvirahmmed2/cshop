@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/lib/database/db';
+import { normalizePhone } from '@/lib/phone';
 import {
   createStaffSession,
   getStaffPermissions,
@@ -35,11 +36,12 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' }, { status: 422 });
     }
     const identifier = parsed.data.identifier.trim();
+    const normPhone = normalizePhone(identifier) || identifier;
     const res = await query(
       `SELECT * FROM staff
-       WHERE deleted_at IS NULL AND (LOWER(email) = $1 OR phone = $2 OR LOWER(username) = $1)
+       WHERE deleted_at IS NULL AND (LOWER(email) = $1 OR phone = $2 OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $2 OR LOWER(username) = $1)
        LIMIT 1`,
-      [identifier.toLowerCase(), identifier]
+      [identifier.toLowerCase(), normPhone]
     );
     const account = res.rows[0];
     if (!account) {
