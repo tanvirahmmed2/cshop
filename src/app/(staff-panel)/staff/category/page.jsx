@@ -1,24 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import RichTextEditor from '@/components/ui/RichTextEditor';
 import { toast } from '@/components/ui/Toaster';
 
 const EMPTY = { name: '', parent_id: '', description: '', sort_order: 0, is_featured: false, is_active: true };
 
 export default function StaffCategoriesPage() {
+  const fileInputRef = useRef(null);
   const [rows, setRows] = useState([]);
   const [allCategories, setAllCategories] = useState([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -28,7 +29,7 @@ export default function StaffCategoriesPage() {
       if (search.trim()) qs.set('search', search.trim());
       const [listRes, parentRes] = await Promise.all([
         fetch(`/api/staff/category?${qs.toString()}`),
-        fetch(`/api/staff/category?limit=200`),
+        fetch('/api/staff/category?limit=200'),
       ]);
       const [listJson, parentJson] = await Promise.all([
         listRes.json().catch(() => ({})),
@@ -53,26 +54,47 @@ export default function StaffCategoriesPage() {
 
   useEffect(() => {
     let active = true;
-    const timer = setTimeout(() => {
-      if (active) load();
-    }, 0);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
+    const timer = setTimeout(() => { if (active) load(); }, 0);
+    return () => { active = false; clearTimeout(timer); };
   }, [load]);
 
-  function resetForm() {
+  function resetAndClose() {
     setEditing(null);
     setFile(null);
     setForm(EMPTY);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setFormOpen(false);
+  }
+
+  function openCreate() {
+    setEditing(null);
+    setFile(null);
+    setForm(EMPTY);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setFormOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function openEdit(c) {
+    setEditing(c);
+    setFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setForm({
+      name: c.name || '',
+      parent_id: c.parent_id || '',
+      description: c.description || '',
+      sort_order: c.sort_order || 0,
+      is_featured: Boolean(c.is_featured),
+      is_active: Boolean(c.is_active),
+    });
+    setFormOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function onSubmit(e) {
     e.preventDefault();
     setSaving(true);
     setError('');
-    setNotice('');
     try {
       const url = editing ? `/api/staff/category/${encodeURIComponent(editing.slug)}` : '/api/staff/category';
       const res = await fetch(url, {
@@ -100,9 +122,8 @@ export default function StaffCategoriesPage() {
         const imgJson = await imgRes.json().catch(() => ({}));
         msg += imgRes.ok && imgJson.ok ? ' Image uploaded.' : ` (Image: ${imgJson.error || 'upload failed'})`;
       }
-      setNotice(msg);
       toast.success(msg);
-      resetForm();
+      resetAndClose();
       load();
     } finally {
       setSaving(false);
@@ -120,9 +141,8 @@ export default function StaffCategoriesPage() {
       toast.error(msg);
       return;
     }
-    setNotice('Category deleted.');
     toast.success('Category deleted.');
-    if (editing?.id === id) resetForm();
+    if (editing?.id === id) resetAndClose();
     load();
   }
 
@@ -135,77 +155,79 @@ export default function StaffCategoriesPage() {
           <h1 className="panel-title">Categories</h1>
           <p className="panel-subtitle">Organize parent categories, subcategories, sort order, and images.</p>
         </div>
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-          placeholder="Search categories..."
-          className="input-style min-w-0 sm:w-64"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
+            placeholder="Search categories..."
+            className="input-style min-w-0 sm:w-56"
+          />
+          <button type="button" onClick={openCreate} className="magic-btn-primary cursor-pointer">
+            + Create category
+          </button>
+        </div>
       </div>
 
       {error ? <div className="panel-alert-error">{error}</div> : null}
-      {notice ? <div className="panel-alert-success">{notice}</div> : null}
 
-      <form onSubmit={onSubmit} className="panel-card space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="panel-section-title">{editing ? 'Edit category' : 'New category'}</h2>
-          {editing ? (
-            <button type="button" onClick={resetForm} className="text-xs text-[var(--fg-muted)] hover:underline cursor-pointer">
-              Cancel
+      {formOpen ? (
+        <form onSubmit={onSubmit} className="panel-card space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="panel-section-title">{editing ? 'Edit category' : 'New category'}</h2>
+            <button type="button" onClick={resetAndClose} className="text-xs text-[var(--fg-muted)] hover:underline cursor-pointer">
+              Close
             </button>
-          ) : null}
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div>
-            <label className="panel-label">Category name *</label>
-            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Organic Oil" className="input-style min-w-0" />
           </div>
-          <div>
-            <label className="panel-label">Parent category</label>
-            <select value={form.parent_id} onChange={(e) => setForm({ ...form, parent_id: e.target.value })} className="input-style min-w-0">
-              <option value="">Top-level category</option>
-              {parentOptions.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.parent_name ? `${c.parent_name} › ${c.name}` : c.name}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="panel-label">Category name *</label>
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Organic Oil" className="input-style min-w-0" />
+            </div>
+            <div>
+              <label className="panel-label">Parent category</label>
+              <select value={form.parent_id} onChange={(e) => setForm({ ...form, parent_id: e.target.value })} className="input-style min-w-0">
+                <option value="">Top-level category</option>
+                {parentOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.parent_name ? `${c.parent_name} › ${c.name}` : c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="panel-label">Sort order</label>
+              <input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} className="input-style min-w-0" />
+            </div>
+            <div className="md:col-span-3">
+              <label className="panel-label">Description</label>
+              <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} placeholder="Write category description..." minHeight={96} />
+            </div>
+            <div className="md:col-span-3">
+              <label className="panel-label">Category image</label>
+              <input ref={fileInputRef} type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} className="input-style min-w-0 text-xs" />
+            </div>
           </div>
-          <div>
-            <label className="panel-label">Sort order</label>
-            <input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} className="input-style min-w-0" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex gap-5 text-sm text-[var(--fg-muted)]">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })} />
+                Featured
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
+                Active
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={resetAndClose} className="magic-btn-secondary cursor-pointer">Cancel</button>
+              <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : editing ? 'Update category' : 'Create category'}
+              </button>
+            </div>
           </div>
-          <div className="md:col-span-3">
-            <label className="panel-label">Description</label>
-            <RichTextEditor
-              value={form.description}
-              onChange={(html) => setForm({ ...form, description: html })}
-              placeholder="Write category description..."
-              minHeight={96}
-            />
-          </div>
-          <div className="md:col-span-3">
-            <label className="panel-label">Category image</label>
-            <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} className="input-style min-w-0 text-xs" />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-5 text-sm text-[var(--fg-muted)]">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })} />
-              Featured
-            </label>
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
-              Active
-            </label>
-          </div>
-          <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">
-            {saving ? 'Saving...' : editing ? 'Update category' : 'Create category'}
-          </button>
-        </div>
-      </form>
+        </form>
+      ) : null}
 
       <div className="panel-table-wrap">
         <table className="panel-table">
@@ -244,23 +266,7 @@ export default function StaffCategoriesPage() {
                   <td className="text-xs text-[var(--fg-muted)]">{c.sort_order ?? 0}</td>
                   <td><span className="panel-badge">{c.is_active ? 'Active' : 'Inactive'}</span></td>
                   <td className="text-right whitespace-nowrap space-x-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditing(c);
-                        setFile(null);
-                        setForm({
-                          name: c.name || '',
-                          parent_id: c.parent_id || '',
-                          description: c.description || '',
-                          sort_order: c.sort_order || 0,
-                          is_featured: Boolean(c.is_featured),
-                          is_active: Boolean(c.is_active),
-                        });
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="text-xs text-[var(--primary)] hover:underline cursor-pointer"
-                    >
+                    <button type="button" onClick={() => openEdit(c)} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">
                       Edit
                     </button>
                     <button type="button" onClick={() => remove(c.id, c.name)} className="text-xs text-[var(--fg-muted)] hover:text-red-600 hover:underline cursor-pointer">

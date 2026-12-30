@@ -23,7 +23,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
     const res = await query(
       `SELECT id, shareholder_code, full_name, email, phone, national_id, total_shares, ownership_percentage,
-              total_invested, total_withdrawn, total_profit_earned, total_loss_allocated, current_equity_balance,
+              total_invested, total_withdrawn, total_profit_earned, current_equity_balance,
               joined_date, status, notes, created_at
        FROM shareholders WHERE deleted_at IS NULL ORDER BY created_at DESC`
     );

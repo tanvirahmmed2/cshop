@@ -9,8 +9,8 @@ export async function GET() {
     const branchId = auth.manager.branch_id;
     if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const res = await query(
-      `SELECT id, expense_number, branch_id, payroll_id, expense_group, category_name, title, description, amount, currency, expense_date, status, created_at
-       FROM expenses WHERE deleted_at IS NULL AND branch_id = $1 AND expense_group = 'salary_payment'
+      `SELECT id, expense_number, branch_id, category, title, description, amount, paid_amount, currency, expense_date, status, created_at
+       FROM expenses WHERE deleted_at IS NULL AND branch_id = $1 AND category = 'salary'
        ORDER BY expense_date DESC, created_at DESC LIMIT 100`,
       [branchId]
     );

@@ -55,35 +55,63 @@ export async function POST(request) {
     const netSalary = Math.max(d.basic_salary + d.allowances + d.bonus - d.deductions, 0);
 
     const row = await withTransaction(async (client) => {
-      let paymentId = null;
+      let expenseId = null;
+      let expensePaymentId = null;
       let balanceId = null;
+      let branchBalanceId = null;
+
       if (d.pay_now && netSalary > 0) {
-        const balRes = await client.query(
-          `SELECT id, name, account_type, currency, current_balance FROM balances WHERE (branch_id = $1 OR branch_id IS NULL) AND is_active = TRUE ORDER BY (branch_id = $1) DESC, is_default DESC LIMIT 1 FOR UPDATE`,
+        const label = `Staff salary ${d.pay_year}-${String(d.pay_month).padStart(2, '0')}`;
+        const bbRes = await client.query(
+          `SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`,
           [d.branch_id]
         );
-        const bal = balRes.rows[0] || null;
+        const bb = bbRes.rows[0] || null;
+        const bal = !bb
+          ? (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null
+          : null;
+        branchBalanceId = bb?.id || null;
         balanceId = bal?.id || null;
-        const payRes = await client.query(
-          `INSERT INTO payments (payment_number, branch_id, balance_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type, notes)
-           VALUES ($1,$2,$3,'outflow','salary',$4,$5,'completed',$6,'admin',$7) RETURNING id`,
-          [makeCode('PAY'), d.branch_id, balanceId, d.payment_method, netSalary, auth.admin.id, `Staff salary ${d.pay_year}-${d.pay_month}`]
+
+        const expRes = await client.query(
+          `INSERT INTO expenses (expense_number, branch_id, category, title, amount, paid_amount, status, created_by, created_by_type, approved_by, approved_by_type, approved_at)
+           VALUES ($1,$2,'salary',$3,$4,$4,'paid',$5,'admin',$5,'admin',NOW()) RETURNING id`,
+          [makeCode('EXP'), d.branch_id, label, netSalary, auth.admin.id]
         );
-        paymentId = payRes.rows[0].id;
-        if (bal) {
-          const after = Number(bal.current_balance) - netSalary;
+        expenseId = expRes.rows[0].id;
+
+        const payRes = await client.query(
+          `INSERT INTO expense_payments (payment_number, expense_id, branch_id, balance_id, branch_balance_id, payment_method, amount, status, paid_by, paid_by_type, notes)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,'completed',$8,'admin',$9) RETURNING id`,
+          [makeCode('EPAY'), expenseId, d.branch_id, balanceId, branchBalanceId, d.payment_method, netSalary, auth.admin.id, label]
+        );
+        expensePaymentId = payRes.rows[0].id;
+
+        if (bb) {
+          const before = Number(bb.current_balance);
+          const after = before - netSalary;
+          await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
+          await client.query(
+            `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
+            [makeCode('ETXN'), expenseId, expensePaymentId, d.branch_id, bb.id, netSalary, before, after, label, auth.admin.id]
+          );
+        } else if (bal) {
+          const before = Number(bal.current_balance);
+          const after = before - netSalary;
           await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bal.id]);
           await client.query(
-            `INSERT INTO balance_snapshots (balance_id, snapshot_code, snapshot_type, account_name, account_type, currency, balance_amount, reference_type, captured_by, captured_by_type)
-             VALUES ($1,$2,'salary',$3,$4,$5,$6,'payrolls',$7,'admin')`,
-            [bal.id, makeCode('SNAP'), bal.name, bal.account_type, bal.currency, after, auth.admin.id]
+            `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
+            [makeCode('ETXN'), expenseId, expensePaymentId, d.branch_id, bal.id, netSalary, before, after, label, auth.admin.id]
           );
         }
       }
+
       const pRes = await client.query(
-        `INSERT INTO payrolls (payroll_number, account_type, account_id, branch_id, pay_month, pay_year, basic_salary, allowances, bonus, deductions, paid_amount, payment_status, payment_id, balance_id, paid_at, created_by, created_by_type)
-         VALUES ($1,'staff',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'admin') RETURNING *`,
-        [makeCode('PAYR'), d.staff_id, d.branch_id, d.pay_month, d.pay_year, d.basic_salary, d.allowances, d.bonus, d.deductions, d.pay_now ? netSalary : 0, d.pay_now ? 'paid' : 'unpaid', paymentId, balanceId, d.pay_now ? new Date() : null, auth.admin.id]
+        `INSERT INTO payrolls (payroll_number, account_type, account_id, branch_id, pay_month, pay_year, basic_salary, allowances, bonus, deductions, paid_amount, payment_status, expense_id, expense_payment_id, balance_id, branch_balance_id, paid_at, created_by, created_by_type)
+         VALUES ($1,'staff',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'admin') RETURNING *`,
+        [makeCode('PAYR'), d.staff_id, d.branch_id, d.pay_month, d.pay_year, d.basic_salary, d.allowances, d.bonus, d.deductions, d.pay_now ? netSalary : 0, d.pay_now ? 'paid' : 'unpaid', expenseId, expensePaymentId, balanceId, branchBalanceId, d.pay_now ? new Date() : null, auth.admin.id]
       );
       return pRes.rows[0];
     });

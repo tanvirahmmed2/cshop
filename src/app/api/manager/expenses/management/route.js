@@ -8,7 +8,6 @@ function makeCode(prefix) {
 }
 
 const schema = z.object({
-  category_name: z.string().trim().max(120).optional().or(z.literal('')),
   title: z.string().trim().min(2).max(200),
   description: z.string().trim().max(2000).optional().or(z.literal('')),
   amount: z.coerce.number().positive(),
@@ -22,8 +21,8 @@ export async function GET() {
     const branchId = auth.manager.branch_id;
     if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const res = await query(
-      `SELECT id, expense_number, branch_id, expense_group, category_name, title, description, amount, currency, expense_date, status, created_at
-       FROM expenses WHERE deleted_at IS NULL AND branch_id = $1 AND expense_group = 'management'
+      `SELECT id, expense_number, branch_id, category, title, description, amount, paid_amount, currency, expense_date, status, created_at
+       FROM expenses WHERE deleted_at IS NULL AND branch_id = $1 AND category = 'management'
        ORDER BY expense_date DESC, created_at DESC LIMIT 100`,
       [branchId]
     );
@@ -45,11 +44,13 @@ export async function POST(request) {
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const d = parsed.data;
     const res = await query(
-      `INSERT INTO expenses (expense_number, branch_id, expense_group, category_name, title, description, amount, expense_date, status, created_by, created_by_type)
-       VALUES ($1,$2,'management',$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),'pending',$8,'manager') RETURNING *`,
-      [makeCode('EXP'), branchId, d.category_name || null, d.title, d.description || null, d.amount, d.expense_date || null, auth.manager.id]
+      `INSERT INTO expenses (expense_number, branch_id, category, title, description, amount, paid_amount, expense_date, status, created_by, created_by_type)
+       VALUES ($1,$2,'management',$3,$4,$5,0,COALESCE($6::date, CURRENT_DATE),'pending',$7,'manager') RETURNING *`,
+      [makeCode('EXP'), branchId, d.title, d.description || null, d.amount, d.expense_date || null, auth.manager.id]
     );
-    await logManagerActivity({ account: auth.manager, module: 'expenses', action: 'create', entityType: 'expenses', entityId: res.rows[0].id, request });
+    await logManagerActivity({ account: auth.manager, branchId, module: 'expenses', action: 'create', entityType: 'expenses', entityId: res.rows[0].id, request });
     return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
-  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
+  } catch {
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
 }

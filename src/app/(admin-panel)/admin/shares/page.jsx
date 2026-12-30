@@ -1,121 +1,205 @@
 'use client';
+
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from '@/components/ui/Toaster';
+
 export default function AdminEquityPage() {
-    const [tab, setTab] = useState('snapshots');
-    const [data, setData] = useState({ balances: [], snapshots: [], shareholders: [], shares: [], investments: [], withdrawals: [], profits: [], losses: [] });
-    const [form, setForm] = useState({});
-    const [notice, setNotice] = useState('');
-    const [error, setError] = useState('');
-    const load = useCallback(async () => {
-        const res = await fetch('/api/admin/equity');
-        const json = await res.json().catch(() => ({}));
-        if (res.ok && json.ok)
-            setData(json.data);
-    }, []);
-    useEffect(() => { load(); }, [load]);
-    async function submit(action, payload) {
-        setError('');
-        setNotice('');
-        const res = await fetch('/api/admin/equity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...payload }) });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok || !json.ok) {
-            setError(json.error || 'Action failed.');
-            return;
-        }
-        setNotice(json.message || 'Saved.');
-        setForm({});
-        load();
+  const [tab, setTab] = useState('shareholders');
+  const [data, setData] = useState({
+    balances: [],
+    branch_balances: [],
+    shareholders: [],
+    shares: [],
+    investments: [],
+    withdrawals: [],
+    profits: [],
+    profit_allocations: [],
+  });
+  const [form, setForm] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/admin/equity');
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok && json.data) {
+        setData(json.data);
+      } else {
+        toast.error(json.error || 'Could not load equity data.');
+      }
+    } catch {
+      toast.error('Network error while loading equity data.');
+    } finally {
+      setLoading(false);
     }
-    return (<div className="space-y-5 w-full">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const t = setTimeout(() => { if (active) load(); }, 0);
+    return () => { active = false; clearTimeout(t); };
+  }, [load]);
+
+  async function submit(action, payload) {
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/equity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...payload }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        toast.error(json.error || 'Action failed.');
+        return;
+      }
+      toast.success(json.message || 'Saved.');
+      setForm({});
+      load();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const centralTotal = data.balances.reduce((s, b) => s + Number(b.current_balance || 0), 0);
+  const branchTotal = data.branch_balances.reduce((s, b) => s + Number(b.current_balance || 0), 0);
+
+  return (
+    <div className="panel-page">
+      <div className="panel-header">
         <div>
-          <h1 className="panel-title">Shares, Equity & Balance Snapshots</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage shareholders, shares, investments, withdrawals, profits, losses, and balance snapshots.</p>
+          <h1 className="panel-title">Balances, Shares & Equity</h1>
+          <p className="panel-subtitle">Central & branch balances, shareholders, shares, investments, withdrawals, and profits.</p>
         </div>
-        <button type="button" onClick={() => submit('snapshot', { notes: 'Manual snapshot' })} className="magic-btn-primary cursor-pointer">
-          Capture Balance Snapshot
-        </button>
+        <div className="text-right">
+          <p className="text-xs text-[var(--fg-subtle)]">Total cash</p>
+          <p className="text-lg font-medium text-[var(--primary)]">৳{(centralTotal + branchTotal).toLocaleString()}</p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {data.balances.map((b) => (<div key={b.id} className="panel-card">
-            <p className="text-xs text-[var(--fg-subtle)]">{b.account_type}</p>
-            <p className="font-medium text-sm">{b.name}</p>
-            <p className="panel-title text-[var(--primary)] mt-1">৳{Number(b.current_balance).toFixed(2)}</p>
-          </div>))}
+      {/* Central & Branch balances */}
+      <div className="space-y-3">
+        <p className="panel-section-title">Central accounts</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {data.balances.map((b) => (
+            <div key={b.id} className="panel-stat">
+              <p className="panel-stat-label">{b.account_type} · {b.code}</p>
+              <p className="text-sm font-medium mt-0.5">{b.name}</p>
+              <p className="panel-stat-value text-[var(--primary)]">৳{Number(b.current_balance || 0).toLocaleString()}</p>
+            </div>
+          ))}
+        </div>
+
+        {data.branch_balances.length > 0 ? (
+          <>
+            <p className="panel-section-title pt-2">Branch balances</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {data.branch_balances.map((bb) => (
+                <div key={bb.id} className="panel-stat">
+                  <p className="panel-stat-label">Branch · {bb.currency}</p>
+                  <p className="text-sm font-medium mt-0.5">{bb.branch_name || 'Branch'}</p>
+                  <p className="panel-stat-value">৳{Number(bb.current_balance || 0).toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {['snapshots', 'shareholders', 'shares', 'investments', 'withdrawals', 'profits', 'losses'].map((t) => (<button key={t} type="button" onClick={() => setTab(t)} className={`cursor-pointer capitalize ${tab === t ? 'magic-btn-primary' : 'magic-btn-secondary'}`}>{t}</button>))}
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
+        {[
+          { id: 'shareholders', label: 'Shareholders' },
+          { id: 'shares', label: 'Shares' },
+          { id: 'investments', label: 'Investments' },
+          { id: 'withdrawals', label: 'Withdrawals' },
+          { id: 'profits', label: 'Profits' },
+          { id: 'profit_allocations', label: 'Allocations' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => { setTab(t.id); setForm({}); }}
+            className={`cursor-pointer ${tab === t.id ? 'magic-btn-primary' : 'magic-btn-secondary'}`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {tab === 'shareholders' ? (
+        <form onSubmit={(e) => { e.preventDefault(); submit('shareholder', form); }} className="panel-card grid grid-cols-1 md:grid-cols-4 gap-3">
+          <input required placeholder="Full Name *" value={form.full_name || ''} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
+          <input placeholder="Phone" value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
+          <input type="number" step="0.01" placeholder="Ownership %" value={form.ownership_percentage || ''} onChange={(e) => setForm({ ...form, ownership_percentage: e.target.value })} className="input-style min-w-0" />
+          <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">Add shareholder</button>
+        </form>
+      ) : null}
 
-      {tab === 'shareholders' ? (<form onSubmit={(e) => { e.preventDefault(); submit('shareholder', form); }} className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input required placeholder="Full Name *" value={form.full_name || ''} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0"/>
-          <input placeholder="Phone" value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0"/>
-          <input type="number" step="0.01" placeholder="Ownership %" value={form.ownership_percentage || ''} onChange={(e) => setForm({ ...form, ownership_percentage: e.target.value })} className="input-style min-w-0"/>
-          <button type="submit" className="magic-btn-primary cursor-pointer">Add Shareholder</button>
-        </form>) : null}
-
-      {tab === 'shares' ? (<form onSubmit={(e) => { e.preventDefault(); submit('share', form); }} className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+      {tab === 'shares' ? (
+        <form onSubmit={(e) => { e.preventDefault(); submit('share', form); }} className="panel-card grid grid-cols-1 md:grid-cols-4 gap-3">
           <select required value={form.shareholder_id || ''} onChange={(e) => setForm({ ...form, shareholder_id: e.target.value })} className="input-style min-w-0">
             <option value="">Shareholder *</option>
             {data.shareholders.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
           </select>
-          <input required type="number" step="0.01" placeholder="Quantity *" value={form.quantity || ''} onChange={(e) => setForm({ ...form, quantity: e.target.value })} className="input-style min-w-0"/>
-          <input required type="number" step="0.01" placeholder="Unit Price *" value={form.unit_price || ''} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} className="input-style min-w-0"/>
-          <button type="submit" className="magic-btn-primary cursor-pointer">Issue Shares</button>
-        </form>) : null}
+          <input required type="number" step="0.01" placeholder="Quantity *" value={form.quantity || ''} onChange={(e) => setForm({ ...form, quantity: e.target.value })} className="input-style min-w-0" />
+          <input required type="number" step="0.01" placeholder="Unit Price *" value={form.unit_price || ''} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} className="input-style min-w-0" />
+          <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">Issue shares</button>
+        </form>
+      ) : null}
 
-      {tab === 'investments' ? (<form onSubmit={(e) => { e.preventDefault(); submit('investment', form); }} className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+      {tab === 'investments' ? (
+        <form onSubmit={(e) => { e.preventDefault(); submit('investment', form); }} className="panel-card grid grid-cols-1 md:grid-cols-5 gap-3">
           <select value={form.shareholder_id || ''} onChange={(e) => setForm({ ...form, shareholder_id: e.target.value })} className="input-style min-w-0">
             <option value="">Shareholder (optional)</option>
             {data.shareholders.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
           </select>
-          <input required placeholder="Title *" value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0"/>
-          <input required type="number" step="0.01" placeholder="Amount *" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style min-w-0"/>
-          <button type="submit" className="magic-btn-primary cursor-pointer">Record Investment</button>
-        </form>) : null}
+          <select value={form.balance_id || ''} onChange={(e) => setForm({ ...form, balance_id: e.target.value, branch_balance_id: '' })} className="input-style min-w-0">
+            <option value="">Default central account</option>
+            {data.balances.map((b) => <option key={b.id} value={b.id}>{b.name} (৳{Number(b.current_balance).toLocaleString()})</option>)}
+          </select>
+          <input required placeholder="Title *" value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0" />
+          <input required type="number" step="0.01" placeholder="Amount *" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style min-w-0" />
+          <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">Record investment</button>
+        </form>
+      ) : null}
 
-      {tab === 'withdrawals' ? (<form onSubmit={(e) => { e.preventDefault(); submit('withdrawal', form); }} className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+      {tab === 'withdrawals' ? (
+        <form onSubmit={(e) => { e.preventDefault(); submit('withdrawal', form); }} className="panel-card grid grid-cols-1 md:grid-cols-5 gap-3">
           <select value={form.shareholder_id || ''} onChange={(e) => setForm({ ...form, shareholder_id: e.target.value })} className="input-style min-w-0">
             <option value="">Shareholder (optional)</option>
             {data.shareholders.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
           </select>
-          <input placeholder="Reason" value={form.reason || ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} className="input-style min-w-0"/>
-          <input required type="number" step="0.01" placeholder="Amount *" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style min-w-0"/>
-          <button type="submit" className="magic-btn-primary cursor-pointer">Record Withdrawal</button>
-        </form>) : null}
-
-      {tab === 'profits' ? (<form onSubmit={(e) => { e.preventDefault(); submit('profit', form); }} className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input required type="number" step="0.01" placeholder="Total Revenue *" value={form.total_revenue || ''} onChange={(e) => setForm({ ...form, total_revenue: e.target.value })} className="input-style min-w-0"/>
-          <input required type="number" step="0.01" placeholder="COGS *" value={form.total_cost_of_goods || ''} onChange={(e) => setForm({ ...form, total_cost_of_goods: e.target.value })} className="input-style min-w-0"/>
-          <input type="number" step="0.01" placeholder="Expenses" value={form.total_expenses || ''} onChange={(e) => setForm({ ...form, total_expenses: e.target.value })} className="input-style min-w-0"/>
-          <button type="submit" className="magic-btn-primary cursor-pointer">Record Profit</button>
-        </form>) : null}
-
-      {tab === 'losses' ? (<form onSubmit={(e) => { e.preventDefault(); submit('loss', form); }} className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input required placeholder="Title *" value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0"/>
-          <select value={form.loss_category || 'operational'} onChange={(e) => setForm({ ...form, loss_category: e.target.value })} className="input-style min-w-0">
-            <option value="operational">operational</option>
-            <option value="damaged_stock">damaged_stock</option>
-            <option value="expired_stock">expired_stock</option>
-            <option value="theft_shrinkage">theft_shrinkage</option>
-            <option value="bad_debt">bad_debt</option>
+          <select value={form.balance_id || ''} onChange={(e) => setForm({ ...form, balance_id: e.target.value, branch_balance_id: '' })} className="input-style min-w-0">
+            <option value="">Default central account</option>
+            {data.balances.map((b) => <option key={b.id} value={b.id}>{b.name} (৳{Number(b.current_balance).toLocaleString()})</option>)}
           </select>
-          <input required type="number" step="0.01" placeholder="Amount *" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style min-w-0"/>
-          <button type="submit" className="magic-btn-primary cursor-pointer">Record Loss</button>
-        </form>) : null}
+          <input placeholder="Reason" value={form.reason || ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} className="input-style min-w-0" />
+          <input required type="number" step="0.01" placeholder="Amount *" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style min-w-0" />
+          <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">Record withdrawal</button>
+        </form>
+      ) : null}
 
-      <div className="magic-card overflow-hidden">
-        <div className="overflow-x-auto p-4">
-          {tab === 'snapshots' ? (<table className="panel-table">
-              <thead><tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]"><th className="py-2 pr-4">Code</th><th className="py-2 pr-4">Type</th><th className="py-2 pr-4">Account</th><th className="py-2 pr-4">Balance</th><th className="py-2">Captured</th></tr></thead>
-              <tbody className="divide-y divide-[var(--border)]">{data.snapshots.map((s) => (<tr key={s.id}><td className="py-2 pr-4 font-mono text-xs">{s.snapshot_code}</td><td className="py-2 pr-4 capitalize">{s.snapshot_type}</td><td className="py-2 pr-4">{s.account_name}</td><td className="py-2 pr-4 font-medium">৳{Number(s.balance_amount).toFixed(2)}</td><td className="py-2 text-xs text-[var(--fg-muted)]">{new Date(s.captured_at).toLocaleString()}</td></tr>))}</tbody>
-            </table>) : (<pre className="text-xs overflow-auto max-h-96">{JSON.stringify(data[tab] || [], null, 2)}</pre>)}
-        </div>
+      {tab === 'profits' ? (
+        <form onSubmit={(e) => { e.preventDefault(); submit('profit', form); }} className="panel-card grid grid-cols-1 md:grid-cols-4 gap-3">
+          <input required type="number" step="0.01" placeholder="Total Revenue *" value={form.total_revenue || ''} onChange={(e) => setForm({ ...form, total_revenue: e.target.value })} className="input-style min-w-0" />
+          <input required type="number" step="0.01" placeholder="COGS *" value={form.total_cost_of_goods || ''} onChange={(e) => setForm({ ...form, total_cost_of_goods: e.target.value })} className="input-style min-w-0" />
+          <input type="number" step="0.01" placeholder="Expenses" value={form.total_expenses || ''} onChange={(e) => setForm({ ...form, total_expenses: e.target.value })} className="input-style min-w-0" />
+          <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">Record profit</button>
+        </form>
+      ) : null}
+
+      <div className="panel-table-wrap">
+        {loading ? (
+          <div className="panel-empty"><span className="loader loader-sm" /></div>
+        ) : (
+          <div className="overflow-x-auto p-4">
+            <pre className="text-xs overflow-auto max-h-96">{JSON.stringify(data[tab] || [], null, 2)}</pre>
+          </div>
+        )}
       </div>
-    </div>);
+    </div>
+  );
 }

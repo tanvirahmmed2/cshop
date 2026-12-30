@@ -11,6 +11,7 @@ const createSchema = z.object({
   branch_id: z.string().uuid().nullable().optional(),
   shareholder_id: z.string().uuid().nullable().optional(),
   balance_id: z.string().uuid().nullable().optional(),
+  branch_balance_id: z.string().uuid().nullable().optional(),
   withdrawal_type: z.enum(['profit_share', 'dividend', 'owner_draw', 'capital_return', 'branch_cash_out', 'refund', 'other']).default('profit_share'),
   amount: z.coerce.number().positive(),
   payment_method: z.string().trim().max(30).optional().or(z.literal('')),
@@ -35,8 +36,8 @@ export async function GET(request) {
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const res = await query(
       `SELECT w.id, w.withdrawal_number, w.branch_id, b.name AS branch_name, w.shareholder_id, sh.full_name AS shareholder_name,
-              w.withdrawal_type, w.amount, w.currency, w.payment_method, w.status, w.reason, w.rejection_reason,
-              w.requested_at, w.approved_at, w.completed_at, w.notes
+              w.balance_id, w.branch_balance_id, w.withdrawal_type, w.amount, w.currency, w.payment_method, w.status,
+              w.reason, w.rejection_reason, w.requested_at, w.approved_at, w.completed_at, w.notes
        FROM withdrawals w
        LEFT JOIN branches b ON b.id = w.branch_id
        LEFT JOIN shareholders sh ON sh.id = w.shareholder_id
@@ -61,10 +62,10 @@ export async function POST(request) {
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const d = parsed.data;
     const res = await query(
-      `INSERT INTO withdrawals (withdrawal_number, branch_id, shareholder_id, balance_id, requested_by, requested_by_type, withdrawal_type, amount, payment_method, status, reason, notes)
-       VALUES ($1,$2,$3,$4,$5,'admin',$6,$7,$8,'pending',$9,$10)
+      `INSERT INTO withdrawals (withdrawal_number, branch_id, shareholder_id, balance_id, branch_balance_id, requested_by, requested_by_type, withdrawal_type, amount, payment_method, status, reason, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,'admin',$7,$8,$9,'pending',$10,$11)
        RETURNING id, withdrawal_number, amount, currency, withdrawal_type, status, requested_at`,
-      [makeCode('WDR'), d.branch_id || null, d.shareholder_id || null, d.balance_id || null, auth.admin.id, d.withdrawal_type, d.amount, d.payment_method || null, d.reason || null, d.notes || null]
+      [makeCode('WDR'), d.branch_id || null, d.shareholder_id || null, d.balance_id || null, d.branch_balance_id || null, auth.admin.id, d.withdrawal_type, d.amount, d.payment_method || null, d.reason || null, d.notes || null]
     );
     await logAdminActivity({ account: auth.admin, module: 'withdrawals', action: 'create', entityType: 'withdrawals', entityId: res.rows[0].id, request });
     return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
@@ -100,6 +101,7 @@ export async function PATCH(request) {
         [d.status, d.rejection_reason || null, auth.admin.id, d.id]
       );
 
+      // Idempotent balance & shareholder deduction ONLY when transitioning into 'completed'
       if (d.status === 'completed' && cur.status !== 'completed') {
         if (cur.shareholder_id) {
           await client.query(
@@ -107,17 +109,15 @@ export async function PATCH(request) {
             [cur.amount, cur.shareholder_id]
           );
         }
-        if (cur.balance_id) {
-          const bRes = await client.query(`SELECT id, name, account_type, currency, current_balance FROM balances WHERE id = $1 FOR UPDATE`, [cur.balance_id]);
-          const bal = bRes.rows[0];
-          if (bal) {
-            const after = Number(bal.current_balance) - Number(cur.amount);
-            await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bal.id]);
-            await client.query(
-              `INSERT INTO balance_snapshots (balance_id, snapshot_code, snapshot_type, account_name, account_type, currency, balance_amount, total_withdrawn, reference_type, reference_id, captured_by, captured_by_type)
-               VALUES ($1,$2,'withdrawal',$3,$4,$5,$6,$7,'withdrawals',$8,$9,'admin')`,
-              [bal.id, makeCode('SNAP'), bal.name, bal.account_type, bal.currency, after, cur.amount, cur.id, auth.admin.id]
-            );
+        if (cur.branch_balance_id) {
+          const bbRes = await client.query(`SELECT id, current_balance FROM branch_balances WHERE id = $1 FOR UPDATE`, [cur.branch_balance_id]);
+          if (bbRes.rows[0]) {
+            await client.query(`UPDATE branch_balances SET current_balance = current_balance - $1, updated_at = NOW() WHERE id = $2`, [cur.amount, cur.branch_balance_id]);
+          }
+        } else if (cur.balance_id) {
+          const bRes = await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 FOR UPDATE`, [cur.balance_id]);
+          if (bRes.rows[0]) {
+            await client.query(`UPDATE balances SET current_balance = current_balance - $1, updated_at = NOW() WHERE id = $2`, [cur.amount, cur.balance_id]);
           }
         }
       }

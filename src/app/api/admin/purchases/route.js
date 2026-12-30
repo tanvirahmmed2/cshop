@@ -193,29 +193,38 @@ export async function POST(request) {
       }
 
       if (appliedPaid > 0) {
-        const balRes = await client.query(
-          `SELECT id, name, account_type, current_balance, currency FROM balances WHERE (branch_id = $1 OR branch_id IS NULL) AND is_active = TRUE ORDER BY (branch_id = $1) DESC, is_default DESC LIMIT 1 FOR UPDATE`,
+        // Prefer branch_balance for this branch; fallback to default central balance (never both)
+        const bbRes = await client.query(
+          `SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`,
           [d.branch_id]
         );
-        const bal = balRes.rows[0] || null;
+        const bb = bbRes.rows[0] || null;
+        const bal = !bb
+          ? (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null
+          : null;
+
         const payRes = await client.query(
-          `INSERT INTO payments (payment_number, branch_id, balance_id, direction, reference_type, purchase_id, supplier_id, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
-           VALUES ($1,$2,$3,'outflow','purchase',$4,$5,$6,$7,'completed',$8,'admin') RETURNING id`,
-          [makeCode('PAY'), d.branch_id, bal?.id || null, purchase.id, d.supplier_id, d.payment_method, appliedPaid, auth.admin.id]
+          `INSERT INTO purchase_payments (payment_number, purchase_id, branch_id, balance_id, branch_balance_id, supplier_id, payment_method, amount, status, paid_by, paid_by_type)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'completed',$9,'admin') RETURNING id`,
+          [makeCode('PPAY'), purchase.id, d.branch_id, bal?.id || null, bb?.id || null, d.supplier_id, d.payment_method, appliedPaid, auth.admin.id]
         );
-        if (bal) {
+        if (bb) {
+          const before = Number(bb.current_balance);
+          const after = before - appliedPaid;
+          await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
+          await client.query(
+            `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
+            [makeCode('PTXN'), purchase.id, payRes.rows[0].id, d.branch_id, bb.id, appliedPaid, before, after, `Purchase ${purchase.purchase_number}`, auth.admin.id]
+          );
+        } else if (bal) {
           const before = Number(bal.current_balance);
           const after = before - appliedPaid;
           await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bal.id]);
           await client.query(
-            `INSERT INTO transactions (transaction_number, branch_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, reference_type, reference_id, description, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,'purchase','debit',$5,$6,$7,'purchases',$8,$9,$10,'admin')`,
-            [makeCode('TXN'), d.branch_id, bal.id, payRes.rows[0].id, appliedPaid, before, after, purchase.id, `Purchase ${purchase.purchase_number}`, auth.admin.id]
-          );
-          await client.query(
-            `INSERT INTO balance_snapshots (balance_id, snapshot_code, snapshot_type, account_name, account_type, currency, balance_amount, reference_type, reference_id, captured_by, captured_by_type)
-             VALUES ($1,$2,'purchase',$3,$4,$5,$6,'purchases',$7,$8,'admin')`,
-            [bal.id, makeCode('SNAP'), bal.name, bal.account_type, bal.currency, after, purchase.id, auth.admin.id]
+            `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, branch_id, balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
+            [makeCode('PTXN'), purchase.id, payRes.rows[0].id, d.branch_id, bal.id, appliedPaid, before, after, `Purchase ${purchase.purchase_number}`, auth.admin.id]
           );
         }
       }

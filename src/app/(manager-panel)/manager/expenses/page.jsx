@@ -68,7 +68,7 @@ export default function Page() {
             <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Ref #</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">Group</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap">Category</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Title</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Amount</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Date</th>
@@ -83,7 +83,7 @@ export default function Page() {
                 rows.map((row, idx) => (
                   <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
                     <td className="px-4 py-3">{row.expense_number ?? '—'}</td>
-                    <td className="px-4 py-3">{row.expense_group ?? '—'}</td>
+                    <td className="px-4 py-3">{row.category ?? '—'}</td>
                     <td className="px-4 py-3">{row.title ?? '—'}</td>
                     <td className="px-4 py-3">৳{Number(row.amount || 0).toLocaleString()}</td>
                     <td className="px-4 py-3 text-[var(--fg-muted)]">{row.expense_date ? new Date(row.expense_date).toLocaleDateString() : '—'}</td>

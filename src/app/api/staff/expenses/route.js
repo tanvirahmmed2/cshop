@@ -9,7 +9,7 @@ export async function GET() {
     const branchId = auth.staff.branch_id;
     if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
     const res = await query(
-      `SELECT id, expense_number, branch_id, expense_group, category_name, title, description, amount, currency, expense_date, status, created_at
+      `SELECT id, expense_number, branch_id, category, title, description, amount, paid_amount, currency, expense_date, status, created_at
        FROM expenses WHERE deleted_at IS NULL AND branch_id = $1 ORDER BY expense_date DESC, created_at DESC LIMIT 100`,
       [branchId]
     );

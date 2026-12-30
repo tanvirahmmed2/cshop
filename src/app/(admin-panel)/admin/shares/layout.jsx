@@ -1,8 +1,8 @@
 export const metadata = {
-  title: 'Shares & Equity | Admin',
-  description: 'Manage company shares, issuance records, and balance snapshots across all branches in the Monihari Admin Panel.',
+  title: 'Shares & Equity',
+  description: 'Manage central & branch balances, shareholders, shares, investments, withdrawals, and profits.',
 };
 
-export default function Layout({ children }) {
+export default function SharesLayout({ children }) {
   return children;
 }

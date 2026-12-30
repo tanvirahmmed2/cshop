@@ -1,23 +1,24 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import RichTextEditor from '@/components/ui/RichTextEditor';
 import { toast } from '@/components/ui/Toaster';
 
 const EMPTY = { name: '', website_url: '', description: '', sort_order: 0, is_featured: false, is_active: true };
 
 export default function AdminBrandsPage() {
+  const fileInputRef = useRef(null);
   const [rows, setRows] = useState([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,26 +44,47 @@ export default function AdminBrandsPage() {
 
   useEffect(() => {
     let active = true;
-    const timer = setTimeout(() => {
-      if (active) load();
-    }, 0);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
+    const timer = setTimeout(() => { if (active) load(); }, 0);
+    return () => { active = false; clearTimeout(timer); };
   }, [load]);
 
-  function resetForm() {
+  function resetAndClose() {
     setEditingId(null);
     setFile(null);
     setForm(EMPTY);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setFormOpen(false);
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    setFile(null);
+    setForm(EMPTY);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setFormOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function openEdit(b) {
+    setEditingId(b.id);
+    setFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setForm({
+      name: b.name || '',
+      website_url: b.website_url || '',
+      description: b.description || '',
+      sort_order: b.sort_order || 0,
+      is_featured: Boolean(b.is_featured),
+      is_active: Boolean(b.is_active),
+    });
+    setFormOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function onSubmit(e) {
     e.preventDefault();
     setSaving(true);
     setError('');
-    setNotice('');
     try {
       const url = editingId ? `/api/admin/brands/${editingId}` : '/api/admin/brands';
       const res = await fetch(url, {
@@ -86,9 +108,8 @@ export default function AdminBrandsPage() {
         const imgJson = await imgRes.json().catch(() => ({}));
         msg += imgRes.ok && imgJson.ok ? ' Logo uploaded.' : ` (Logo: ${imgJson.error || 'upload failed'})`;
       }
-      setNotice(msg);
       toast.success(msg);
-      resetForm();
+      resetAndClose();
       load();
     } finally {
       setSaving(false);
@@ -106,9 +127,8 @@ export default function AdminBrandsPage() {
       toast.error(msg);
       return;
     }
-    setNotice('Brand deleted.');
     toast.success('Brand deleted.');
-    if (editingId === id) resetForm();
+    if (editingId === id) resetAndClose();
     load();
   }
 
@@ -119,70 +139,72 @@ export default function AdminBrandsPage() {
           <h1 className="panel-title">Brands</h1>
           <p className="panel-subtitle">Create, edit, and organize product brands with logos.</p>
         </div>
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-          placeholder="Search brands..."
-          className="input-style min-w-0 sm:w-64"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
+            placeholder="Search brands..."
+            className="input-style min-w-0 sm:w-56"
+          />
+          <button type="button" onClick={openCreate} className="magic-btn-primary cursor-pointer">
+            + Create brand
+          </button>
+        </div>
       </div>
 
       {error ? <div className="panel-alert-error">{error}</div> : null}
-      {notice ? <div className="panel-alert-success">{notice}</div> : null}
 
-      <form onSubmit={onSubmit} className="panel-card space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="panel-section-title">{editingId ? 'Edit brand' : 'New brand'}</h2>
-          {editingId ? (
-            <button type="button" onClick={resetForm} className="text-xs text-[var(--fg-muted)] hover:underline cursor-pointer">
-              Cancel
+      {formOpen ? (
+        <form onSubmit={onSubmit} className="panel-card space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="panel-section-title">{editingId ? 'Edit brand' : 'New brand'}</h2>
+            <button type="button" onClick={resetAndClose} className="text-xs text-[var(--fg-muted)] hover:underline cursor-pointer">
+              Close
             </button>
-          ) : null}
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div>
-            <label className="panel-label">Brand name *</label>
-            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Pran" className="input-style min-w-0" />
           </div>
-          <div>
-            <label className="panel-label">Website URL</label>
-            <input value={form.website_url} onChange={(e) => setForm({ ...form, website_url: e.target.value })} placeholder="https://..." className="input-style min-w-0" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="panel-label">Brand name *</label>
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Pran" className="input-style min-w-0" />
+            </div>
+            <div>
+              <label className="panel-label">Website URL</label>
+              <input value={form.website_url} onChange={(e) => setForm({ ...form, website_url: e.target.value })} placeholder="https://..." className="input-style min-w-0" />
+            </div>
+            <div>
+              <label className="panel-label">Sort order</label>
+              <input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} className="input-style min-w-0" />
+            </div>
+            <div className="md:col-span-3">
+              <label className="panel-label">Description</label>
+              <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} placeholder="Write brand description..." minHeight={96} />
+            </div>
+            <div className="md:col-span-3">
+              <label className="panel-label">Logo image</label>
+              <input ref={fileInputRef} type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} className="input-style min-w-0 text-xs" />
+            </div>
           </div>
-          <div>
-            <label className="panel-label">Sort order</label>
-            <input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} className="input-style min-w-0" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex gap-5 text-sm text-[var(--fg-muted)]">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })} />
+                Featured
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
+                Active
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={resetAndClose} className="magic-btn-secondary cursor-pointer">Cancel</button>
+              <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : editingId ? 'Update brand' : 'Create brand'}
+              </button>
+            </div>
           </div>
-          <div className="md:col-span-3">
-            <label className="panel-label">Description</label>
-            <RichTextEditor
-              value={form.description}
-              onChange={(html) => setForm({ ...form, description: html })}
-              placeholder="Write brand description..."
-              minHeight={96}
-            />
-          </div>
-          <div className="md:col-span-3">
-            <label className="panel-label">Logo image</label>
-            <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} className="input-style min-w-0 text-xs" />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-5 text-sm text-[var(--fg-muted)]">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })} />
-              Featured
-            </label>
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
-              Active
-            </label>
-          </div>
-          <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">
-            {saving ? 'Saving...' : editingId ? 'Update brand' : 'Create brand'}
-          </button>
-        </div>
-      </form>
+        </form>
+      ) : null}
 
       <div className="panel-table-wrap">
         <table className="panel-table">
@@ -219,23 +241,7 @@ export default function AdminBrandsPage() {
                   <td className="text-xs text-[var(--fg-muted)]">{b.sort_order ?? 0}</td>
                   <td><span className="panel-badge">{b.is_active ? 'Active' : 'Inactive'}</span></td>
                   <td className="text-right whitespace-nowrap space-x-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingId(b.id);
-                        setFile(null);
-                        setForm({
-                          name: b.name || '',
-                          website_url: b.website_url || '',
-                          description: b.description || '',
-                          sort_order: b.sort_order || 0,
-                          is_featured: Boolean(b.is_featured),
-                          is_active: Boolean(b.is_active),
-                        });
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="text-xs text-[var(--primary)] hover:underline cursor-pointer"
-                    >
+                    <button type="button" onClick={() => openEdit(b)} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">
                       Edit
                     </button>
                     <button type="button" onClick={() => remove(b.id, b.name)} className="text-xs text-[var(--fg-muted)] hover:text-red-600 hover:underline cursor-pointer">

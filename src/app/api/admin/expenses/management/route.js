@@ -8,13 +8,13 @@ function makeCode(prefix) {
 }
 
 const schema = z.object({
-  branch_id: z.string().uuid().nullable().optional(),
-  category_name: z.string().trim().max(120).optional().or(z.literal('')),
+  branch_id: z.string().uuid().optional(),
+  supplier_id: z.string().uuid().nullable().optional(),
   title: z.string().trim().min(2).max(200),
   description: z.string().trim().max(2000).optional().or(z.literal('')),
   amount: z.coerce.number().positive(),
+  payment_method: z.enum(['cash', 'card', 'bank_transfer', 'mobile_banking', 'bkash', 'nagad', 'rocket', 'check', 'other']).default('cash'),
   expense_date: z.string().optional(),
-  reference_no: z.string().trim().max(120).optional().or(z.literal('')),
 });
 
 export async function GET(request) {
@@ -22,12 +22,12 @@ export async function GET(request) {
     const auth = await requireAdminPermission('expenses.manage');
     if (!auth.ok) return auth.response;
     const branchId = (new URL(request.url).searchParams.get('branch_id') || '').trim();
-    const clauses = ["e.deleted_at IS NULL", "e.expense_group = 'management'"];
+    const clauses = ["e.deleted_at IS NULL", "e.category = 'management'"];
     const params = [];
     if (branchId) { params.push(branchId); clauses.push(`e.branch_id = $${params.length}`); }
     const res = await query(
-      `SELECT e.id, e.expense_number, e.branch_id, b.name AS branch_name, e.expense_group, e.category_name,
-              e.title, e.description, e.amount, e.currency, e.expense_date, e.reference_no, e.status, e.created_at
+      `SELECT e.id, e.expense_number, e.branch_id, b.name AS branch_name, e.category, e.title, e.description,
+              e.amount, e.paid_amount, e.currency, e.expense_date, e.status, e.created_at
        FROM expenses e LEFT JOIN branches b ON b.id = e.branch_id
        WHERE ${clauses.join(' AND ')}
        ORDER BY e.expense_date DESC, e.created_at DESC LIMIT 100`,
@@ -49,33 +49,49 @@ export async function POST(request) {
     const parsed = schema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const d = parsed.data;
+    let branchId = d.branch_id || null;
+    if (!branchId) {
+      branchId = (await query(`SELECT id FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY is_main DESC LIMIT 1`)).rows[0]?.id || null;
+    }
+    if (!branchId) return NextResponse.json({ ok: false, error: 'A branch is required.' }, { status: 400 });
 
     const expense = await withTransaction(async (client) => {
-      const balRes = await client.query(
-        `SELECT id, name, account_type, currency, current_balance FROM balances
-         WHERE (branch_id = $1 OR branch_id IS NULL) AND is_active = TRUE
-         ORDER BY (branch_id = $1) DESC, is_default DESC LIMIT 1 FOR UPDATE`,
-        [d.branch_id || null]
-      );
-      const bal = balRes.rows[0] || null;
       const eRes = await client.query(
-        `INSERT INTO expenses (expense_number, branch_id, expense_group, category_name, title, description, amount, expense_date, reference_no, balance_id, status, created_by, created_by_type)
-         VALUES ($1,$2,'management',$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8,$9,'approved',$10,'admin')
-         RETURNING id, expense_number, branch_id, expense_group, category_name, title, amount, currency, expense_date, status, created_at`,
-        [makeCode('EXP'), d.branch_id || null, d.category_name || null, d.title, d.description || null, d.amount, d.expense_date || null, d.reference_no || null, bal?.id || null, auth.admin.id]
+        `INSERT INTO expenses (expense_number, branch_id, supplier_id, category, title, description, amount, paid_amount, expense_date, status, created_by, created_by_type, approved_by, approved_by_type, approved_at)
+         VALUES ($1,$2,$3,'management',$4,$5,$6,$6,COALESCE($7::date, CURRENT_DATE),'paid',$8,'admin',$8,'admin',NOW())
+         RETURNING id, expense_number, branch_id, category, title, amount, paid_amount, currency, expense_date, status, created_at`,
+        [makeCode('EXP'), branchId, d.supplier_id || null, d.title, d.description || null, d.amount, d.expense_date || null, auth.admin.id]
       );
-      if (bal) {
-        const after = Number(bal.current_balance) - d.amount;
+      const exp = eRes.rows[0];
+      const bb = (await client.query(`SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`, [branchId])).rows[0] || null;
+      const bal = !bb ? (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null : null;
+      const payRes = await client.query(
+        `INSERT INTO expense_payments (payment_number, expense_id, branch_id, balance_id, branch_balance_id, payment_method, amount, status, paid_by, paid_by_type)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'completed',$8,'admin') RETURNING id`,
+        [makeCode('EPAY'), exp.id, branchId, bal?.id || null, bb?.id || null, d.payment_method, d.amount, auth.admin.id]
+      );
+      if (bb) {
+        const before = Number(bb.current_balance);
+        const after = before - d.amount;
+        await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
+        await client.query(
+          `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+           VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
+          [makeCode('ETXN'), exp.id, payRes.rows[0].id, branchId, bb.id, d.amount, before, after, exp.title, auth.admin.id]
+        );
+      } else if (bal) {
+        const before = Number(bal.current_balance);
+        const after = before - d.amount;
         await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bal.id]);
         await client.query(
-          `INSERT INTO balance_snapshots (balance_id, snapshot_code, snapshot_type, account_name, account_type, currency, balance_amount, reference_type, reference_id, captured_by, captured_by_type)
-           VALUES ($1,$2,'expense',$3,$4,$5,$6,'expenses',$7,$8,'admin')`,
-          [bal.id, makeCode('SNAP'), bal.name, bal.account_type, bal.currency, after, eRes.rows[0].id, auth.admin.id]
+          `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, balance_id, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+           VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10,'admin')`,
+          [makeCode('ETXN'), exp.id, payRes.rows[0].id, branchId, bal.id, d.amount, before, after, exp.title, auth.admin.id]
         );
       }
-      return eRes.rows[0];
+      return exp;
     });
-    await logAdminActivity({ account: auth.admin, branchId: d.branch_id || null, module: 'expenses', action: 'create', entityType: 'expenses', entityId: expense.id, request });
+    await logAdminActivity({ account: auth.admin, branchId, module: 'expenses', action: 'create', entityType: 'expenses', entityId: expense.id, request });
     return NextResponse.json({ ok: true, data: expense }, { status: 201 });
   } catch (err) {
     console.error('[api/admin/expenses/management:POST]', err.message);
