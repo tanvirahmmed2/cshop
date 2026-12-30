@@ -7,12 +7,20 @@ const variantSchema = z.object({
   id: z.string().uuid().optional(),
   barcode: z.string().trim().max(100).nullable().optional().or(z.literal('')),
   name: z.string().trim().min(1).max(255).default('Default'),
-  attributes: z.record(z.string(), z.any()).optional().default({}),
   cost_price: z.coerce.number().min(0).default(0),
   wholesale_price: z.coerce.number().min(0).nullable().optional(),
   selling_price: z.coerce.number().min(0).default(0),
+  discount: z.coerce.number().min(0).default(0),
+  discount_type: z.enum(['fixed', 'percentage']).default('fixed'),
   is_default: z.boolean().optional(),
   is_active: z.boolean().default(true),
+}).superRefine((v, ctx) => {
+  if (v.discount_type === 'percentage' && v.discount > 100) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Percentage discount cannot exceed 100% for variant "${v.name}".`, path: ['discount'] });
+  }
+  if (v.discount_type === 'fixed' && v.discount > v.selling_price) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Fixed discount cannot exceed selling price for variant "${v.name}".`, path: ['discount'] });
+  }
 });
 
 const patchSchema = z.object({
@@ -50,8 +58,11 @@ export async function GET(_request, { params }) {
 
     const [vRes, imgRes, brandsRes, catsRes, unitsRes] = await Promise.all([
       query(
-        `SELECT pv.id, pv.barcode, pv.name, pv.attributes, pv.cost_price, pv.wholesale_price,
-                pv.selling_price, pv.is_default, pv.is_active, pv.sort_order,
+        `SELECT pv.id, pv.barcode, pv.name, pv.cost_price, pv.wholesale_price,
+                pv.selling_price, pv.discount, pv.discount_type,
+                ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
+                GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price,
+                pv.is_default, pv.is_active, pv.sort_order,
                 COALESCE((SELECT SUM(s.quantity)::int FROM product_variant_stocks s WHERE s.variant_id = pv.id), 0) AS total_stock
          FROM product_variants pv
          WHERE pv.product_id = $1 AND pv.deleted_at IS NULL
@@ -128,20 +139,21 @@ export async function PATCH(request, { params }) {
           if (v.id) {
             const vr = await client.query(
               `UPDATE product_variants
-               SET barcode = $1, name = $2, attributes = $3::jsonb, cost_price = $4,
-                   wholesale_price = $5, selling_price = $6, is_default = $7, is_active = $8, sort_order = $9, updated_at = NOW()
-               WHERE id = $10 AND product_id = $11
-               RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, is_default`,
-              [v.barcode || null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, isDef, v.is_active, i, v.id, productId]
+               SET barcode = $1, name = $2, cost_price = $3,
+                   wholesale_price = $4, selling_price = $5, discount = $6, discount_type = $7,
+                   is_default = $8, is_active = $9, sort_order = $10, updated_at = NOW()
+               WHERE id = $11 AND product_id = $12
+               RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, discount, discount_type, is_default`,
+              [v.barcode || null, v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, v.discount ?? 0, v.discount_type || 'fixed', isDef, v.is_active, i, v.id, productId]
             );
             if (vr.rows[0]) variants.push(vr.rows[0]);
           } else {
             const vr = await client.query(
               `INSERT INTO product_variants
-                 (product_id, barcode, name, attributes, cost_price, wholesale_price, selling_price, is_default, is_active, sort_order)
-               VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10)
-               RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, is_default`,
-              [productId, v.barcode || null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, isDef, v.is_active, i]
+                 (product_id, barcode, name, cost_price, wholesale_price, selling_price, discount, discount_type, is_default, is_active, sort_order)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+               RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, discount, discount_type, is_default`,
+              [productId, v.barcode || null, v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, v.discount ?? 0, v.discount_type || 'fixed', isDef, v.is_active, i]
             );
             variants.push(vr.rows[0]);
           }

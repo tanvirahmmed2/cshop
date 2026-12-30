@@ -1107,22 +1107,42 @@ CREATE TABLE IF NOT EXISTS product_variants (
     product_id          UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     barcode             VARCHAR(100), -- EAN / UPC / internal barcode for offline POS
     name                VARCHAR(255) NOT NULL,
-    attributes          JSONB NOT NULL DEFAULT '{}'::JSONB, -- e.g. {"color":"Black","size":"XL"}
     cost_price          NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
     selling_price       NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (selling_price >= 0),
     wholesale_price     NUMERIC(14, 2) CHECK (wholesale_price IS NULL OR wholesale_price >= 0),
+    discount            NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (discount >= 0),
+    discount_type       VARCHAR(15) NOT NULL DEFAULT 'fixed'
+                            CHECK (discount_type IN ('fixed', 'percentage')),
     is_default          BOOLEAN NOT NULL DEFAULT FALSE,
     is_active           BOOLEAN NOT NULL DEFAULT TRUE,
     sort_order          INTEGER NOT NULL DEFAULT 0,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at          TIMESTAMPTZ
+    deleted_at          TIMESTAMPTZ,
+    CONSTRAINT chk_product_variant_discount_valid CHECK (
+        (discount_type = 'percentage' AND discount <= 100)
+        OR (discount_type = 'fixed' AND discount <= selling_price)
+    )
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_product_variants_barcode_active
     ON product_variants (barcode) WHERE barcode IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants (product_id);
-CREATE INDEX IF NOT EXISTS idx_product_variants_attributes ON product_variants USING GIN (attributes);
+
+-- Persistent user cart items (synced with localStorage & Socket.IO stock guards)
+CREATE TABLE IF NOT EXISTS cart_items (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product_id      UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    variant_id      UUID NOT NULL REFERENCES product_variants(id) ON DELETE CASCADE,
+    quantity        INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_cart_items_user_variant UNIQUE (user_id, variant_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cart_items_user ON cart_items (user_id);
+CREATE INDEX IF NOT EXISTS idx_cart_items_variant ON cart_items (variant_id);
 
 CREATE TABLE IF NOT EXISTS product_variant_images (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1385,10 +1405,21 @@ CREATE TABLE IF NOT EXISTS orders (
     paid_amount                 NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
     change_amount               NUMERIC(14, 2) NOT NULL DEFAULT 0 CHECK (change_amount >= 0), -- POS cash change
     due_amount                  NUMERIC(14, 2) GENERATED ALWAYS AS (GREATEST(total_amount - paid_amount, 0)) STORED,
+    payment_method              VARCHAR(30) DEFAULT 'cod',
     payment_status              VARCHAR(25) NOT NULL DEFAULT 'unpaid'
                                     CHECK (payment_status IN ('unpaid', 'partial', 'paid', 'partially_refunded', 'refunded')),
+    stock_state                 VARCHAR(20) NOT NULL DEFAULT 'none'
+                                    CHECK (stock_state IN ('none', 'reserved', 'deducted', 'restocked')),
+    paystation_invoice_number   VARCHAR(120),
+    paystation_trx_id           VARCHAR(120),
     delivery_method             VARCHAR(50), -- courier, pickup, pos_handover
+    courier_provider            VARCHAR(30)
+                                    CHECK (courier_provider IS NULL OR courier_provider IN ('pathao', 'steadfast', 'other')),
     courier_name                VARCHAR(100),
+    courier_consignment_id      VARCHAR(120),
+    courier_tracking_code       VARCHAR(120),
+    courier_status              VARCHAR(60),
+    courier_response            JSONB,
     tracking_number             VARCHAR(120),
     customer_note               TEXT,
     internal_note               TEXT,
@@ -1415,6 +1446,10 @@ CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders (customer_id, placed_at
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status_id);
 CREATE INDEX IF NOT EXISTS idx_orders_channel ON orders (channel, placed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders (payment_status);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_courier_consignment
+    ON orders (courier_consignment_id) WHERE courier_consignment_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_paystation_invoice
+    ON orders (paystation_invoice_number) WHERE paystation_invoice_number IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS order_items (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1535,6 +1570,8 @@ CREATE TABLE IF NOT EXISTS payments (
                                      'nagad',
                                      'rocket',
                                      'sslcommerz',
+                                     'paystation',
+                                     'cod',
                                      'stripe',
                                      'check',
                                      'store_credit',
@@ -1830,11 +1867,65 @@ CREATE TABLE IF NOT EXISTS shares (
 
 CREATE INDEX IF NOT EXISTS idx_shares_shareholder ON shares (shareholder_id, issued_date DESC);
 
+CREATE TABLE IF NOT EXISTS shareholder_wallets (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shareholder_id      UUID NOT NULL UNIQUE REFERENCES shareholders(id) ON DELETE RESTRICT,
+    currency            VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    total_invested      NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_invested >= 0),
+    total_profit_earned NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_profit_earned >= 0),
+    total_withdrawn     NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_withdrawn >= 0),
+    available_profit    NUMERIC(16, 2) GENERATED ALWAYS AS (total_profit_earned - total_withdrawn) STORED,
+    current_balance     NUMERIC(16, 2) GENERATED ALWAYS AS (total_invested + total_profit_earned - total_withdrawn) STORED,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_shareholder_wallets_non_negative CHECK (
+        total_invested + total_profit_earned >= total_withdrawn
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_shareholder_wallets_shareholder
+    ON shareholder_wallets (shareholder_id);
+
+CREATE TABLE IF NOT EXISTS shareholder_wallet_transactions (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    transaction_number  VARCHAR(60) NOT NULL UNIQUE,
+    wallet_id           UUID NOT NULL REFERENCES shareholder_wallets(id) ON DELETE RESTRICT,
+    shareholder_id      UUID NOT NULL REFERENCES shareholders(id) ON DELETE RESTRICT,
+    source_type         VARCHAR(30) NOT NULL
+                            CHECK (source_type IN (
+                                'investment',
+                                'investment_reversal',
+                                'order_profit',
+                                'profit_allocation',
+                                'withdrawal',
+                                'adjustment'
+                            )),
+    source_id           UUID,
+    direction           VARCHAR(10) NOT NULL CHECK (direction IN ('credit', 'debit')),
+    amount              NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
+    balance_before      NUMERIC(16, 2) NOT NULL,
+    balance_after       NUMERIC(16, 2) NOT NULL,
+    currency            VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    description         TEXT,
+    metadata            JSONB NOT NULL DEFAULT '{}'::JSONB,
+    transacted_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by          UUID,
+    created_by_type     VARCHAR(20)
+                            CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sh_wallet_txns_wallet
+    ON shareholder_wallet_transactions (wallet_id, transacted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sh_wallet_txns_shareholder
+    ON shareholder_wallet_transactions (shareholder_id, transacted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sh_wallet_txns_source
+    ON shareholder_wallet_transactions (source_type, source_id);
+
 CREATE TABLE IF NOT EXISTS investments (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     investment_number       VARCHAR(60) NOT NULL UNIQUE,
     shareholder_id          UUID NOT NULL REFERENCES shareholders(id) ON DELETE RESTRICT,
-    share_id                UUID REFERENCES shares(id) ON DELETE SET NULL,
     balance_id              UUID NOT NULL REFERENCES balances(id) ON DELETE RESTRICT,
     amount                  NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
     currency                VARCHAR(10) NOT NULL DEFAULT 'BDT',
@@ -1849,7 +1940,6 @@ CREATE TABLE IF NOT EXISTS investments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_investments_shareholder ON investments (shareholder_id, investment_date DESC);
-CREATE INDEX IF NOT EXISTS idx_investments_share ON investments (share_id);
 CREATE INDEX IF NOT EXISTS idx_investments_balance ON investments (balance_id);
 CREATE INDEX IF NOT EXISTS idx_investments_date ON investments (investment_date DESC);
 

@@ -1,0 +1,87 @@
+import { NextResponse } from 'next/server';
+import { withTransaction } from '@/lib/database/db';
+import { deductOrderStock, recordOrderPayment, restoreOrderStock, syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
+import { verifyPayStationTransaction } from '@/lib/payments/paystation';
+
+export async function POST(request) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const invoiceNumber = String(body?.invoice_number || body?.data?.invoice_number || '').trim();
+    if (!invoiceNumber) {
+      return NextResponse.json({ ok: false, error: 'invoice_number required.' }, { status: 400 });
+    }
+
+    // Always re-verify with PayStation server-to-server (never trust raw webhook payload alone)
+    const verification = await verifyPayStationTransaction({ invoiceNumber });
+    let changedVariants = [];
+    let branchId = null;
+
+    const outcome = await withTransaction(async (client) => {
+      const oRes = await client.query(
+        `SELECT o.* FROM orders o WHERE o.paystation_invoice_number = $1 AND o.deleted_at IS NULL FOR UPDATE`,
+        [invoiceNumber]
+      );
+      const order = oRes.rows[0];
+      if (!order) return { found: false };
+      branchId = order.branch_id;
+
+      // Idempotency guard against webhook replays
+      if (order.payment_status === 'paid' && order.stock_state === 'deducted') {
+        return { found: true, duplicate: true };
+      }
+
+      if (verification.verified) {
+        const confirmedSt = await client.query(`SELECT id FROM order_statuses WHERE code = 'confirmed' LIMIT 1`);
+        changedVariants = await deductOrderStock(client, order, { id: order.user_id, type: 'system' });
+        await recordOrderPayment(client, {
+          order,
+          amount: verification.amount || order.total_amount,
+          paymentMethod: 'paystation',
+          provider: 'paystation',
+          gatewayRef: verification.trx_id || invoiceNumber,
+          gatewayResponse: verification.raw,
+          actorId: order.user_id,
+          actorType: 'system',
+          description: `PayStation webhook payment ${order.order_number}`,
+        });
+        await client.query(
+          `UPDATE orders
+           SET status_id = COALESCE($1, status_id),
+               payment_status = 'paid',
+               paid_amount = total_amount,
+               paystation_trx_id = COALESCE($2, paystation_trx_id),
+               confirmed_at = COALESCE(confirmed_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $3`,
+          [confirmedSt.rows[0]?.id || null, verification.trx_id || null, order.id]
+        );
+        if (order.user_id) {
+          await client.query(`DELETE FROM cart_items WHERE user_id = $1`, [order.user_id]);
+        }
+        return { found: true, status: 'confirmed' };
+      }
+
+      const cancelSt = await client.query(`SELECT id FROM order_statuses WHERE code = 'cancelled' LIMIT 1`);
+      changedVariants = await restoreOrderStock(client, order, { id: order.user_id, type: 'system' }, 'PayStation webhook failed');
+      await client.query(
+        `UPDATE orders
+         SET status_id = COALESCE($1, status_id),
+             cancelled_at = NOW(),
+             cancellation_reason = 'PayStation payment failed',
+             updated_at = NOW()
+         WHERE id = $2`,
+        [cancelSt.rows[0]?.id || null, order.id]
+      );
+      return { found: true, status: 'cancelled' };
+    });
+
+    if (changedVariants.length > 0) {
+      await syncStockAndPurgeCarts(changedVariants, branchId, 'paystation:webhook');
+    }
+
+    return NextResponse.json({ ok: true, data: outcome });
+  } catch (err) {
+    console.error('[webhooks/paystation]', err.message);
+    return NextResponse.json({ ok: false, error: 'Webhook processing failed.' }, { status: 500 });
+  }
+}

@@ -41,6 +41,7 @@ export default function UserSidebar({ user }) {
   const items = [
     { label: 'Overview', href: base },
     { label: 'Orders', href: `${base}/orders` },
+    { label: 'Addresses', href: `${base}/addresses` },
     { label: 'Payments', href: `${base}/payments` },
     { label: 'Wishlist', href: `${base}/wishlist` },
     { label: 'Reviews', href: `${base}/review` },

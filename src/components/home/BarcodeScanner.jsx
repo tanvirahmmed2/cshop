@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { BiBarcodeReader, BiCamera, BiCameraOff, BiSearch, BiX } from 'react-icons/bi';
-
-const BARCODE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
+import { BiBarcodeReader, BiCamera, BiCameraOff, BiImage, BiSearch, BiX } from 'react-icons/bi';
 
 export default function BarcodeScanner({ onSelect, triggerClassName = '', showLabel = false }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const [cameraOn, setCameraOn] = useState(false);
+  const [cameraStatus, setCameraStatus] = useState('');
   const [cameraError, setCameraError] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState([]);
@@ -17,17 +16,19 @@ export default function BarcodeScanner({ onSelect, triggerClassName = '', showLa
   const [lookupError, setLookupError] = useState('');
 
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const videoRef = useRef(null);
+  const controlsRef = useRef(null);
   const streamRef = useRef(null);
-  const rafRef = useRef(null);
   const wedgeBufferRef = useRef('');
   const wedgeTimerRef = useRef(null);
 
   const stopCamera = useCallback(() => {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
+    try {
+      controlsRef.current?.stop?.();
+    } catch { }
+    controlsRef.current = null;
+
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) track.stop();
       streamRef.current = null;
@@ -35,6 +36,7 @@ export default function BarcodeScanner({ onSelect, triggerClassName = '', showLa
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    setCameraStatus('');
     setCameraOn(false);
   }, []);
 
@@ -75,6 +77,92 @@ export default function BarcodeScanner({ onSelect, triggerClassName = '', showLa
     [onSelect]
   );
 
+  // Start rear camera via @zxing/browser once <video> is reliably mounted
+  useEffect(() => {
+    if (!open || !cameraOn) return;
+    let cancelled = false;
+
+    const video = videoRef.current;
+    async function runScanner() {
+      if (!video) return;
+
+      if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setCameraError('Live camera requires HTTPS (or localhost). Use "Take Barcode Photo" below instead.');
+        setCameraOn(false);
+        return;
+      }
+
+      setCameraError('');
+      setCameraStatus('Starting camera...');
+
+      try {
+        const { BrowserMultiFormatReader } = await import('@zxing/browser');
+        if (cancelled) return;
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+
+        if (cancelled) {
+          for (const track of stream.getTracks()) track.stop();
+          return;
+        }
+
+        streamRef.current = stream;
+        video.srcObject = stream;
+        video.setAttribute('playsinline', 'true');
+        await video.play().catch(() => {});
+
+        setCameraStatus('Point your camera at a barcode...');
+
+        const reader = new BrowserMultiFormatReader();
+        const controls = await reader.decodeFromStream(stream, video, (result) => {
+          if (cancelled || !result) return;
+          const text = String(result.getText?.() || '').trim();
+          if (!text) return;
+          cancelled = true;
+          stopCamera();
+          lookupBarcode(text);
+        });
+
+        if (cancelled) {
+          controls?.stop?.();
+        } else {
+          controlsRef.current = controls;
+        }
+      } catch (err) {
+        if (cancelled) return;
+        stopCamera();
+        const msg = err?.name === 'NotAllowedError'
+          ? 'Camera permission denied. Allow camera access or use "Take Barcode Photo" below.'
+          : err?.name === 'NotFoundError'
+            ? 'No camera found on this device. Use "Take Barcode Photo" or type the barcode below.'
+            : 'Could not start live camera. On HTTP LAN links, use "Take Barcode Photo" below.';
+        setCameraError(msg);
+      }
+    }
+
+    runScanner();
+
+    return () => {
+      cancelled = true;
+      try { controlsRef.current?.stop?.(); } catch { }
+      controlsRef.current = null;
+      if (streamRef.current) {
+        for (const track of streamRef.current.getTracks()) track.stop();
+        streamRef.current = null;
+      }
+      if (video) {
+        video.srcObject = null;
+      }
+    };
+  }, [open, cameraOn, lookupBarcode, stopCamera]);
+
   // Focus input & listen for Escape or hardware keyboard-wedge scanner bursts while open
   useEffect(() => {
     if (!open) return;
@@ -85,7 +173,6 @@ export default function BarcodeScanner({ onSelect, triggerClassName = '', showLa
         closeModal();
         return;
       }
-      // If user is already typing inside the manual input, let normal form submit handle it
       if (document.activeElement === inputRef.current) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
@@ -110,68 +197,32 @@ export default function BarcodeScanner({ onSelect, triggerClassName = '', showLa
       clearTimeout(focusTimer);
       if (wedgeTimerRef.current) clearTimeout(wedgeTimerRef.current);
       window.removeEventListener('keydown', onKeyDown);
-      stopCamera();
     };
-  }, [open, closeModal, lookupBarcode, stopCamera]);
+  }, [open, closeModal, lookupBarcode]);
 
-  async function startCamera() {
+  async function handlePhotoCapture(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
     setCameraError('');
-    if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Camera access is not supported on this browser or requires HTTPS.');
-      return;
-    }
-    if (!('BarcodeDetector' in window)) {
-      setCameraError('Live camera barcode detection is not supported in this browser. Use a barcode scanner or type the code below.');
-      return;
-    }
-
+    setCameraStatus('Reading barcode from photo...');
+    const url = URL.createObjectURL(file);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraOn(true);
-
-      // Attach stream after state update renders <video>
-      requestAnimationFrame(async () => {
-        const video = videoRef.current;
-        if (!video) {
-          stopCamera();
-          return;
-        }
-        video.srcObject = stream;
-        await video.play().catch(() => {});
-
-        let detector;
-        try {
-          detector = new window.BarcodeDetector({ formats: BARCODE_FORMATS });
-        } catch {
-          detector = new window.BarcodeDetector();
-        }
-
-        const scanFrame = async () => {
-          if (!streamRef.current || !videoRef.current) return;
-          if (videoRef.current.readyState >= 2) {
-            try {
-              const detected = await detector.detect(videoRef.current);
-              if (detected && detected.length > 0 && detected[0].rawValue) {
-                const value = String(detected[0].rawValue).trim();
-                stopCamera();
-                lookupBarcode(value);
-                return;
-              }
-            } catch {
-              // ignore transient frame errors
-            }
-          }
-          rafRef.current = requestAnimationFrame(scanFrame);
-        };
-        rafRef.current = requestAnimationFrame(scanFrame);
-      });
+      const { BrowserMultiFormatReader } = await import('@zxing/browser');
+      const reader = new BrowserMultiFormatReader();
+      const result = await reader.decodeFromImageUrl(url);
+      const text = String(result?.getText?.() || '').trim();
+      if (!text) {
+        setCameraError('Could not detect a barcode in that photo. Try a clearer, closer shot.');
+        return;
+      }
+      lookupBarcode(text);
     } catch {
-      stopCamera();
-      setCameraError('Camera permission denied or camera unavailable.');
+      setCameraError('No barcode detected in that photo. Ensure the barcode is sharp and well-lit.');
+    } finally {
+      URL.revokeObjectURL(url);
+      setCameraStatus('');
     }
   }
 
@@ -247,25 +298,48 @@ export default function BarcodeScanner({ onSelect, triggerClassName = '', showLa
                 </div>
               </form>
 
-              {/* Camera toggle */}
+              {/* Live camera + photo capture fallback (works on iOS Safari, Android Chrome, HTTP LAN) */}
               <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={cameraOn ? stopCamera : startCamera}
-                  className="magic-btn-secondary w-full py-2 text-xs cursor-pointer"
-                >
-                  {cameraOn ? (
-                    <>
-                      <BiCameraOff className="text-base" />
-                      <span>Stop camera</span>
-                    </>
-                  ) : (
-                    <>
-                      <BiCamera className="text-base" />
-                      <span>Scan with phone camera</span>
-                    </>
-                  )}
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => (cameraOn ? stopCamera() : (setCameraError(''), setCameraOn(true)))}
+                    className="magic-btn-secondary w-full py-2 text-xs cursor-pointer"
+                  >
+                    {cameraOn ? (
+                      <>
+                        <BiCameraOff className="text-base" />
+                        <span>Stop camera</span>
+                      </>
+                    ) : (
+                      <>
+                        <BiCamera className="text-base" />
+                        <span>Live camera</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="magic-btn-secondary w-full py-2 text-xs cursor-pointer"
+                  >
+                    <BiImage className="text-base" />
+                    <span>Take barcode photo</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handlePhotoCapture}
+                    className="sr-only"
+                  />
+                </div>
+
+                {cameraStatus ? (
+                  <p className="text-xs text-[var(--fg-muted)]">{cameraStatus}</p>
+                ) : null}
 
                 {cameraError ? (
                   <p className="panel-alert-error text-xs">{cameraError}</p>

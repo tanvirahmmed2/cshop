@@ -522,3 +522,12 @@ body {
   border-radius: 0.25rem;
   padding: 0.0625rem 0.25rem;
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

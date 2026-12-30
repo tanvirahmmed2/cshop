@@ -7,11 +7,11 @@ export const metadata = {
 
 export default function CategoryLayout({ children }) {
   return (
-    <div className="relative w-full">
+    <div className="relative w-full flex-1 min-h-[calc(100vh-3.5rem)] flex flex-col">
       <div className="hidden md:block">
         <Minibar />
       </div>
-      <div className="w-full md:pl-64">{children}</div>
+      <div className="w-full flex-1 md:pl-64">{children}</div>
     </div>
   );
 }

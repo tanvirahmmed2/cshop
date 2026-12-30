@@ -5,8 +5,8 @@ const SORT_MAP = {
   featured: 'p.is_featured DESC, p.created_at DESC',
   newest: 'p.created_at DESC',
   name_asc: 'p.name ASC',
-  price_asc: 'COALESCE(def_v.selling_price, 0) ASC',
-  price_desc: 'COALESCE(def_v.selling_price, 0) DESC',
+  price_asc: 'COALESCE(def_v.final_price, 0) ASC',
+  price_desc: 'COALESCE(def_v.final_price, 0) DESC',
 };
 
 export async function GET(request, { params }) {
@@ -44,12 +44,20 @@ export async function GET(request, { params }) {
     const itemsRes = await query(
       `SELECT p.id, p.name, p.slug, p.features, p.is_featured,
               $2::text AS category_name,
-              COALESCE(def_v.selling_price, 0)::numeric AS price,
+              def_v.id AS default_variant_id,
+              (SELECT COUNT(*)::int FROM product_variants pv_c WHERE pv_c.product_id = p.id AND pv_c.deleted_at IS NULL AND pv_c.is_active = TRUE) AS variant_count,
+              COALESCE(def_v.final_price, 0)::numeric AS price,
+              CASE WHEN COALESCE(def_v.discount_amount, 0) > 0 THEN def_v.selling_price::numeric ELSE NULL END AS compare_at_price,
+              COALESCE(def_v.discount, 0)::numeric AS discount,
+              COALESCE(def_v.discount_type, 'fixed') AS discount_type,
+              COALESCE(def_v.discount_amount, 0)::numeric AS discount_amount,
               COALESCE(stk.available_stock, 0)::int AS available_stock,
               prim_img.image_url
        FROM products p
        LEFT JOIN LATERAL (
-         SELECT pv.selling_price
+         SELECT pv.id, pv.selling_price, pv.discount, pv.discount_type,
+                ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
+                GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price
          FROM product_variants pv
          WHERE pv.product_id = p.id AND pv.deleted_at IS NULL AND pv.is_active = TRUE
          ORDER BY pv.is_default DESC, pv.sort_order ASC LIMIT 1

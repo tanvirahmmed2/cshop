@@ -7,7 +7,6 @@ const variantSchema = z.object({
   id: z.string().uuid().optional(),
   barcode: z.string().trim().max(100).nullable().optional().or(z.literal('')),
   name: z.string().trim().min(1).max(255).default('Default'),
-  attributes: z.record(z.string(), z.any()).optional().default({}),
   cost_price: z.coerce.number().min(0).default(0),
   wholesale_price: z.coerce.number().min(0).nullable().optional(),
   selling_price: z.coerce.number().min(0).default(0),
@@ -55,8 +54,11 @@ export async function GET(_request, { params }) {
 
     const [vRes, imgRes, brandsRes, catsRes, unitsRes] = await Promise.all([
       query(
-        `SELECT pv.id, pv.barcode, pv.name, pv.attributes, pv.cost_price, pv.wholesale_price,
-                pv.selling_price, pv.is_default, pv.is_active, pv.sort_order,
+        `SELECT pv.id, pv.barcode, pv.name, pv.cost_price, pv.wholesale_price,
+                pv.selling_price, pv.discount, pv.discount_type,
+                ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
+                GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price,
+                pv.is_default, pv.is_active, pv.sort_order,
                 COALESCE(s.quantity - s.reserved_quantity, 0)::int AS branch_stock
          FROM product_variants pv
          LEFT JOIN product_variant_stocks s ON s.variant_id = pv.id AND s.branch_id = $2
@@ -122,20 +124,20 @@ export async function PATCH(request, { params }) {
           if (v.id) {
             const vr = await client.query(
               `UPDATE product_variants
-               SET barcode = $1, name = $2, attributes = $3::jsonb, cost_price = $4,
-                   wholesale_price = $5, selling_price = $6, is_default = $7, is_active = $8, sort_order = $9, updated_at = NOW()
-               WHERE id = $10 AND product_id = $11
+               SET barcode = $1, name = $2, cost_price = $3,
+                   wholesale_price = $4, selling_price = $5, is_default = $6, is_active = $7, sort_order = $8, updated_at = NOW()
+               WHERE id = $9 AND product_id = $10
                RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, is_default`,
-              [v.barcode || null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, isDef, v.is_active, i, v.id, productId]
+              [v.barcode || null, v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, isDef, v.is_active, i, v.id, productId]
             );
             if (vr.rows[0]) variants.push(vr.rows[0]);
           } else {
             const vr = await client.query(
               `INSERT INTO product_variants
-                 (product_id, barcode, name, attributes, cost_price, wholesale_price, selling_price, is_default, is_active, sort_order)
-               VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10)
+                 (product_id, barcode, name, cost_price, wholesale_price, selling_price, is_default, is_active, sort_order)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
                RETURNING id, barcode, name, cost_price, wholesale_price, selling_price, is_default`,
-              [productId, v.barcode || null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, isDef, v.is_active, i]
+              [productId, v.barcode || null, v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, isDef, v.is_active, i]
             );
             variants.push(vr.rows[0]);
           }

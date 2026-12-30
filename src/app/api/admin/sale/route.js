@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { requireAdminPermission, requireAdmin, logAdminActivity } from '@/lib/middlewares/admin';
 import { emitStockUpdate } from '@/lib/socket/server';
+import { syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
 
 const saleSchema = z.object({
   branch_id: z.string().uuid().optional(),
@@ -45,7 +46,10 @@ export async function GET(request) {
     }
     const res = await query(
       `SELECT pv.id AS variant_id, p.name AS product_name, pv.name AS variant_name, pv.barcode,
-              pv.selling_price, COALESCE(SUM(s.quantity - s.reserved_quantity), 0)::int AS available_stock
+              pv.selling_price, pv.discount, pv.discount_type,
+              ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
+              GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price,
+              COALESCE(SUM(s.quantity - s.reserved_quantity), 0)::int AS available_stock
        FROM product_variants pv
        INNER JOIN products p ON p.id = pv.product_id
        ${stockJoin}
@@ -104,10 +108,12 @@ export async function POST(request) {
       if (!statusId) throw new Error('Order status "completed" not seeded.');
 
       let subtotal = 0;
+      let itemDiscountTotal = 0;
       const prepared = [];
       for (const item of input.items) {
         const varRes = await client.query(
-          `SELECT pv.id, pv.product_id, pv.barcode, pv.name AS variant_name, pv.selling_price, pv.cost_price, p.name AS product_name
+          `SELECT pv.id, pv.product_id, pv.barcode, pv.name AS variant_name, pv.selling_price, pv.cost_price,
+                  pv.discount, pv.discount_type, p.name AS product_name
            FROM product_variants pv INNER JOIN products p ON p.id = pv.product_id
            WHERE pv.id = $1 AND pv.deleted_at IS NULL LIMIT 1`,
           [item.variant_id]
@@ -122,12 +128,22 @@ export async function POST(request) {
         const available = st ? st.quantity - st.reserved_quantity : 0;
         if (!st || available < item.quantity) throw new Error(`Insufficient stock for ${v.product_name} (${v.variant_name}) (available: ${available}).`);
         const unitPrice = item.unit_price !== undefined ? Number(item.unit_price) : Number(v.selling_price);
-        const lineTotal = unitPrice * item.quantity;
-        subtotal += lineTotal;
-        prepared.push({ ...v, quantity: item.quantity, unit_price: unitPrice, line_total: lineTotal, stock_id: st.id, qty_before: st.quantity, qty_after: st.quantity - item.quantity });
+        const discVal = Number(v.discount || 0);
+        const unitDiscount = item.unit_price !== undefined
+          ? 0
+          : (v.discount_type === 'percentage'
+            ? Number(((unitPrice * Math.min(discVal, 100)) / 100).toFixed(2))
+            : Number(Math.min(discVal, unitPrice).toFixed(2)));
+        const lineDiscount = Number((unitDiscount * item.quantity).toFixed(2));
+        const grossLine = unitPrice * item.quantity;
+        const lineTotal = Math.max(grossLine - lineDiscount, 0);
+        subtotal += grossLine;
+        itemDiscountTotal += lineDiscount;
+        prepared.push({ ...v, quantity: item.quantity, unit_price: unitPrice, line_discount: lineDiscount, line_total: lineTotal, stock_id: st.id, qty_before: st.quantity, qty_after: st.quantity - item.quantity });
       }
 
-      const totalAmount = Math.max(subtotal - input.discount_amount + input.tax_amount, 0);
+      const totalDiscount = Number((itemDiscountTotal + input.discount_amount).toFixed(2));
+      const totalAmount = Math.max(subtotal - totalDiscount + input.tax_amount, 0);
       const paidRaw = input.paid_amount !== undefined ? input.paid_amount : totalAmount;
       const appliedPaid = Math.min(paidRaw, totalAmount);
       const changeAmount = Math.max(paidRaw - totalAmount, 0);
@@ -137,18 +153,18 @@ export async function POST(request) {
       const oRes = await client.query(
         `INSERT INTO orders (order_number, invoice_number, channel, branch_id, user_id, customer_id, status_id, sold_by, sold_by_type,
            customer_name_snapshot, customer_phone_snapshot, subtotal, discount_amount, tax_amount, total_amount, paid_amount,
-           change_amount, payment_status, delivery_method, internal_note, placed_at, completed_at)
-         VALUES ($1,$2,'pos',$3,$4,$5,$6,$7,'admin',$8,$9,$10,$11,$12,$13,$14,$15,$16,'pos_handover',$17,NOW(),NOW())
+           change_amount, payment_method, payment_status, stock_state, delivery_method, internal_note, placed_at, completed_at)
+         VALUES ($1,$2,'pos',$3,$4,$5,$6,$7,'admin',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'deducted','pos_handover',$18,NOW(),NOW())
          RETURNING id, order_number, invoice_number, total_amount, paid_amount, due_amount, change_amount, payment_status`,
-        [orderNumber, orderNumber, branchId, customer.user_id || null, customer.id, statusId, account.id, customer.name, customer.phone, subtotal, input.discount_amount, input.tax_amount, totalAmount, appliedPaid, changeAmount, paymentStatus, input.note || null]
+        [orderNumber, orderNumber, branchId, customer.user_id || null, customer.id, statusId, account.id, customer.name, customer.phone, subtotal, totalDiscount, input.tax_amount, totalAmount, appliedPaid, changeAmount, input.payment_method, paymentStatus, input.note || null]
       );
       const order = oRes.rows[0];
 
       for (const pi of prepared) {
         await client.query(
-          `INSERT INTO order_items (order_id, product_id, variant_id, quantity, unit_price, line_total)
-           VALUES ($1,$2,$3,$4,$5,$6)`,
-          [order.id, pi.product_id, pi.id, pi.quantity, pi.unit_price, pi.line_total]
+          `INSERT INTO order_items (order_id, product_id, variant_id, quantity, unit_price, discount_amount, line_total)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [order.id, pi.product_id, pi.id, pi.quantity, pi.unit_price, pi.line_discount, pi.line_total]
         );
         await client.query(`UPDATE product_variant_stocks SET quantity = $1, updated_at = NOW() WHERE id = $2`, [pi.qty_after, pi.stock_id]);
         await client.query(
@@ -192,6 +208,88 @@ export async function POST(request) {
           );
         }
       }
+      // Calculate order profit and distribute to shareholder wallets by share %
+      const orderRevenue = Math.max(Number((subtotal - totalDiscount).toFixed(2)), 0);
+      const orderCogs = Number(prepared.reduce((s, pi) => s + Number(pi.cost_price || 0) * Number(pi.quantity || 0), 0).toFixed(2));
+      const orderNetProfit = Number((orderRevenue - orderCogs).toFixed(2));
+      if (orderNetProfit > 0) {
+        const prfRes = await client.query(
+          `INSERT INTO profits
+             (profit_code, branch_id, order_id, period_type, period_start, period_end,
+              total_revenue, total_cost_of_goods, total_expenses, other_income, tax_amount,
+              currency, distribution_status, distributed_amount, retained_amount, notes, calculated_by, calculated_by_type, approved_by, approved_by_type, approved_at)
+           VALUES ($1,$2,$3,'order',CURRENT_DATE,CURRENT_DATE,$4,$5,0,0,0,'BDT','undistributed',0,$6,$7,$8,'admin',$8,'admin',NOW())
+           RETURNING id`,
+          [makeCode('PRF'), branchId, order.id, orderRevenue, orderCogs, orderNetProfit, `Order profit ${order.order_number}`, account.id]
+        );
+        const profitId = prfRes.rows[0].id;
+        const shRes = await client.query(
+          `WITH sh_pct AS (
+             SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS pct
+             FROM shares GROUP BY shareholder_id
+           )
+           SELECT sh.id, p.pct
+           FROM shareholders sh
+           INNER JOIN sh_pct p ON p.shareholder_id = sh.id
+           WHERE sh.deleted_at IS NULL AND sh.status = 'active' AND p.pct > 0
+           ORDER BY p.pct DESC, sh.id ASC`
+        );
+        if (shRes.rowCount > 0) {
+          const totalPct = shRes.rows.reduce((s, r) => s + Number(r.pct), 0);
+          const targetDist = Number(((orderNetProfit * Math.min(totalPct, 100)) / 100).toFixed(2));
+          let running = 0;
+          for (let i = 0; i < shRes.rows.length; i += 1) {
+            const sh = shRes.rows[i];
+            const pct = Number(sh.pct);
+            const isLast = i === shRes.rows.length - 1;
+            const shareAmt = isLast
+              ? Math.max(Number((targetDist - running).toFixed(2)), 0)
+              : Number(((orderNetProfit * pct) / 100).toFixed(2));
+            running = Number((running + shareAmt).toFixed(2));
+            if (shareAmt <= 0) continue;
+
+            await client.query(
+              `INSERT INTO profit_allocations (profit_id, shareholder_id, ownership_percentage, allocated_amount, status)
+               VALUES ($1,$2,$3,$4,'credited')
+               ON CONFLICT (profit_id, shareholder_id) DO NOTHING`,
+              [profitId, sh.id, pct, shareAmt]
+            );
+            await client.query(
+              `INSERT INTO shareholder_wallets (shareholder_id) VALUES ($1) ON CONFLICT (shareholder_id) DO NOTHING`,
+              [sh.id]
+            );
+            const wRes = await client.query(
+              `SELECT id, current_balance FROM shareholder_wallets WHERE shareholder_id = $1 FOR UPDATE`,
+              [sh.id]
+            );
+            const wallet = wRes.rows[0];
+            const wBefore = Number(wallet.current_balance);
+            const wAfter = Number((wBefore + shareAmt).toFixed(2));
+            await client.query(
+              `UPDATE shareholder_wallets SET total_profit_earned = total_profit_earned + $1, updated_at = NOW() WHERE id = $2`,
+              [shareAmt, wallet.id]
+            );
+            await client.query(
+              `INSERT INTO shareholder_wallet_transactions
+                 (transaction_number, wallet_id, shareholder_id, source_type, source_id, direction, amount, balance_before, balance_after, currency, description, metadata, created_by, created_by_type)
+               VALUES ($1,$2,$3,'order_profit',$4,'credit',$5,$6,$7,'BDT',$8,$9::jsonb,$10,'admin')`,
+              [
+                makeCode('WTXN'), wallet.id, sh.id, order.id, shareAmt, wBefore, wAfter,
+                `Profit (${pct.toFixed(2)}%) from order ${order.order_number}`,
+                JSON.stringify({ order_number: order.order_number, profit_id: profitId, share_percentage: pct }),
+                account.id,
+              ]
+            );
+          }
+          const retained = Math.max(Number((orderNetProfit - running).toFixed(2)), 0);
+          const distStatus = running >= orderNetProfit - 0.01 ? 'distributed' : running > 0 ? 'partially_distributed' : 'undistributed';
+          await client.query(
+            `UPDATE profits SET distributed_amount = $1, retained_amount = $2, distribution_status = $3, updated_at = NOW() WHERE id = $4`,
+            [running, retained, distStatus, profitId]
+          );
+        }
+      }
+
       return {
         ...order,
         customer,
@@ -201,13 +299,8 @@ export async function POST(request) {
 
     const stockItems = sale._stockItems || [];
     delete sale._stockItems;
-    await emitStockUpdate({
-      branchId,
-      variantIds: stockItems.map((i) => i.variant_id),
-      source: 'admin_pos_sale',
-      items: stockItems,
-      meta: { orderNumber: sale.order_number, _origin: globalThis.__cshopInstanceId || null },
-    });
+    await syncStockAndPurgeCarts(stockItems.map((i) => i.variant_id), branchId, 'admin_pos_sale');
+    void emitStockUpdate;
 
     await logAdminActivity({ account, branchId, module: 'pos', action: 'sale', entityType: 'orders', entityId: sale.id, description: `POS ${sale.order_number}`, request });
     return NextResponse.json({ ok: true, message: 'POS sale completed', data: sale }, { status: 201 });

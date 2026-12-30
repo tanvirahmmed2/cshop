@@ -7,8 +7,9 @@ const SORT_MAP = {
   featured: 'p.is_featured DESC, p.created_at DESC',
   name_asc: 'p.name ASC',
   name_desc: 'p.name DESC',
-  price_asc: 'COALESCE(def_v.selling_price, 0) ASC, p.created_at DESC',
-  price_desc: 'COALESCE(def_v.selling_price, 0) DESC, p.created_at DESC',
+  price_asc: 'COALESCE(def_v.final_price, 0) ASC, p.created_at DESC',
+  price_desc: 'COALESCE(def_v.final_price, 0) DESC, p.created_at DESC',
+  discount_desc: 'COALESCE(def_v.discount_amount, 0) DESC, p.created_at DESC',
 };
 
 export async function GET(request) {
@@ -26,6 +27,7 @@ export async function GET(request) {
     const minPriceRaw = searchParams.get('min_price');
     const maxPriceRaw = searchParams.get('max_price');
     const featured = searchParams.get('featured');
+    const discounted = searchParams.get('discounted');
     const inStock = searchParams.get('in_stock');
     const sortKey = (searchParams.get('sort') || 'featured').trim();
     const orderBy = SORT_MAP[sortKey] || SORT_MAP.featured;
@@ -54,14 +56,17 @@ export async function GET(request) {
     }
     if (minPriceRaw !== null && minPriceRaw !== '' && Number.isFinite(Number(minPriceRaw))) {
       params.push(Number(minPriceRaw));
-      clauses.push(`COALESCE(def_v.selling_price, 0) >= $${params.length}`);
+      clauses.push(`COALESCE(def_v.final_price, 0) >= $${params.length}`);
     }
     if (maxPriceRaw !== null && maxPriceRaw !== '' && Number.isFinite(Number(maxPriceRaw))) {
       params.push(Number(maxPriceRaw));
-      clauses.push(`COALESCE(def_v.selling_price, 0) <= $${params.length}`);
+      clauses.push(`COALESCE(def_v.final_price, 0) <= $${params.length}`);
     }
     if (featured === 'true' || featured === '1') {
       clauses.push(`p.is_featured = TRUE`);
+    }
+    if (discounted === 'true' || discounted === '1') {
+      clauses.push(`COALESCE(def_v.discount_amount, 0) > 0`);
     }
     if (inStock === 'true' || inStock === '1') {
       clauses.push(`COALESCE(stk.available_stock, 0) > 0`);
@@ -72,7 +77,9 @@ export async function GET(request) {
       LEFT JOIN categories c ON c.id = p.category_id AND c.deleted_at IS NULL
       LEFT JOIN brands b ON b.id = p.brand_id AND b.deleted_at IS NULL
       LEFT JOIN LATERAL (
-        SELECT pv.id, pv.barcode, pv.selling_price
+        SELECT pv.id, pv.barcode, pv.selling_price, pv.discount, pv.discount_type,
+               ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
+               GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price
         FROM product_variants pv
         WHERE pv.product_id = p.id AND pv.deleted_at IS NULL AND pv.is_active = TRUE
         ORDER BY pv.is_default DESC, pv.sort_order ASC
@@ -103,7 +110,13 @@ export async function GET(request) {
               c.name AS category_name, c.slug AS category_slug,
               b.name AS brand_name, b.slug AS brand_slug,
               def_v.id AS default_variant_id, def_v.barcode,
-              COALESCE(def_v.selling_price, 0)::numeric AS price,
+              (SELECT COUNT(*)::int FROM product_variants pv_c WHERE pv_c.product_id = p.id AND pv_c.deleted_at IS NULL AND pv_c.is_active = TRUE) AS variant_count,
+              COALESCE(def_v.final_price, 0)::numeric AS price,
+              CASE WHEN COALESCE(def_v.discount_amount, 0) > 0 THEN def_v.selling_price::numeric ELSE NULL END AS compare_at_price,
+              COALESCE(def_v.selling_price, 0)::numeric AS selling_price,
+              COALESCE(def_v.discount, 0)::numeric AS discount,
+              COALESCE(def_v.discount_type, 'fixed') AS discount_type,
+              COALESCE(def_v.discount_amount, 0)::numeric AS discount_amount,
               COALESCE(stk.available_stock, 0)::int AS available_stock,
               prim_img.image_url, prim_img.alt_text
        ${baseFrom}

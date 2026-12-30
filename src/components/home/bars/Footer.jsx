@@ -1,10 +1,26 @@
 import Link from 'next/link';
+import { FaBuildingColumns, FaMoneyBillWave } from 'react-icons/fa6';
 import SubscriberForm from '../forms/SubscriberForm';
 import { SITE_ADDRESS, SITE_CONTACT, SITE_DESCRIPTION, SITE_EMAIL, SITE_NAME } from '@/lib/database/secret';
 
+const PAYMENT_LOGOS = [
+  { name: 'bKash', src: '/payments/bkash.svg' },
+  { name: 'Nagad', src: '/payments/nagad.svg' },
+  { name: 'Rocket', src: '/payments/rocket.svg' },
+  { name: 'Upay', src: '/payments/upay.svg' },
+  { name: 'Visa', src: '/payments/visa.svg' },
+  { name: 'Mastercard', src: '/payments/mastercard.svg' },
+  { name: 'American Express', src: '/payments/amex.svg' },
+  { name: 'UnionPay', src: '/payments/unionpay.svg' },
+  { name: 'JCB', src: '/payments/jcb.svg' },
+  { name: 'DBBL Nexus', src: '/payments/dbbl.svg' },
+  { name: 'Q-Cash', src: '/payments/qcash.svg' },
+  { name: 'Bangla QR', src: '/payments/banglaqr.svg' },
+];
+
 const Footer = () => {
   return (
-    <footer className="relative z-30 w-full border-t border-[var(--border)] bg-[var(--surface-muted)] text-[var(--fg)] px-4 lg:px-8 py-12 mt-12">
+    <footer className="relative z-30 w-full border-t border-[var(--border)] bg-[var(--surface-muted)] text-[var(--fg)] px-4 lg:px-8 py-12 mt-auto">
       <div className="w-full space-y-10">
         <SubscriberForm />
 
@@ -42,9 +58,41 @@ const Footer = () => {
           </div>
         </div>
 
-        <div className="border-t border-[var(--border)] pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--fg-subtle)]">
-          <p>© 2026 {SITE_NAME}. All rights reserved.</p>
-          <p>Powered by Next.js & Supabase PostgreSQL</p>
+        <div className="border-t border-[var(--border)] pt-5 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {PAYMENT_LOGOS.map((logo) => (
+              <span
+                key={logo.name}
+                title={logo.name}
+                className="inline-flex h-9 w-14 items-center justify-center rounded border border-[var(--border)] bg-white px-2 py-1"
+              >
+                <img
+                  src={logo.src}
+                  alt={logo.name}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </span>
+            ))}
+            <span
+              title="Net Banking"
+              aria-label="Net Banking"
+              className="inline-flex h-9 w-14 items-center justify-center rounded border border-[var(--border)] bg-white text-slate-700"
+            >
+              <FaBuildingColumns className="text-lg" aria-hidden="true" />
+            </span>
+            <span
+              title="Cash on Delivery"
+              aria-label="Cash on Delivery"
+              className="inline-flex h-9 w-14 items-center justify-center rounded border border-[var(--border)] bg-white text-emerald-700"
+            >
+              <FaMoneyBillWave className="text-lg" aria-hidden="true" />
+            </span>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--fg-subtle)]">
+            <p>© 2026 {SITE_NAME}. All rights reserved.</p>
+            <p>Powered by Next.js & Supabase PostgreSQL</p>
+          </div>
         </div>
       </div>
     </footer>

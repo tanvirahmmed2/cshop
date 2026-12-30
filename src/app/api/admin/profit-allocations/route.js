@@ -227,14 +227,53 @@ export async function PATCH(request) {
     }
     const d = parsed.data;
 
-    const res = await query(
-      `UPDATE profit_allocations SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
-      [d.status, d.id]
-    );
-    if (res.rowCount === 0) return NextResponse.json({ ok: false, error: 'Allocation not found.' }, { status: 404 });
+    const updated = await withTransaction(async (client) => {
+      const curRes = await client.query(`SELECT * FROM profit_allocations WHERE id = $1 FOR UPDATE`, [d.id]);
+      const cur = curRes.rows[0];
+      if (!cur) return null;
+
+      const uRes = await client.query(
+        `UPDATE profit_allocations SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+        [d.status, d.id]
+      );
+
+      // Idempotently credit shareholder wallet when transitioning from 'pending' into 'credited' or 'reinvested'
+      if (['credited', 'reinvested'].includes(d.status) && cur.status === 'pending') {
+        const amt = Number(cur.allocated_amount);
+        await client.query(
+          `INSERT INTO shareholder_wallets (shareholder_id) VALUES ($1) ON CONFLICT (shareholder_id) DO NOTHING`,
+          [cur.shareholder_id]
+        );
+        const wRes = await client.query(
+          `SELECT id, current_balance FROM shareholder_wallets WHERE shareholder_id = $1 FOR UPDATE`,
+          [cur.shareholder_id]
+        );
+        const wallet = wRes.rows[0];
+        const wBefore = Number(wallet.current_balance);
+        const wAfter = Number((wBefore + amt).toFixed(2));
+        await client.query(
+          `UPDATE shareholder_wallets SET total_profit_earned = total_profit_earned + $1, updated_at = NOW() WHERE id = $2`,
+          [amt, wallet.id]
+        );
+        await client.query(
+          `INSERT INTO shareholder_wallet_transactions
+             (transaction_number, wallet_id, shareholder_id, source_type, source_id, direction, amount, balance_before, balance_after, currency, description, created_by, created_by_type)
+           VALUES ($1,$2,$3,'profit_allocation',$4,'credit',$5,$6,$7,'BDT',$8,$9,'admin')`,
+          [
+            `WTXN-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+            wallet.id, cur.shareholder_id, cur.id, amt, wBefore, wAfter,
+            `Profit allocation (${d.status})`, auth.admin.id,
+          ]
+        );
+      }
+
+      return uRes.rows[0];
+    });
+
+    if (!updated) return NextResponse.json({ ok: false, error: 'Allocation not found.' }, { status: 404 });
 
     await logAdminActivity({ account: auth.admin, module: 'profit-allocations', action: d.status, entityType: 'profit_allocations', entityId: d.id, request });
-    return NextResponse.json({ ok: true, message: `Allocation marked as ${d.status}.`, data: res.rows[0] });
+    return NextResponse.json({ ok: true, message: `Allocation marked as ${d.status}.`, data: updated });
   } catch (err) {
     console.error('[api/admin/profit-allocations:PATCH]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });

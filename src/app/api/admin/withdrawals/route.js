@@ -27,24 +27,6 @@ const patchSchema = z.object({
   rejection_reason: z.string().trim().max(1000).optional().or(z.literal('')),
 });
 
-async function getShareholderAvailableProfit(clientOrQuery, shareholderId) {
-  const [prfRes, wdrRes] = await Promise.all([
-    clientOrQuery(
-      `SELECT COALESCE(SUM(allocated_amount) FILTER (WHERE status IN ('credited', 'reinvested', 'withdrawn')), 0)::numeric(16,2) AS earned
-       FROM profit_allocations WHERE shareholder_id = $1`,
-      [shareholderId]
-    ),
-    clientOrQuery(
-      `SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'completed'), 0)::numeric(16,2) AS withdrawn
-       FROM withdrawals WHERE shareholder_id = $1`,
-      [shareholderId]
-    ),
-  ]);
-  const earned = Number(prfRes.rows[0]?.earned || 0);
-  const withdrawn = Number(wdrRes.rows[0]?.withdrawn || 0);
-  return { earned, withdrawn, available: Math.max(Number((earned - withdrawn).toFixed(2)), 0) };
-}
-
 export async function GET(request) {
   try {
     const auth = await requireAdminPermission('withdrawals.manage');
@@ -92,23 +74,13 @@ export async function GET(request) {
         params
       ),
       query(
-        `WITH sh_prf AS (
-           SELECT shareholder_id,
-                  COALESCE(SUM(allocated_amount) FILTER (WHERE status IN ('credited', 'reinvested', 'withdrawn')), 0)::numeric(16,2) AS earned
-           FROM profit_allocations GROUP BY shareholder_id
-         ),
-         sh_wdr AS (
-           SELECT shareholder_id,
-                  COALESCE(SUM(amount) FILTER (WHERE status = 'completed'), 0)::numeric(16,2) AS withdrawn
-           FROM withdrawals WHERE shareholder_id IS NOT NULL GROUP BY shareholder_id
-         )
-         SELECT sh.id, sh.shareholder_code, sh.full_name,
-                COALESCE(p.earned, 0)::numeric(16,2) AS total_profit_earned,
-                COALESCE(w.withdrawn, 0)::numeric(16,2) AS total_withdrawn,
-                GREATEST(COALESCE(p.earned, 0) - COALESCE(w.withdrawn, 0), 0)::numeric(16,2) AS available_profit
+        `SELECT sh.id, sh.shareholder_code, sh.full_name,
+                COALESCE(wl.total_profit_earned, 0)::numeric(16,2) AS total_profit_earned,
+                COALESCE(wl.total_withdrawn, 0)::numeric(16,2) AS total_withdrawn,
+                GREATEST(COALESCE(wl.available_profit, 0), 0)::numeric(16,2) AS available_profit,
+                COALESCE(wl.current_balance, 0)::numeric(16,2) AS wallet_balance
          FROM shareholders sh
-         LEFT JOIN sh_prf p ON p.shareholder_id = sh.id
-         LEFT JOIN sh_wdr w ON w.shareholder_id = sh.id
+         LEFT JOIN shareholder_wallets wl ON wl.shareholder_id = sh.id
          WHERE sh.deleted_at IS NULL
          ORDER BY sh.full_name ASC`
       ),
@@ -170,12 +142,15 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: 'A target central or branch balance account is required.' }, { status: 422 });
     }
 
-    if (d.shareholder_id && ['profit_share', 'dividend'].includes(d.withdrawal_type)) {
-      const shExists = await query(`SELECT id FROM shareholders WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [d.shareholder_id]);
-      if (!shExists.rows[0]) return NextResponse.json({ ok: false, error: 'Shareholder not found.' }, { status: 404 });
-      const { available } = await getShareholderAvailableProfit(query, d.shareholder_id);
-      if (d.amount > available) {
-        return NextResponse.json({ ok: false, code: 'INSUFFICIENT_PROFIT', available_profit: available, error: `Insufficient shareholder profit. Available: ৳${available.toFixed(2)}.` }, { status: 400 });
+    if (d.shareholder_id) {
+      const wRes = await query(`SELECT available_profit, current_balance FROM shareholder_wallets WHERE shareholder_id = $1 LIMIT 1`, [d.shareholder_id]);
+      const availProfit = Math.max(Number(wRes.rows[0]?.available_profit || 0), 0);
+      const walletBal = Math.max(Number(wRes.rows[0]?.current_balance || 0), 0);
+      if (['profit_share', 'dividend'].includes(d.withdrawal_type) && d.amount > availProfit) {
+        return NextResponse.json({ ok: false, code: 'INSUFFICIENT_PROFIT', available_profit: availProfit, error: `Insufficient shareholder wallet profit. Available: ৳${availProfit.toFixed(2)}.` }, { status: 400 });
+      }
+      if (d.amount > walletBal) {
+        return NextResponse.json({ ok: false, code: 'INSUFFICIENT_WALLET_BALANCE', error: `Insufficient shareholder wallet balance. Available: ৳${walletBal.toFixed(2)}.` }, { status: 400 });
       }
     }
 
@@ -195,18 +170,9 @@ export async function POST(request) {
        VALUES ($1,$2,$3,$4,$5,$6,'admin',$7,$8,$9,$10,'pending',$11,$12)
        RETURNING *`,
       [
-        makeCode('WDR'),
-        d.branch_id || null,
-        d.shareholder_id || null,
-        balanceId,
-        branchBalanceId,
-        auth.admin.id,
-        d.withdrawal_type,
-        d.amount,
-        d.currency.toUpperCase(),
-        d.payment_method || null,
-        d.reason || null,
-        d.notes || null,
+        makeCode('WDR'), d.branch_id || null, d.shareholder_id || null, balanceId, branchBalanceId,
+        auth.admin.id, d.withdrawal_type, d.amount, d.currency.toUpperCase(), d.payment_method || null,
+        d.reason || null, d.notes || null,
       ]
     );
     await logAdminActivity({ account: auth.admin, branchId: d.branch_id || null, module: 'withdrawals', action: 'create', entityType: 'withdrawals', entityId: res.rows[0].id, request });
@@ -237,14 +203,24 @@ export async function PATCH(request) {
       const amt = Number(cur.amount);
 
       if (d.status === 'completed' && cur.status !== 'completed') {
-        if (cur.shareholder_id && ['profit_share', 'dividend'].includes(cur.withdrawal_type)) {
-          await client.query(`SELECT id FROM shareholders WHERE id = $1 FOR UPDATE`, [cur.shareholder_id]);
-          const { available } = await getShareholderAvailableProfit((t, p) => client.query(t, p), cur.shareholder_id);
-          if (amt > available) {
-            const err = new Error(`Insufficient shareholder available profit. Available: ৳${available.toFixed(2)}.`);
+        let lockedWallet = null;
+        if (cur.shareholder_id) {
+          await client.query(`INSERT INTO shareholder_wallets (shareholder_id) VALUES ($1) ON CONFLICT (shareholder_id) DO NOTHING`, [cur.shareholder_id]);
+          const wRes = await client.query(`SELECT id, available_profit, current_balance FROM shareholder_wallets WHERE shareholder_id = $1 FOR UPDATE`, [cur.shareholder_id]);
+          lockedWallet = wRes.rows[0];
+          const availProfit = Math.max(Number(lockedWallet.available_profit || 0), 0);
+          const walletBal = Math.max(Number(lockedWallet.current_balance || 0), 0);
+          if (['profit_share', 'dividend'].includes(cur.withdrawal_type) && amt > availProfit) {
+            const err = new Error(`Insufficient shareholder wallet profit. Available: ৳${availProfit.toFixed(2)}.`);
             err.status = 400;
             err.code = 'INSUFFICIENT_PROFIT';
-            err.available_profit = available;
+            err.available_profit = availProfit;
+            throw err;
+          }
+          if (amt > walletBal) {
+            const err = new Error(`Insufficient shareholder wallet balance. Available: ৳${walletBal.toFixed(2)}.`);
+            err.status = 400;
+            err.code = 'INSUFFICIENT_WALLET_BALANCE';
             throw err;
           }
         }
@@ -277,6 +253,23 @@ export async function PATCH(request) {
           const err = new Error('Withdrawal has no target balance account.');
           err.status = 400;
           throw err;
+        }
+
+        if (lockedWallet) {
+          const wBefore = Number(lockedWallet.current_balance);
+          const wAfter = Number((wBefore - amt).toFixed(2));
+          await client.query(`UPDATE shareholder_wallets SET total_withdrawn = total_withdrawn + $1, updated_at = NOW() WHERE id = $2`, [amt, lockedWallet.id]);
+          await client.query(
+            `INSERT INTO shareholder_wallet_transactions
+               (transaction_number, wallet_id, shareholder_id, source_type, source_id, direction, amount, balance_before, balance_after, currency, description, metadata, created_by, created_by_type)
+             VALUES ($1,$2,$3,'withdrawal',$4,'debit',$5,$6,$7,$8,$9,$10::jsonb,$11,'admin')`,
+            [
+              makeCode('WTXN'), lockedWallet.id, cur.shareholder_id, cur.id, amt, wBefore, wAfter,
+              cur.currency || 'BDT', `Withdrawal ${cur.withdrawal_number}`,
+              JSON.stringify({ withdrawal_number: cur.withdrawal_number, withdrawal_type: cur.withdrawal_type }),
+              auth.admin.id,
+            ]
+          );
         }
       }
 

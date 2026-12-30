@@ -1,3 +1,4 @@
+import Cartbar from '@/components/home/bars/Cartbar'
 import Footer from '@/components/home/bars/Footer'
 import LiveChat from '@/components/home/bars/LiveChat'
 import Navbar from '@/components/home/bars/Navbar'
@@ -20,7 +21,10 @@ const layout = ({ children }) => {
         <Navbar />
         <Sidebar />
         <Wishlist />
-        {children}
+        <Cartbar />
+        <main className='w-full flex-1 min-h-[calc(100vh-3.5rem)] flex flex-col'>
+          {children}
+        </main>
         <Footer />
         <LiveChatForm />
         <LiveChat />

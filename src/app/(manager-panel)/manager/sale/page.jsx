@@ -33,10 +33,13 @@ export default function SalePage() {
   }, [loadProducts]);
 
   function addItem(p) {
+    const sellingPrice = Number(p.selling_price || 0);
+    const finalPrice = p.final_price !== undefined ? Number(p.final_price) : sellingPrice;
+    const discAmt = Number(p.discount_amount || Math.max(sellingPrice - finalPrice, 0));
     setCart((prev) => {
       const ex = prev.find((i) => i.variant_id === p.variant_id);
       if (ex) return prev.map((i) => (i.variant_id === p.variant_id ? { ...i, quantity: i.quantity + 1 } : i));
-      return [...prev, { variant_id: p.variant_id, name: p.product_name, sku: p.sku, unit_price: Number(p.selling_price || 0), quantity: 1 }];
+      return [...prev, { variant_id: p.variant_id, name: `${p.product_name}${p.variant_name && p.variant_name !== 'Default' ? ` (${p.variant_name})` : ''}`, barcode: p.barcode || '', selling_price: sellingPrice, unit_discount: discAmt, unit_price: finalPrice, quantity: 1 }];
     });
   }
 
@@ -62,7 +65,7 @@ export default function SalePage() {
           payment_method: paymentMethod,
           discount_amount: Number(discount || 0),
           paid_amount: paidAmount !== '' ? Number(paidAmount) : total,
-          items: cart.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity, unit_price: i.unit_price })),
+          items: cart.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -99,13 +102,20 @@ export default function SalePage() {
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search product, SKU, or barcode..." className="input-style" />
           {loading ? <div className="py-10 text-center"><span className="loader loader-sm" /></div> : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-              {products.length === 0 ? <p className="col-span-full text-sm text-[var(--fg-muted)]">No POS items found.</p> : products.map((p) => (
+              {products.length === 0 ? <p className="col-span-full text-sm text-[var(--fg-muted)]">No POS items found.</p> : products.map((p) => {
+                const orig = Number(p.selling_price || 0);
+                const finalP = p.final_price !== undefined ? Number(p.final_price) : orig;
+                const hasDisc = orig > finalP;
+                return (
                 <button key={p.variant_id} type="button" onClick={() => addItem(p)} className="magic-card p-3.5 text-left hover:border-[var(--primary)] cursor-pointer space-y-1">
-                  <p className="font-medium text-sm truncate">{p.product_name}</p>
-                  <p className="text-xs text-[var(--fg-subtle)]">{p.sku} • Stock: {p.available_stock}</p>
-                  <p className="text-base font-medium text-[var(--primary)]">৳{Number(p.selling_price).toLocaleString()}</p>
-                </button>
-              ))}
+                  <p className="font-medium text-sm truncate">{p.product_name}{p.variant_name && p.variant_name !== 'Default' ? ` · ${p.variant_name}` : ''}</p>
+                  <p className="text-xs text-[var(--fg-subtle)]">{p.barcode || '—'} • Stock: {p.available_stock}</p>
+                  <div className="flex items-baseline gap-2">
+                    <p className="text-base font-medium text-[var(--primary)]">৳{finalP.toLocaleString()}</p>
+                    {hasDisc ? <span className="text-xs text-[var(--fg-subtle)] line-through">৳{orig.toLocaleString()}</span> : null}
+                  </div>
+                </button>);
+              })}
             </div>
           )}
         </div>

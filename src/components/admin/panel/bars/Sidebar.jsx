@@ -1,27 +1,113 @@
 'use client';
 
-import { useContext, useMemo, useState } from 'react';
+import { Suspense, useContext, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BiSearch, BiStore, BiUser, BiX } from 'react-icons/bi';
+import { BiChevronDown, BiChevronRight, BiSearch, BiStore, BiUser, BiX } from 'react-icons/bi';
 import { SITE_NAME } from '@/lib/database/secret';
 import { AdminContext } from '@/components/admin/Context';
 
-function isRouteActive(pathname, href) {
+function isExactOrChild(pathname, href) {
   if (!href) return false;
   if (href === '/admin') return pathname === '/admin';
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export default function AdminSidebar({ modules = [] }) {
+function buildNestedTree(items) {
+  const byPath = new Map(items.map((m) => [m.route_path, { ...m, children: [] }]));
+  const roots = [];
+
+  for (const mod of items) {
+    const node = byPath.get(mod.route_path);
+    // Find longest parent route_path inside the same group
+    let parent = null;
+    for (const candidate of items) {
+      if (candidate.route_path === mod.route_path || candidate.route_path === '/admin') continue;
+      if (mod.route_path.startsWith(`${candidate.route_path}/`)) {
+        if (!parent || candidate.route_path.length > parent.route_path.length) {
+          parent = candidate;
+        }
+      }
+    }
+    if (parent && byPath.has(parent.route_path)) {
+      byPath.get(parent.route_path).children.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+  return roots;
+}
+
+function NavNode({ node, pathname, expandedNodes, onToggleNode, onNavigate, depth = 0 }) {
+  const hasChildren = node.children.length > 0;
+  const active = hasChildren
+    ? pathname === node.route_path
+    : isExactOrChild(pathname, node.route_path);
+  const isExpanded = expandedNodes.has(node.route_path);
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-1">
+        <Link
+          href={node.route_path}
+          onClick={() => {
+            if (hasChildren) onToggleNode(node.route_path, true);
+            onNavigate();
+          }}
+          className={`flex-1 min-w-0 truncate border-l-2 py-1.5 pl-3 pr-2 text-sm transition-colors ${
+            depth > 0 ? 'text-[13px]' : ''
+          } ${
+            active
+              ? 'border-[var(--primary)] text-[var(--primary)] font-medium'
+              : 'border-transparent text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]'
+          }`}
+        >
+          {node.name}
+        </Link>
+        {hasChildren ? (
+          <button
+            type="button"
+            onClick={() => onToggleNode(node.route_path)}
+            aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
+            aria-expanded={isExpanded}
+            className="shrink-0 p-1 text-[var(--fg-subtle)] hover:text-[var(--primary)] cursor-pointer"
+          >
+            {isExpanded ? <BiChevronDown className="h-4 w-4" /> : <BiChevronRight className="h-4 w-4" />}
+          </button>
+        ) : null}
+      </div>
+      {hasChildren && isExpanded ? (
+        <div className="ml-3 mt-0.5 space-y-0.5 border-l border-[var(--border)] pl-1">
+          {node.children.map((child) => (
+            <NavNode
+              key={child.route_path}
+              node={child}
+              pathname={pathname}
+              expandedNodes={expandedNodes}
+              onToggleNode={onToggleNode}
+              onNavigate={onNavigate}
+              depth={depth + 1}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function AdminSidebarInner({ modules = [] }) {
   const pathname = usePathname();
   const ctx = useContext(AdminContext);
   const open = Boolean(ctx?.sidebarOpen);
   const close = () => ctx?.setSidebarOpen?.(false);
 
   const [filter, setFilter] = useState('');
+  const [openGroups, setOpenGroups] = useState(() => new Set());
+  const [closedActiveGroups, setClosedActiveGroups] = useState(() => ({ path: pathname, ids: new Set() }));
+  const [openNodes, setOpenNodes] = useState(() => new Set());
+  const [closedActiveNodes, setClosedActiveNodes] = useState(() => ({ path: pathname, ids: new Set() }));
 
-  const groups = useMemo(() => {
+  const { groups, activeGroupSet, activeNodeSet } = useMemo(() => {
     const q = filter.trim().toLowerCase();
     const sorted = [...modules].sort((a, b) => {
       const oa = Number.isFinite(Number(a?.sort_order)) ? Number(a.sort_order) : 999;
@@ -31,6 +117,9 @@ export default function AdminSidebar({ modules = [] }) {
     });
 
     const map = new Map();
+    const actGroups = new Set();
+    const actNodes = new Set();
+
     for (const mod of sorted) {
       if (mod?.route_path === '/admin/profile') continue;
       if (q) {
@@ -40,9 +129,86 @@ export default function AdminSidebar({ modules = [] }) {
       const g = mod.group_name || 'General';
       if (!map.has(g)) map.set(g, []);
       map.get(g).push(mod);
+      if (isExactOrChild(pathname, mod.route_path)) {
+        actGroups.add(g);
+        actNodes.add(mod.route_path);
+      }
     }
-    return Array.from(map.entries());
-  }, [modules, filter]);
+
+    const built = Array.from(map.entries()).map(([label, list]) => {
+      const tree = buildNestedTree(list);
+      for (const n of tree) {
+        if (n.children.some((c) => isExactOrChild(pathname, c.route_path))) {
+          actNodes.add(n.route_path);
+        }
+      }
+      return [label, tree];
+    });
+
+    return { groups: built, activeGroupSet: actGroups, activeNodeSet: actNodes };
+  }, [modules, filter, pathname]);
+
+  const effectiveOpenGroups = useMemo(() => {
+    if (filter.trim()) return new Set(groups.map(([label]) => label));
+    const closed = closedActiveGroups.path === pathname ? closedActiveGroups.ids : new Set();
+    const merged = new Set(openGroups);
+    for (const g of activeGroupSet) {
+      if (!closed.has(g)) merged.add(g);
+    }
+    return merged;
+  }, [filter, groups, openGroups, activeGroupSet, closedActiveGroups, pathname]);
+
+  const effectiveOpenNodes = useMemo(() => {
+    if (filter.trim()) return new Set(groups.flatMap(([, tree]) => tree.filter((n) => n.children.length > 0).map((n) => n.route_path)));
+    const closed = closedActiveNodes.path === pathname ? closedActiveNodes.ids : new Set();
+    const merged = new Set(openNodes);
+    for (const p of activeNodeSet) {
+      if (!closed.has(p)) merged.add(p);
+    }
+    return merged;
+  }, [filter, groups, openNodes, activeNodeSet, closedActiveNodes, pathname]);
+
+  function toggleGroup(label) {
+    const isOpen = effectiveOpenGroups.has(label);
+    if (isOpen) {
+      setOpenGroups((prev) => { const n = new Set(prev); n.delete(label); return n; });
+      if (activeGroupSet.has(label)) {
+        setClosedActiveGroups((prev) => {
+          const base = prev.path === pathname ? prev.ids : new Set();
+          const n = new Set(base); n.add(label);
+          return { path: pathname, ids: n };
+        });
+      }
+    } else {
+      setOpenGroups((prev) => { const n = new Set(prev); n.add(label); return n; });
+      setClosedActiveGroups((prev) => {
+        if (prev.path !== pathname || !prev.ids.has(label)) return prev;
+        const n = new Set(prev.ids); n.delete(label);
+        return { path: pathname, ids: n };
+      });
+    }
+  }
+
+  function toggleNode(routePath, forceOpen = false) {
+    const isOpen = effectiveOpenNodes.has(routePath);
+    if (forceOpen || !isOpen) {
+      setOpenNodes((prev) => { const n = new Set(prev); n.add(routePath); return n; });
+      setClosedActiveNodes((prev) => {
+        if (prev.path !== pathname || !prev.ids.has(routePath)) return prev;
+        const n = new Set(prev.ids); n.delete(routePath);
+        return { path: pathname, ids: n };
+      });
+    } else {
+      setOpenNodes((prev) => { const n = new Set(prev); n.delete(routePath); return n; });
+      if (activeNodeSet.has(routePath)) {
+        setClosedActiveNodes((prev) => {
+          const base = prev.path === pathname ? prev.ids : new Set();
+          const n = new Set(base); n.add(routePath);
+          return { path: pathname, ids: n };
+        });
+      }
+    }
+  }
 
   return (
     <>
@@ -94,40 +260,46 @@ export default function AdminSidebar({ modules = [] }) {
           </div>
         </div>
 
-        <nav className="flex-1 min-h-0 overflow-y-auto px-2 py-3">
+        <nav className="flex-1 min-h-0 overflow-y-auto px-2 py-2">
           {groups.length === 0 ? (
             <p className="px-2 py-2 text-xs text-[var(--fg-subtle)]">No matching modules.</p>
           ) : (
-            groups.map(([groupLabel, items], idx) => (
-              <div
-                key={groupLabel}
-                className={idx === 0 ? 'pb-3' : 'border-t border-[var(--border)] pt-3 pb-3'}
-              >
-                <div className="px-2 pb-1 text-[11px] font-medium text-[var(--fg-subtle)]">
-                  {groupLabel}
+            groups.map(([groupLabel, tree], idx) => {
+              const isGroupOpen = effectiveOpenGroups.has(groupLabel);
+              const isActiveGroup = activeGroupSet.has(groupLabel);
+              return (
+                <div
+                  key={groupLabel}
+                  className={idx === 0 ? 'py-1' : 'border-t border-[var(--border)] py-1'}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(groupLabel)}
+                    aria-expanded={isGroupOpen}
+                    className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide transition-colors cursor-pointer ${
+                      isActiveGroup ? 'text-[var(--primary)]' : 'text-[var(--fg-subtle)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    <span>{groupLabel}</span>
+                    {isGroupOpen ? <BiChevronDown className="h-3.5 w-3.5" /> : <BiChevronRight className="h-3.5 w-3.5" />}
+                  </button>
+                  {isGroupOpen ? (
+                    <div className="mt-0.5 space-y-0.5 pb-1.5">
+                      {tree.map((node) => (
+                        <NavNode
+                          key={node.route_path}
+                          node={node}
+                          pathname={pathname}
+                          expandedNodes={effectiveOpenNodes}
+                          onToggleNode={toggleNode}
+                          onNavigate={close}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="space-y-0.5">
-                  {items.map((item) => {
-                    const href = item.route_path;
-                    const active = isRouteActive(pathname, href);
-                    return (
-                      <Link
-                        key={item.id || href}
-                        href={href}
-                        onClick={close}
-                        className={`block border-l-2 py-1.5 pl-3 pr-2 text-sm transition-colors ${
-                          active
-                            ? 'border-[var(--primary)] text-[var(--primary)] font-medium'
-                            : 'border-transparent text-[var(--fg-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)]'
-                        }`}
-                      >
-                        {item.name}
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </nav>
 
@@ -136,7 +308,7 @@ export default function AdminSidebar({ modules = [] }) {
             href="/admin/profile"
             onClick={close}
             className={`inline-flex items-center gap-1.5 hover:text-[var(--fg)] transition-colors ${
-              isRouteActive(pathname, '/admin/profile') ? 'text-[var(--primary)] font-medium' : ''
+              isExactOrChild(pathname, '/admin/profile') ? 'text-[var(--primary)] font-medium' : ''
             }`}
           >
             <BiUser className="text-sm" />
@@ -149,5 +321,13 @@ export default function AdminSidebar({ modules = [] }) {
         </div>
       </aside>
     </>
+  );
+}
+
+export default function AdminSidebar({ modules = [] }) {
+  return (
+    <Suspense fallback={<aside className="fixed inset-y-0 left-0 z-50 hidden lg:block h-screen w-64 border-r border-[var(--border)] bg-[var(--bg)]" aria-label="Admin sidebar" />}>
+      <AdminSidebarInner modules={modules} />
+    </Suspense>
   );
 }

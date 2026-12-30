@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { query } from '@/lib/database/db';
+import { query, withTransaction } from '@/lib/database/db';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 function makeCode(prefix) {
@@ -21,34 +21,6 @@ const createSchema = z.object({
 const patchSchema = createSchema.partial().extend({
   id: z.string().uuid(),
 });
-
-const COMPUTED_SHAREHOLDERS_CTE = `
-  WITH sh_pct AS (
-    SELECT shareholder_id,
-           COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
-    FROM shares
-    GROUP BY shareholder_id
-  ),
-  sh_inv AS (
-    SELECT shareholder_id,
-           COALESCE(SUM(amount), 0)::numeric(16,2) AS total_invested
-    FROM investments
-    GROUP BY shareholder_id
-  ),
-  sh_prf AS (
-    SELECT shareholder_id,
-           COALESCE(SUM(allocated_amount) FILTER (WHERE status IN ('credited', 'reinvested', 'withdrawn')), 0)::numeric(16,2) AS total_profit_earned
-    FROM profit_allocations
-    GROUP BY shareholder_id
-  ),
-  sh_wdr AS (
-    SELECT shareholder_id,
-           COALESCE(SUM(amount) FILTER (WHERE status = 'completed'), 0)::numeric(16,2) AS total_withdrawn
-    FROM withdrawals
-    WHERE shareholder_id IS NOT NULL
-    GROUP BY shareholder_id
-  )
-`;
 
 export async function GET(request) {
   try {
@@ -74,39 +46,41 @@ export async function GET(request) {
     const whereSql = `WHERE ${clauses.join(' AND ')}`;
     const [rowsRes, summaryRes] = await Promise.all([
       query(
-        `${COMPUTED_SHAREHOLDERS_CTE}
+        `WITH sh_pct AS (
+           SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
+           FROM shares GROUP BY shareholder_id
+         )
          SELECT sh.id, sh.shareholder_code, sh.full_name, sh.email, sh.phone, sh.national_id, sh.address,
                 sh.bank_details, sh.joined_date, sh.status, sh.notes, sh.created_at, sh.updated_at,
                 COALESCE(p.ownership_percentage, 0)::numeric(7,4) AS ownership_percentage,
-                COALESCE(i.total_invested, 0)::numeric(16,2) AS total_invested,
-                COALESCE(pr.total_profit_earned, 0)::numeric(16,2) AS total_profit_earned,
+                COALESCE(w.total_invested, 0)::numeric(16,2) AS total_invested,
+                COALESCE(w.total_profit_earned, 0)::numeric(16,2) AS total_profit_earned,
                 COALESCE(w.total_withdrawn, 0)::numeric(16,2) AS total_withdrawn,
-                GREATEST(COALESCE(pr.total_profit_earned, 0) - COALESCE(w.total_withdrawn, 0), 0)::numeric(16,2) AS available_profit,
-                (COALESCE(i.total_invested, 0) + COALESCE(pr.total_profit_earned, 0) - COALESCE(w.total_withdrawn, 0))::numeric(16,2) AS current_equity_balance
+                GREATEST(COALESCE(w.available_profit, 0), 0)::numeric(16,2) AS available_profit,
+                COALESCE(w.current_balance, 0)::numeric(16,2) AS current_equity_balance
          FROM shareholders sh
          LEFT JOIN sh_pct p ON p.shareholder_id = sh.id
-         LEFT JOIN sh_inv i ON i.shareholder_id = sh.id
-         LEFT JOIN sh_prf pr ON pr.shareholder_id = sh.id
-         LEFT JOIN sh_wdr w ON w.shareholder_id = sh.id
+         LEFT JOIN shareholder_wallets w ON w.shareholder_id = sh.id
          ${whereSql}
          ORDER BY COALESCE(p.ownership_percentage, 0) DESC, sh.full_name ASC`,
         params
       ),
       query(
-        `${COMPUTED_SHAREHOLDERS_CTE}
+        `WITH sh_pct AS (
+           SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
+           FROM shares GROUP BY shareholder_id
+         )
          SELECT COUNT(*)::int AS total_shareholders,
                 COUNT(*) FILTER (WHERE sh.status = 'active')::int AS active_shareholders,
                 COALESCE(SUM(COALESCE(p.ownership_percentage, 0)) FILTER (WHERE sh.status = 'active'), 0)::numeric(7,4) AS total_ownership,
                 GREATEST(100 - COALESCE(SUM(COALESCE(p.ownership_percentage, 0)) FILTER (WHERE sh.status = 'active'), 0), 0)::numeric(7,4) AS remaining_ownership,
-                COALESCE(SUM(COALESCE(i.total_invested, 0)), 0)::numeric(16,2) AS total_invested,
-                COALESCE(SUM(COALESCE(pr.total_profit_earned, 0)), 0)::numeric(16,2) AS total_profit_earned,
+                COALESCE(SUM(COALESCE(w.total_invested, 0)), 0)::numeric(16,2) AS total_invested,
+                COALESCE(SUM(COALESCE(w.total_profit_earned, 0)), 0)::numeric(16,2) AS total_profit_earned,
                 COALESCE(SUM(COALESCE(w.total_withdrawn, 0)), 0)::numeric(16,2) AS total_withdrawn,
-                COALESCE(SUM(COALESCE(i.total_invested, 0) + COALESCE(pr.total_profit_earned, 0) - COALESCE(w.total_withdrawn, 0)), 0)::numeric(16,2) AS total_equity
+                COALESCE(SUM(COALESCE(w.current_balance, 0)), 0)::numeric(16,2) AS total_equity
          FROM shareholders sh
          LEFT JOIN sh_pct p ON p.shareholder_id = sh.id
-         LEFT JOIN sh_inv i ON i.shareholder_id = sh.id
-         LEFT JOIN sh_prf pr ON pr.shareholder_id = sh.id
-         LEFT JOIN sh_wdr w ON w.shareholder_id = sh.id
+         LEFT JOIN shareholder_wallets w ON w.shareholder_id = sh.id
          WHERE sh.deleted_at IS NULL`
       ),
     ]);
@@ -135,27 +109,36 @@ export async function POST(request) {
     }
     const d = parsed.data;
 
-    const res = await query(
-      `INSERT INTO shareholders
-         (shareholder_code, full_name, email, phone, national_id, address, joined_date, status, notes, created_by, created_by_type)
-       VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8,$9,$10,'admin')
-       RETURNING *`,
-      [
-        makeCode('SH'),
-        d.full_name,
-        d.email || null,
-        d.phone || null,
-        d.national_id || null,
-        d.address || null,
-        d.joined_date || null,
-        d.status,
-        d.notes || null,
-        auth.admin.id,
-      ]
-    );
+    const created = await withTransaction(async (client) => {
+      const res = await client.query(
+        `INSERT INTO shareholders
+           (shareholder_code, full_name, email, phone, national_id, address, joined_date, status, notes, created_by, created_by_type)
+         VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8,$9,$10,'admin')
+         RETURNING *`,
+        [
+          makeCode('SH'),
+          d.full_name,
+          d.email || null,
+          d.phone || null,
+          d.national_id || null,
+          d.address || null,
+          d.joined_date || null,
+          d.status,
+          d.notes || null,
+          auth.admin.id,
+        ]
+      );
+      const holder = res.rows[0];
+      // Automatically create wallet for every new shareholder
+      await client.query(
+        `INSERT INTO shareholder_wallets (shareholder_id) VALUES ($1) ON CONFLICT (shareholder_id) DO NOTHING`,
+        [holder.id]
+      );
+      return holder;
+    });
 
-    await logAdminActivity({ account: auth.admin, module: 'shares-holders', action: 'create', entityType: 'shareholders', entityId: res.rows[0].id, request });
-    return NextResponse.json({ ok: true, message: 'Shareholder added.', data: res.rows[0] }, { status: 201 });
+    await logAdminActivity({ account: auth.admin, module: 'shares-holders', action: 'create', entityType: 'shareholders', entityId: created.id, request });
+    return NextResponse.json({ ok: true, message: 'Shareholder and wallet created.', data: created }, { status: 201 });
   } catch (err) {
     if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Shareholder already exists.' }, { status: 409 });
     console.error('[api/admin/shares-holders:POST]', err.message);

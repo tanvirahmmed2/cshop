@@ -4,15 +4,14 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FaHouseUser } from 'react-icons/fa6';
-import { BsFillCartCheckFill } from 'react-icons/bs';
-import { BiMenuAltLeft, BiMoon, BiSearch, BiSun, BiX } from 'react-icons/bi';
+import { BiCart, BiHeart, BiMenuAltLeft, BiMoon, BiSearch, BiSun, BiX } from 'react-icons/bi';
 import { SITE_NAME } from '@/lib/database/secret';
 import { Context } from '../Context';
 import BarcodeScanner from '../BarcodeScanner';
 
 const Navbar = () => {
   const router = useRouter();
-  const { categories = [], sidebar, setSidebar, wishlistBar, setWishlistBar, user } = useContext(Context);
+  const { categories = [], sidebar, setSidebar, wishlistBar, setWishlistBar, wishlistCount = 0, cartBar, setCartBar, cartCount = 0, user } = useContext(Context);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -227,11 +226,31 @@ const Navbar = () => {
           </button>
           <button
             type="button"
-            className="hidden md:flex items-center justify-center rounded-md px-2.5 py-1.5 text-base hover:bg-white/10 cursor-pointer"
-            onClick={() => setWishlistBar(!wishlistBar)}
+            className="relative flex items-center justify-center rounded-md px-2 py-1.5 text-lg hover:bg-white/10 cursor-pointer"
+            onClick={() => { setCartBar(false); setWishlistBar(!wishlistBar); }}
             aria-label="Wishlist"
+            title="Wishlist"
           >
-            <BsFillCartCheckFill />
+            <BiHeart />
+            {wishlistCount > 0 ? (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white text-center font-medium">
+                {wishlistCount > 99 ? '99+' : wishlistCount}
+              </span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            className="relative flex items-center justify-center rounded-md px-2 py-1.5 text-lg hover:bg-white/10 cursor-pointer"
+            onClick={() => { setWishlistBar(false); setCartBar(!cartBar); }}
+            aria-label="Cart"
+            title="Cart"
+          >
+            <BiCart />
+            {cartCount > 0 ? (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full bg-secondary px-1 text-[10px] leading-4 text-white text-center font-medium">
+                {cartCount > 99 ? '99+' : cartCount}
+              </span>
+            ) : null}
           </button>
           <button
             type="button"

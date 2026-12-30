@@ -7,7 +7,7 @@ export async function GET() {
     const auth = await requireAdminPermission('balances.manage');
     if (!auth.ok) return auth.response;
 
-    const [balances, branchBalances, shareholders, shares, investments, invTxns, withdrawals, profits, allocations] = await Promise.all([
+    const [balances, branchBalances, shareholders, wallets, shares, investments, invTxns, withdrawals, profits, allocations] = await Promise.all([
       query(`SELECT id, code, name, account_type, currency, account_holder_name, account_number, bank_name, routing_number, opening_balance, current_balance, is_default, is_active, notes, updated_at FROM balances ORDER BY is_default DESC, name ASC`),
       query(`SELECT bb.id, bb.branch_id, b.name AS branch_name, bb.balance_id, bal.name AS balance_name, bb.currency, bb.opening_balance, bb.current_balance, bb.is_active, bb.updated_at
              FROM branch_balances bb
@@ -15,11 +15,15 @@ export async function GET() {
              LEFT JOIN balances bal ON bal.id = bb.balance_id
              ORDER BY b.name ASC`),
       query(`SELECT id, shareholder_code, full_name, phone, email, joined_date, status FROM shareholders WHERE deleted_at IS NULL ORDER BY full_name ASC`),
+      query(`SELECT w.id, w.shareholder_id, sh.full_name AS shareholder_name, w.currency, w.total_invested, w.total_profit_earned, w.total_withdrawn, w.available_profit, w.current_balance
+             FROM shareholder_wallets w
+             LEFT JOIN shareholders sh ON sh.id = w.shareholder_id
+             ORDER BY sh.full_name ASC`),
       query(`SELECT s.id, s.share_code, s.shareholder_id, sh.full_name AS shareholder_name, s.percentage, s.certificate_number, s.issued_date, s.maturity_date
              FROM shares s
              LEFT JOIN shareholders sh ON sh.id = s.shareholder_id
              ORDER BY s.created_at DESC LIMIT 100`),
-      query(`SELECT i.id, i.investment_number, i.shareholder_id, sh.full_name AS shareholder_name, i.share_id, i.balance_id, i.amount, i.currency, i.payment_method, i.investment_date, i.notes
+      query(`SELECT i.id, i.investment_number, i.shareholder_id, sh.full_name AS shareholder_name, i.balance_id, i.amount, i.currency, i.payment_method, i.investment_date, i.notes
              FROM investments i
              LEFT JOIN shareholders sh ON sh.id = i.shareholder_id
              ORDER BY i.created_at DESC LIMIT 100`),
@@ -46,6 +50,7 @@ export async function GET() {
         balances: balances.rows,
         branch_balances: branchBalances.rows,
         shareholders: shareholders.rows,
+        shareholder_wallets: wallets.rows,
         shares: shares.rows,
         investments: investments.rows,
         investment_transactions: invTxns.rows,

@@ -5,7 +5,6 @@ import { toast } from '@/components/ui/Toaster';
 
 const EMPTY_FORM = {
   shareholder_id: '',
-  share_id: '',
   balance_id: '',
   amount: '',
   payment_method: 'cash',
@@ -21,7 +20,6 @@ export default function AdminInvestmentsPage() {
   const [rows, setRows] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [shareholders, setShareholders] = useState([]);
-  const [shares, setShares] = useState([]);
   const [balances, setBalances] = useState([]);
   const [summary, setSummary] = useState({ total_count: 0, total_capital: 0, this_month_capital: 0 });
   const [search, setSearch] = useState('');
@@ -41,7 +39,6 @@ export default function AdminInvestmentsPage() {
         setRows(Array.isArray(json.data) ? json.data : []);
         setTransactions(Array.isArray(json.meta?.transactions) ? json.meta.transactions : []);
         setShareholders(Array.isArray(json.meta?.shareholders) ? json.meta.shareholders : []);
-        setShares(Array.isArray(json.meta?.shares) ? json.meta.shares : []);
         setBalances(Array.isArray(json.meta?.balances) ? json.meta.balances : []);
         if (json.meta?.summary) setSummary(json.meta.summary);
       } else {
@@ -79,7 +76,6 @@ export default function AdminInvestmentsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           shareholder_id: form.shareholder_id,
-          share_id: form.share_id || null,
           balance_id: form.balance_id || null,
           amount: Number(form.amount),
           payment_method: form.payment_method,
@@ -92,7 +88,7 @@ export default function AdminInvestmentsPage() {
         toast.error(json.error || 'Could not add capital.');
         return;
       }
-      toast.success(json.message || 'Capital added and balance updated.');
+      toast.success(json.message || 'Capital added to balance and wallet.');
       closeForm();
       load();
     } catch {
@@ -103,7 +99,7 @@ export default function AdminInvestmentsPage() {
   }
 
   async function handleReverse(row) {
-    if (!window.confirm(`Reverse capital contribution ${row.investment_number} (${fmtMoney(row.amount)}) and deduct from the balance account?`)) return;
+    if (!window.confirm(`Reverse capital contribution ${row.investment_number} (${fmtMoney(row.amount)}) from balance and shareholder wallet?`)) return;
     try {
       const res = await fetch(`/api/admin/investments?id=${encodeURIComponent(row.id)}`, { method: 'DELETE' });
       const json = await res.json().catch(() => ({}));
@@ -118,23 +114,22 @@ export default function AdminInvestmentsPage() {
     }
   }
 
-  const filteredShares = form.shareholder_id
-    ? shares.filter((s) => s.shareholder_id === form.shareholder_id)
-    : [];
-
   const selectedBalance = form.balance_id
     ? balances.find((b) => b.id === form.balance_id)
     : balances.find((b) => b.is_default) || balances[0];
+  const selectedHolder = shareholders.find((s) => s.id === form.shareholder_id);
   const currentBal = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
+  const currentWallet = selectedHolder ? Number(selectedHolder.wallet_balance || 0) : 0;
   const addAmount = Number(form.amount || 0);
   const projectedBal = addAmount > 0 ? currentBal + addAmount : currentBal;
+  const projectedWallet = addAmount > 0 ? currentWallet + addAmount : currentWallet;
 
   return (
     <div className="panel-page">
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Investments</h1>
-          <p className="panel-subtitle">Capital added to central business accounts by shareholders.</p>
+          <p className="panel-subtitle">Shareholder capital added to central business balance and credited to the shareholder wallet.</p>
         </div>
         <button type="button" onClick={formOpen ? closeForm : openCreate} className="magic-btn-primary cursor-pointer">
           {formOpen ? 'Close' : '+ Add Capital'}
@@ -160,19 +155,22 @@ export default function AdminInvestmentsPage() {
         <form onSubmit={handleSubmit} className="panel-card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
             <h2 className="text-sm font-medium">Add shareholder capital</h2>
-            <span className="text-xs text-[var(--fg-muted)]">
-              Account balance: {fmtMoney(currentBal)} → <span className="text-[var(--secondary)] font-medium">{fmtMoney(projectedBal)}</span>
-            </span>
+            <div className="flex flex-wrap gap-4 text-xs text-[var(--fg-muted)]">
+              <span>Account: {fmtMoney(currentBal)} → <span className="text-[var(--secondary)] font-medium">{fmtMoney(projectedBal)}</span></span>
+              {selectedHolder ? (
+                <span>Wallet: {fmtMoney(currentWallet)} → <span className="text-[var(--secondary)] font-medium">{fmtMoney(projectedWallet)}</span></span>
+              ) : null}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
               <label className="panel-label">Shareholder *</label>
-              <select required value={form.shareholder_id} onChange={(e) => setForm({ ...form, shareholder_id: e.target.value, share_id: '' })} className="input-style">
+              <select required value={form.shareholder_id} onChange={(e) => setForm({ ...form, shareholder_id: e.target.value })} className="input-style">
                 <option value="">Select shareholder</option>
                 {shareholders.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.full_name} ({Number(s.ownership_percentage || 0).toFixed(2)}%)
+                    {s.full_name} ({Number(s.ownership_percentage || 0).toFixed(2)}% · Wallet {fmtMoney(s.wallet_balance)})
                   </option>
                 ))}
               </select>
@@ -207,15 +205,6 @@ export default function AdminInvestmentsPage() {
               <input type="date" value={form.investment_date} onChange={(e) => setForm({ ...form, investment_date: e.target.value })} className="input-style" />
             </div>
             <div>
-              <label className="panel-label">Linked share (optional)</label>
-              <select value={form.share_id} onChange={(e) => setForm({ ...form, share_id: e.target.value })} className="input-style">
-                <option value="">None</option>
-                {filteredShares.map((s) => (
-                  <option key={s.id} value={s.id}>{s.share_code} ({Number(s.percentage || 0).toFixed(2)}%)</option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2">
               <label className="panel-label">Notes</label>
               <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" className="input-style" />
             </div>
@@ -257,10 +246,7 @@ export default function AdminInvestmentsPage() {
             ) : (
               rows.map((r) => (
                 <tr key={r.id}>
-                  <td>
-                    <div className="font-medium text-xs">{r.investment_number}</div>
-                    {r.share_code ? <div className="text-[11px] text-[var(--fg-subtle)]">{r.share_code}</div> : null}
-                  </td>
+                  <td className="font-medium text-xs">{r.investment_number}</td>
                   <td>
                     <div>{r.shareholder_name || '—'}</div>
                     <div className="text-[11px] text-[var(--fg-subtle)]">{r.shareholder_code || ''}</div>

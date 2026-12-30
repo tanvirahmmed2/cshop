@@ -28,27 +28,11 @@ function makeEmptyVariant(isDefault = false) {
     cost_price: '',
     wholesale_price: '',
     selling_price: '',
-    attributes: [],
     is_default: isDefault,
     is_active: true,
     pendingFiles: [],
     existingImages: [],
   };
-}
-
-function attrsObjectToRows(attrs) {
-  if (!attrs || typeof attrs !== 'object') return [];
-  return Object.entries(attrs).map(([key, value]) => ({ key, value: String(value ?? '') }));
-}
-
-function attrsRowsToObject(rows) {
-  const out = {};
-  for (const row of rows || []) {
-    const k = String(row.key || '').trim();
-    const v = String(row.value || '').trim();
-    if (k) out[k] = v;
-  }
-  return out;
 }
 
 export default function StaffItemsPage() {
@@ -169,7 +153,6 @@ export default function StaffItemsPage() {
         cost_price: v.cost_price ?? 0,
         wholesale_price: v.wholesale_price ?? '',
         selling_price: v.selling_price ?? 0,
-        attributes: attrsObjectToRows(v.attributes),
         is_default: idx === 0 ? true : Boolean(v.is_default),
         is_active: v.is_active !== false,
         pendingFiles: [],
@@ -203,26 +186,6 @@ export default function StaffItemsPage() {
       if (!next.some((v) => v.is_default)) next[0] = { ...next[0], is_default: true };
       return next;
     });
-  }
-
-  function addAttrRow(vIdx) {
-    setVariants((prev) =>
-      prev.map((v, i) => (i === vIdx ? { ...v, attributes: [...(v.attributes || []), { key: '', value: '' }] } : v))
-    );
-  }
-
-  function updateAttrRow(vIdx, aIdx, field, val) {
-    setVariants((prev) =>
-      prev.map((v, i) =>
-        i === vIdx ? { ...v, attributes: v.attributes.map((a, j) => (j === aIdx ? { ...a, [field]: val } : a)) } : v
-      )
-    );
-  }
-
-  function removeAttrRow(vIdx, aIdx) {
-    setVariants((prev) =>
-      prev.map((v, i) => (i === vIdx ? { ...v, attributes: v.attributes.filter((_, j) => j !== aIdx) } : v))
-    );
   }
 
   function addVariantFiles(vIdx, fileList) {
@@ -288,7 +251,6 @@ export default function StaffItemsPage() {
           ...(v.id ? { id: v.id } : {}),
           name: v.name.trim() || (i === 0 ? 'Default' : `Variant ${i + 1}`),
           barcode: v.barcode.trim(),
-          attributes: attrsRowsToObject(v.attributes),
           cost_price: Number(v.cost_price || 0),
           wholesale_price: v.wholesale_price === '' || v.wholesale_price === null ? null : Number(v.wholesale_price),
           selling_price: Number(v.selling_price || 0),
@@ -369,7 +331,7 @@ export default function StaffItemsPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Products</h1>
-          <p className="panel-subtitle">Manage products, variants, attributes, and per-variant images ({meta.total} total).</p>
+          <p className="panel-subtitle">Manage products, variants, and per-variant images ({meta.total} total).</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -514,26 +476,6 @@ export default function StaffItemsPage() {
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="panel-label mb-0">Attributes</span>
-                    <button type="button" onClick={() => addAttrRow(idx)} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">+ Add attribute</button>
-                  </div>
-                  {v.attributes?.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                      {v.attributes.map((attr, aIdx) => (
-                        <div key={aIdx} className="flex items-center gap-2">
-                          <input value={attr.key} onChange={(e) => updateAttrRow(idx, aIdx, 'key', e.target.value)} placeholder="Key" className="input-style min-w-0 py-1.5 text-xs" />
-                          <input value={attr.value} onChange={(e) => updateAttrRow(idx, aIdx, 'value', e.target.value)} placeholder="Value" className="input-style min-w-0 py-1.5 text-xs" />
-                          <button type="button" onClick={() => removeAttrRow(idx, aIdx)} className="text-[var(--fg-subtle)] hover:text-red-600 cursor-pointer" aria-label="Remove attribute">
-                            <BiX className="text-base" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-
                 <div className="space-y-2 border-t border-[var(--border)] pt-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="panel-label mb-0">Variant images</span>
@@ -617,7 +559,16 @@ export default function StaffItemsPage() {
                   <td className="text-xs text-[var(--fg-muted)]">{p.brand_name || '—'} · {p.category_name || '—'}</td>
                   <td className="text-xs text-[var(--fg-muted)]">{p.unit_name || '—'}</td>
                   <td className="text-xs text-[var(--fg-muted)]">{p.variant_count ?? 0}</td>
-                  <td className="text-sm">৳{Number(p.min_price || 0).toLocaleString()}</td>
+                  <td className="text-sm whitespace-nowrap">
+                    {Number(p.discounted_variant_count || 0) > 0 && p.min_final_price !== undefined ? (
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-[var(--primary)]">৳{Number(p.min_final_price || 0).toLocaleString()}</span>
+                        <span className="text-[11px] text-[var(--fg-subtle)] line-through">৳{Number(p.min_price || 0).toLocaleString()}</span>
+                      </div>
+                    ) : (
+                      <span>৳{Number(p.min_price || 0).toLocaleString()}</span>
+                    )}
+                  </td>
                   <td className="text-xs text-[var(--fg-muted)]">{p.branch_stock ?? 0}</td>
                   <td className="text-right whitespace-nowrap space-x-3">
                     <button type="button" onClick={() => openEdit(p)} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">

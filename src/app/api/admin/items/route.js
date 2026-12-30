@@ -11,12 +11,20 @@ const variantSchema = z.object({
   id: z.string().uuid().optional(),
   barcode: z.string().trim().max(100).optional().or(z.literal('')),
   name: z.string().trim().min(1).max(255).default('Default'),
-  attributes: z.record(z.string(), z.any()).optional().default({}),
   cost_price: z.coerce.number().min(0).default(0),
   wholesale_price: z.coerce.number().min(0).nullable().optional(),
   selling_price: z.coerce.number().min(0).default(0),
+  discount: z.coerce.number().min(0).default(0),
+  discount_type: z.enum(['fixed', 'percentage']).default('fixed'),
   is_default: z.boolean().optional(),
   is_active: z.boolean().default(true),
+}).superRefine((v, ctx) => {
+  if (v.discount_type === 'percentage' && v.discount > 100) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Percentage discount cannot exceed 100% for variant "${v.name}".`, path: ['discount'] });
+  }
+  if (v.discount_type === 'fixed' && v.discount > v.selling_price) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Fixed discount cannot exceed selling price for variant "${v.name}".`, path: ['discount'] });
+  }
 });
 
 const createSchema = z.object({
@@ -66,6 +74,9 @@ export async function GET(request) {
                 p.features, p.is_featured, p.is_online_visible, p.is_pos_visible, p.status, p.created_at,
                 (SELECT COUNT(*)::int FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS variant_count,
                 (SELECT MIN(pv.selling_price) FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS min_price,
+                (SELECT MIN(GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0))
+                 FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS min_final_price,
+                (SELECT COUNT(*)::int FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL AND pv.discount > 0) AS discounted_variant_count,
                 (SELECT COALESCE(SUM(s.quantity),0)::int FROM product_variant_stocks s INNER JOIN product_variants pv ON pv.id = s.variant_id WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS total_stock,
                 (SELECT img.image_url FROM product_variant_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1) AS image_url
          FROM products p
@@ -144,17 +155,18 @@ export async function POST(request) {
         const v = d.variants[i];
         const vRes = await client.query(
           `INSERT INTO product_variants
-             (product_id, barcode, name, attributes, cost_price, wholesale_price, selling_price, is_default, is_active, sort_order)
-           VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10)
-           RETURNING id, product_id, barcode, name, cost_price, wholesale_price, selling_price, is_default, is_active`,
+             (product_id, barcode, name, cost_price, wholesale_price, selling_price, discount, discount_type, is_default, is_active, sort_order)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+           RETURNING id, product_id, barcode, name, cost_price, wholesale_price, selling_price, discount, discount_type, is_default, is_active`,
           [
             product.id,
             v.barcode ? v.barcode.trim() : null,
             v.name || 'Default',
-            JSON.stringify(v.attributes || {}),
             v.cost_price,
             v.wholesale_price ?? null,
             v.selling_price,
+            v.discount ?? 0,
+            v.discount_type || 'fixed',
             Boolean(v.is_default) || (!hasDefault && i === 0),
             v.is_active,
             i,

@@ -1,7 +1,8 @@
 'use client';
 
-import { useContext, useMemo, useState } from 'react';
+import { Suspense, useContext, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   BiCategory,
   BiChevronDown,
@@ -18,17 +19,24 @@ function compareCategories(a, b) {
   return String(a?.name || '').localeCompare(String(b?.name || ''));
 }
 
-function CategoryBranch({ category, childrenByParent, collapsedIds, onToggle, depth = 0 }) {
+function CategoryBranch({ category, childrenByParent, expandedIds, onToggle, depth = 0 }) {
   const children = childrenByParent.get(category.id) || [];
   const hasChildren = children.length > 0;
-  const isCollapsed = collapsedIds.has(category.id);
+  const isExpanded = expandedIds.has(category.id);
+
+  function handleParentClick() {
+    if (!hasChildren) return;
+    onToggle(category.id);
+  }
 
   return (
     <div>
       <div className="group flex items-center justify-between gap-1 rounded-md px-2 py-1.5 hover:bg-[var(--surface-hover)] transition-colors">
         <Link
           href={`/category/${category.slug}`}
+          onClick={handleParentClick}
           className="flex min-w-0 flex-1 items-center gap-2.5 text-sm text-[var(--fg)] group-hover:text-[var(--primary)] transition-colors"
+          aria-expanded={hasChildren ? isExpanded : undefined}
         >
           {depth === 0 ? (
             category.image_url ? (
@@ -50,26 +58,26 @@ function CategoryBranch({ category, childrenByParent, collapsedIds, onToggle, de
             type="button"
             onClick={() => onToggle(category.id)}
             className="shrink-0 p-0.5 text-[var(--fg-subtle)] hover:text-[var(--primary)] cursor-pointer"
-            aria-label={isCollapsed ? `Expand ${category.name}` : `Collapse ${category.name}`}
-            aria-expanded={!isCollapsed}
+            aria-label={isExpanded ? `Collapse ${category.name}` : `Expand ${category.name}`}
+            aria-expanded={isExpanded}
           >
-            {isCollapsed ? (
-              <BiChevronRight className="h-4 w-4" />
-            ) : (
+            {isExpanded ? (
               <BiChevronDown className="h-4 w-4" />
+            ) : (
+              <BiChevronRight className="h-4 w-4" />
             )}
           </button>
         ) : null}
       </div>
 
-      {hasChildren && !isCollapsed ? (
+      {hasChildren && isExpanded ? (
         <div className="ml-4 mt-0.5 space-y-0.5 border-l border-[var(--border)] pl-2">
           {children.map((child) => (
             <CategoryBranch
               key={child.id}
               category={child}
               childrenByParent={childrenByParent}
-              collapsedIds={collapsedIds}
+              expandedIds={expandedIds}
               onToggle={onToggle}
               depth={depth + 1}
             />
@@ -80,15 +88,18 @@ function CategoryBranch({ category, childrenByParent, collapsedIds, onToggle, de
   );
 }
 
-const Minibar = () => {
+const MinibarInner = () => {
   const ctx = useContext(Context);
+  const pathname = usePathname();
   const rawCategories = ctx?.categories;
-  const [collapsedIds, setCollapsedIds] = useState(() => new Set());
+  const [expandedIds, setExpandedIds] = useState(() => new Set());
+  const [closedActiveIds, setClosedActiveIds] = useState(() => ({ path: pathname, ids: new Set() }));
 
-  const { topCategories, childrenByParent } = useMemo(() => {
+  const { topCategories, childrenByParent, activeAncestors } = useMemo(() => {
     const listAll = Array.isArray(rawCategories) ? rawCategories : [];
     const active = listAll.filter((c) => c.is_active !== false);
     const activeIds = new Set(active.map((c) => c.id));
+    const byId = new Map(active.map((c) => [c.id, c]));
     const byParent = new Map();
     const tops = [];
 
@@ -107,16 +118,59 @@ const Minibar = () => {
       list.sort(compareCategories);
     }
 
-    return { topCategories: tops, childrenByParent: byParent };
-  }, [rawCategories]);
+    // Auto-expand the active category route & its ancestors across layout remounts
+    const ancestors = new Set();
+    const match = typeof pathname === 'string' ? pathname.match(/^\/category\/([^/]+)/) : null;
+    if (match) {
+      const slug = decodeURIComponent(match[1]);
+      let cur = active.find((c) => c.slug === slug);
+      while (cur) {
+        ancestors.add(cur.id);
+        cur = cur.parent_id ? byId.get(cur.parent_id) : null;
+      }
+    }
+
+    return { topCategories: tops, childrenByParent: byParent, activeAncestors: ancestors };
+  }, [rawCategories, pathname]);
+
+  const effectiveExpandedIds = useMemo(() => {
+    const closed = closedActiveIds.path === pathname ? closedActiveIds.ids : new Set();
+    const merged = new Set(expandedIds);
+    for (const id of activeAncestors) {
+      if (!closed.has(id)) merged.add(id);
+    }
+    return merged;
+  }, [expandedIds, activeAncestors, closedActiveIds, pathname]);
 
   function toggleCategory(id) {
-    setCollapsedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const currentlyExpanded = effectiveExpandedIds.has(id);
+    if (currentlyExpanded) {
+      setExpandedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      if (activeAncestors.has(id)) {
+        setClosedActiveIds((prev) => {
+          const base = prev.path === pathname ? prev.ids : new Set();
+          const next = new Set(base);
+          next.add(id);
+          return { path: pathname, ids: next };
+        });
+      }
+    } else {
+      setExpandedIds((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      setClosedActiveIds((prev) => {
+        if (prev.path !== pathname || !prev.ids.has(id)) return prev;
+        const next = new Set(prev.ids);
+        next.delete(id);
+        return { path: pathname, ids: next };
+      });
+    }
   }
 
   return (
@@ -156,7 +210,7 @@ const Minibar = () => {
               key={cat.id}
               category={cat}
               childrenByParent={childrenByParent}
-              collapsedIds={collapsedIds}
+              expandedIds={effectiveExpandedIds}
               onToggle={toggleCategory}
             />
           ))
@@ -165,5 +219,18 @@ const Minibar = () => {
     </aside>
   );
 };
+
+const Minibar = () => (
+  <Suspense
+    fallback={
+      <aside
+        className="fixed top-14 bottom-0 left-0 z-20 w-64 border-r border-[var(--border)] bg-[var(--bg)]"
+        aria-label="Categories sidebar"
+      />
+    }
+  >
+    <MinibarInner />
+  </Suspense>
+);
 
 export default Minibar;

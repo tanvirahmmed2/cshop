@@ -223,7 +223,7 @@ export async function DELETE(request) {
     await logAdminActivity({ account: auth.admin, module: 'shares', action: 'delete', entityType: 'shares', entityId: id, request });
     return NextResponse.json({ ok: true, message: 'Share record deleted.', data: { deleted: true } });
   } catch (err) {
-    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Cannot delete share linked to an investment.' }, { status: 409 });
+    if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Cannot delete share referenced by another record.' }, { status: 409 });
     console.error('[api/admin/shares:DELETE]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }

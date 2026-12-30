@@ -11,7 +11,6 @@ const variantSchema = z.object({
   id: z.string().uuid().optional(),
   barcode: z.string().trim().max(100).optional().or(z.literal('')),
   name: z.string().trim().min(1).max(255).default('Default'),
-  attributes: z.record(z.string(), z.any()).optional().default({}),
   cost_price: z.coerce.number().min(0).default(0),
   wholesale_price: z.coerce.number().min(0).nullable().optional(),
   selling_price: z.coerce.number().min(0).default(0),
@@ -65,6 +64,9 @@ export async function GET(request) {
                 p.features, p.is_featured, p.is_online_visible, p.is_pos_visible, p.status, p.created_at,
                 (SELECT COUNT(*)::int FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS variant_count,
                 (SELECT MIN(pv.selling_price) FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS min_price,
+                (SELECT MIN(GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0))
+                 FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS min_final_price,
+                (SELECT COUNT(*)::int FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL AND pv.discount > 0) AS discounted_variant_count,
                 (SELECT COALESCE(SUM(s.quantity - s.reserved_quantity),0)::int FROM product_variant_stocks s INNER JOIN product_variants pv ON pv.id = s.variant_id WHERE pv.product_id = p.id AND pv.deleted_at IS NULL AND s.branch_id = $${branchIdx}) AS branch_stock,
                 (SELECT img.image_url FROM product_variant_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1) AS image_url
          FROM products p
@@ -120,10 +122,10 @@ export async function POST(request) {
         const v = d.variants[i];
         const vRes = await client.query(
           `INSERT INTO product_variants
-             (product_id, barcode, name, attributes, cost_price, wholesale_price, selling_price, is_default, is_active, sort_order)
-           VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10)
+             (product_id, barcode, name, cost_price, wholesale_price, selling_price, is_default, is_active, sort_order)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
            RETURNING id, product_id, barcode, name, cost_price, wholesale_price, selling_price, is_default, is_active`,
-          [product.id, v.barcode ? v.barcode.trim() : null, v.name || 'Default', JSON.stringify(v.attributes || {}), v.cost_price, v.wholesale_price ?? null, v.selling_price, Boolean(v.is_default) || (!hasDefault && i === 0), v.is_active, i]
+          [product.id, v.barcode ? v.barcode.trim() : null, v.name || 'Default', v.cost_price, v.wholesale_price ?? null, v.selling_price, Boolean(v.is_default) || (!hasDefault && i === 0), v.is_active, i]
         );
         variants.push(vRes.rows[0]);
       }
