@@ -1,8 +1,8 @@
 export const metadata = {
-  title: 'Withdrawals | Admin',
-  description: 'Review, approve, and complete shareholder and branch withdrawals across all branches in the Monihari Admin Panel.',
+  title: 'Withdrawals',
+  description: 'Request, approve, and settle shareholder and branch withdrawals.',
 };
 
-export default function Layout({ children }) {
+export default function WithdrawalsLayout({ children }) {
   return children;
 }

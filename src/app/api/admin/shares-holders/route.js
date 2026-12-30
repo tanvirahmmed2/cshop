@@ -14,20 +14,65 @@ const createSchema = z.object({
   national_id: z.string().trim().max(50).optional().or(z.literal('')),
   address: z.string().trim().max(1000).optional().or(z.literal('')),
   ownership_percentage: z.coerce.number().min(0).max(100).default(0),
+  joined_date: z.string().trim().optional().or(z.literal('')),
+  status: z.enum(['active', 'inactive', 'exited']).default('active'),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
 });
 
-export async function GET() {
+const patchSchema = createSchema.partial().extend({
+  id: z.string().uuid(),
+});
+
+export async function GET(request) {
   try {
-    const auth = await requireAdminPermission('shares.manage');
+    const auth = await requireAdminPermission('shareholders.manage');
     if (!auth.ok) return auth.response;
-    const res = await query(
-      `SELECT id, shareholder_code, full_name, email, phone, national_id, total_shares, ownership_percentage,
-              total_invested, total_withdrawn, total_profit_earned, current_equity_balance,
-              joined_date, status, notes, created_at
-       FROM shareholders WHERE deleted_at IS NULL ORDER BY created_at DESC`
-    );
-    return NextResponse.json({ ok: true, data: res.rows });
+
+    const sp = new URL(request.url).searchParams;
+    const search = (sp.get('search') || '').trim();
+    const status = (sp.get('status') || '').trim();
+
+    const clauses = ['deleted_at IS NULL'];
+    const params = [];
+    if (search) {
+      params.push(`%${search}%`);
+      const i = params.length;
+      clauses.push(`(shareholder_code ILIKE $${i} OR full_name ILIKE $${i} OR COALESCE(email, '') ILIKE $${i} OR COALESCE(phone, '') ILIKE $${i})`);
+    }
+    if (status) {
+      params.push(status);
+      clauses.push(`status = $${params.length}`);
+    }
+
+    const whereSql = `WHERE ${clauses.join(' AND ')}`;
+    const [rowsRes, summaryRes] = await Promise.all([
+      query(
+        `SELECT id, shareholder_code, full_name, email, phone, national_id, address,
+                total_shares, ownership_percentage, total_invested, total_withdrawn,
+                total_profit_earned, current_equity_balance, joined_date, status, notes,
+                created_at, updated_at
+         FROM shareholders
+         ${whereSql}
+         ORDER BY ownership_percentage DESC, full_name ASC`,
+        params
+      ),
+      query(
+        `SELECT COUNT(*)::int AS total_shareholders,
+                COUNT(*) FILTER (WHERE status = 'active')::int AS active_shareholders,
+                COALESCE(SUM(ownership_percentage) FILTER (WHERE status = 'active'), 0)::numeric(7,2) AS total_ownership,
+                COALESCE(SUM(total_invested), 0)::numeric(16,2) AS total_invested,
+                COALESCE(SUM(total_withdrawn), 0)::numeric(16,2) AS total_withdrawn,
+                COALESCE(SUM(current_equity_balance), 0)::numeric(16,2) AS total_equity
+         FROM shareholders
+         WHERE deleted_at IS NULL`
+      ),
+    ]);
+
+    return NextResponse.json({
+      ok: true,
+      data: rowsRes.rows,
+      meta: { summary: summaryRes.rows[0] },
+    });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
     console.error('[api/admin/shares-holders:GET]', err.message);
@@ -37,33 +82,101 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    const auth = await requireAdminPermission('shares.manage');
+    const auth = await requireAdminPermission('shareholders.manage');
     if (!auth.ok) return auth.response;
+
     const body = await request.json().catch(() => null);
     const parsed = createSchema.safeParse(body);
-    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
+    if (!parsed.success) {
+      return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input.' }, { status: 422 });
+    }
     const d = parsed.data;
+
     const res = await query(
-      `INSERT INTO shareholders (shareholder_code, full_name, email, phone, national_id, address, ownership_percentage, notes, status, created_by, created_by_type)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active',$9,'admin')
-       RETURNING id, shareholder_code, full_name, email, phone, ownership_percentage, status, created_at`,
-      [makeCode('SH'), d.full_name, d.email || null, d.phone || null, d.national_id || null, d.address || null, d.ownership_percentage, d.notes || null, auth.admin.id]
+      `INSERT INTO shareholders
+         (shareholder_code, full_name, email, phone, national_id, address, ownership_percentage, joined_date, status, notes, created_by, created_by_type)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,$11,'admin')
+       RETURNING *`,
+      [
+        makeCode('SH'),
+        d.full_name,
+        d.email || null,
+        d.phone || null,
+        d.national_id || null,
+        d.address || null,
+        d.ownership_percentage,
+        d.joined_date || null,
+        d.status,
+        d.notes || null,
+        auth.admin.id,
+      ]
     );
     await logAdminActivity({ account: auth.admin, module: 'shares-holders', action: 'create', entityType: 'shareholders', entityId: res.rows[0].id, request });
-    return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
+    return NextResponse.json({ ok: true, message: 'Shareholder added.', data: res.rows[0] }, { status: 201 });
   } catch (err) {
     if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Shareholder already exists.' }, { status: 409 });
+    console.error('[api/admin/shares-holders:POST]', err.message);
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request) {
+  try {
+    const auth = await requireAdminPermission('shareholders.manage');
+    if (!auth.ok) return auth.response;
+
+    const body = await request.json().catch(() => null);
+    const parsed = patchSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input.' }, { status: 422 });
+    }
+    const d = parsed.data;
+
+    const sets = ['updated_at = NOW()'];
+    const vals = [];
+    const push = (col, val, cast = '') => {
+      vals.push(val);
+      sets.push(`${col} = $${vals.length}${cast}`);
+    };
+    if (d.full_name !== undefined) push('full_name', d.full_name);
+    if (d.email !== undefined) push('email', d.email || null);
+    if (d.phone !== undefined) push('phone', d.phone || null);
+    if (d.national_id !== undefined) push('national_id', d.national_id || null);
+    if (d.address !== undefined) push('address', d.address || null);
+    if (d.ownership_percentage !== undefined) push('ownership_percentage', d.ownership_percentage);
+    if (d.joined_date !== undefined && d.joined_date) push('joined_date', d.joined_date, '::date');
+    if (d.status !== undefined) push('status', d.status);
+    if (d.notes !== undefined) push('notes', d.notes || null);
+
+    vals.push(d.id);
+    const res = await query(
+      `UPDATE shareholders SET ${sets.join(', ')} WHERE id = $${vals.length} AND deleted_at IS NULL RETURNING *`,
+      vals
+    );
+    if (res.rowCount === 0) return NextResponse.json({ ok: false, error: 'Shareholder not found.' }, { status: 404 });
+    await logAdminActivity({ account: auth.admin, module: 'shares-holders', action: 'update', entityType: 'shareholders', entityId: d.id, request });
+    return NextResponse.json({ ok: true, message: 'Shareholder updated.', data: res.rows[0] });
+  } catch (err) {
+    console.error('[api/admin/shares-holders:PATCH]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
 }
 
 export async function DELETE(request) {
   try {
-    const auth = await requireAdminPermission('shares.manage');
+    const auth = await requireAdminPermission('shareholders.manage');
     if (!auth.ok) return auth.response;
     const id = new URL(request.url).searchParams.get('id');
     if (!id) return NextResponse.json({ ok: false, error: 'id required.' }, { status: 400 });
-    await query(`UPDATE shareholders SET deleted_at = NOW(), status = 'inactive' WHERE id = $1`, [id]);
-    return NextResponse.json({ ok: true, data: { deleted: true } });
-  } catch { return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 }); }
+    const res = await query(
+      `UPDATE shareholders SET deleted_at = NOW(), status = 'inactive', updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
+      [id]
+    );
+    if (res.rowCount === 0) return NextResponse.json({ ok: false, error: 'Shareholder not found.' }, { status: 404 });
+    await logAdminActivity({ account: auth.admin, module: 'shares-holders', action: 'delete', entityType: 'shareholders', entityId: id, request });
+    return NextResponse.json({ ok: true, message: 'Shareholder removed.', data: { deleted: true } });
+  } catch (err) {
+    console.error('[api/admin/shares-holders:DELETE]', err.message);
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
 }

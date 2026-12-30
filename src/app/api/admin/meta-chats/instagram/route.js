@@ -3,82 +3,168 @@ import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { META_API_VERSION, META_INSTAGRAM_ACCESS_TOKEN } from '@/lib/database/secret';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
+
 const replySchema = z.object({
-    meta_chat_id: z.string().uuid(),
-    body: z.string().trim().min(1).max(2000),
+  meta_chat_id: z.string().uuid(),
+  body: z.string().trim().min(1).max(2000),
 });
+
+const patchSchema = z.object({
+  meta_chat_id: z.string().uuid(),
+  status: z.enum(['open', 'pending', 'resolved', 'archived']).optional(),
+  mark_read: z.boolean().optional(),
+});
+
 export async function GET(request) {
-    try {
-        const auth = await requireAdminPermission('meta_chats.manage');
-        if (!auth.ok)
-            return auth.response;
-        const chatId = (new URL(request.url).searchParams.get('chat_id') || '').trim();
-        if (chatId) {
-            const [chatRes, msgRes] = await Promise.all([
-                query(`SELECT id, platform, external_thread_id, external_user_id, external_name, status, unread_count, last_message_at, created_at FROM meta_chats WHERE id = $1 AND platform = 'instagram' LIMIT 1`, [chatId]),
-                query(`SELECT id, meta_chat_id, direction, sender_type, sender_id, message_type, body, media_url, sent_at FROM meta_chat_messages WHERE meta_chat_id = $1 ORDER BY sent_at ASC`, [chatId]),
-            ]);
-            if (!chatRes.rows[0])
-                return NextResponse.json({ ok: false, error: 'Instagram chat not found.' }, { status: 404 });
-            return NextResponse.json({ ok: true, data: { chat: chatRes.rows[0], messages: msgRes.rows } });
-        }
-        const res = await query(`SELECT id, platform, external_thread_id, external_user_id, external_name, status, unread_count, last_message_preview, last_message_at, created_at
-       FROM meta_chats WHERE platform = 'instagram'
-       ORDER BY COALESCE(last_message_at, created_at) DESC LIMIT 100`);
-        return NextResponse.json({ ok: true, data: res.rows, meta: { configured: Boolean(META_INSTAGRAM_ACCESS_TOKEN) } });
+  try {
+    const auth = await requireAdminPermission('meta_chats.manage');
+    if (!auth.ok) return auth.response;
+
+    const sp = new URL(request.url).searchParams;
+    const chatId = (sp.get('chat_id') || '').trim();
+    const search = (sp.get('search') || '').trim();
+    const status = (sp.get('status') || '').trim();
+
+    if (chatId) {
+      const [chatRes, msgRes] = await Promise.all([
+        query(
+          `SELECT id, platform, external_thread_id, external_user_id, external_name, status, unread_count, last_message_preview, last_message_at, created_at
+           FROM meta_chats WHERE id = $1 AND platform = 'instagram' LIMIT 1`,
+          [chatId]
+        ),
+        query(
+          `SELECT id, meta_chat_id, direction, sender_type, sender_id, message_type, body, media_url, sent_at
+           FROM meta_chat_messages WHERE meta_chat_id = $1 ORDER BY sent_at ASC`,
+          [chatId]
+        ),
+      ]);
+      if (!chatRes.rows[0]) return NextResponse.json({ ok: false, error: 'Instagram chat not found.' }, { status: 404 });
+      return NextResponse.json({ ok: true, data: { chat: chatRes.rows[0], messages: msgRes.rows } });
     }
-    catch (err) {
-        if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_'))
-            throw err;
-        console.error('[api/admin/meta-chats/instagram:GET]', err.message);
-        return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+
+    const clauses = [`platform = 'instagram'`];
+    const params = [];
+    if (search) {
+      params.push(`%${search}%`);
+      const i = params.length;
+      clauses.push(`(COALESCE(external_name, '') ILIKE $${i} OR external_thread_id ILIKE $${i} OR COALESCE(last_message_preview, '') ILIKE $${i})`);
     }
+    if (status) {
+      params.push(status);
+      clauses.push(`status = $${params.length}`);
+    }
+
+    const [rowsRes, summaryRes] = await Promise.all([
+      query(
+        `SELECT id, platform, external_thread_id, external_user_id, external_name, status, unread_count,
+                last_message_preview, last_message_at, created_at
+         FROM meta_chats
+         WHERE ${clauses.join(' AND ')}
+         ORDER BY COALESCE(last_message_at, created_at) DESC
+         LIMIT 100`,
+        params
+      ),
+      query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE status = 'open')::int AS open_count,
+                COALESCE(SUM(unread_count), 0)::int AS unread_total
+         FROM meta_chats WHERE platform = 'instagram'`
+      ),
+    ]);
+
+    return NextResponse.json({
+      ok: true,
+      data: rowsRes.rows,
+      meta: { configured: Boolean(META_INSTAGRAM_ACCESS_TOKEN), summary: summaryRes.rows[0] },
+    });
+  } catch (err) {
+    if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
+    console.error('[api/admin/meta-chats/instagram:GET]', err.message);
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
 }
+
 export async function POST(request) {
-    try {
-        const auth = await requireAdminPermission('meta_chats.manage');
-        if (!auth.ok)
-            return auth.response;
-        const body = await request.json().catch(() => null);
-        const parsed = replySchema.safeParse(body);
-        if (!parsed.success)
-            return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
-        const d = parsed.data;
-        const chatRes = await query(`SELECT id, external_user_id FROM meta_chats WHERE id = $1 AND platform = 'instagram' LIMIT 1`, [d.meta_chat_id]);
-        const chat = chatRes.rows[0];
-        if (!chat)
-            return NextResponse.json({ ok: false, error: 'Instagram chat not found.' }, { status: 404 });
-        let dispatched = false;
-        let externalId = null;
-        let rawPayload = { note: 'Saved locally; configure META_INSTAGRAM_ACCESS_TOKEN in .env to dispatch live.' };
-        if (META_INSTAGRAM_ACCESS_TOKEN && chat.external_user_id) {
-            try {
-                const resp = await fetch(`https://graph.facebook.com/${META_API_VERSION || 'v21.0'}/me/messages?access_token=${encodeURIComponent(META_INSTAGRAM_ACCESS_TOKEN)}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ recipient: { id: chat.external_user_id }, message: { text: d.body } }),
-                });
-                const json = await resp.json().catch(() => ({}));
-                dispatched = resp.ok;
-                externalId = json?.message_id || null;
-                rawPayload = json;
-            }
-            catch (e) {
-                rawPayload = { error: e.message };
-            }
-        }
-        const saved = await withTransaction(async (client) => {
-            const mRes = await client.query(`INSERT INTO meta_chat_messages (meta_chat_id, external_message_id, direction, sender_type, sender_id, message_type, body, raw_payload)
-         VALUES ($1,$2,'outbound','admin',$3,'text',$4,$5::jsonb)
-         RETURNING id, meta_chat_id, direction, sender_type, body, sent_at`, [chat.id, externalId, auth.admin.id, d.body, JSON.stringify(rawPayload)]);
-            await client.query(`UPDATE meta_chats SET last_message_preview = $2, last_message_at = NOW(), unread_count = 0, assigned_to = $3, assigned_to_type = 'admin', updated_at = NOW() WHERE id = $1`, [chat.id, d.body.slice(0, 200), auth.admin.id]);
-            return mRes.rows[0];
+  try {
+    const auth = await requireAdminPermission('meta_chats.manage');
+    if (!auth.ok) return auth.response;
+
+    const body = await request.json().catch(() => null);
+    const parsed = replySchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input.' }, { status: 422 });
+    const d = parsed.data;
+
+    const chatRes = await query(`SELECT id, external_user_id FROM meta_chats WHERE id = $1 AND platform = 'instagram' LIMIT 1`, [d.meta_chat_id]);
+    const chat = chatRes.rows[0];
+    if (!chat) return NextResponse.json({ ok: false, error: 'Instagram chat not found.' }, { status: 404 });
+
+    let dispatched = false;
+    let externalId = null;
+    let rawPayload = { note: 'Saved locally; configure META_INSTAGRAM_ACCESS_TOKEN in .env to dispatch live.' };
+    if (META_INSTAGRAM_ACCESS_TOKEN && chat.external_user_id) {
+      try {
+        const resp = await fetch(`https://graph.facebook.com/${META_API_VERSION || 'v21.0'}/me/messages?access_token=${encodeURIComponent(META_INSTAGRAM_ACCESS_TOKEN)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recipient: { id: chat.external_user_id }, message: { text: d.body } }),
         });
-        await logAdminActivity({ account: auth.admin, module: 'meta-chats', action: 'reply', entityType: 'meta_chats', entityId: chat.id, request });
-        return NextResponse.json({ ok: true, data: saved, meta: { dispatched_live: dispatched } }, { status: 201 });
+        const json = await resp.json().catch(() => ({}));
+        dispatched = resp.ok;
+        externalId = json?.message_id || null;
+        rawPayload = json;
+      } catch (e) {
+        rawPayload = { error: e.message };
+      }
     }
-    catch (err) {
-        console.error('[api/admin/meta-chats/instagram:POST]', err.message);
-        return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
-    }
+
+    const saved = await withTransaction(async (client) => {
+      const mRes = await client.query(
+        `INSERT INTO meta_chat_messages (meta_chat_id, external_message_id, direction, sender_type, sender_id, message_type, body, raw_payload)
+         VALUES ($1,$2,'outbound','admin',$3,'text',$4,$5::jsonb)
+         RETURNING id, meta_chat_id, direction, sender_type, message_type, body, media_url, sent_at`,
+        [chat.id, externalId, auth.admin.id, d.body, JSON.stringify(rawPayload)]
+      );
+      await client.query(
+        `UPDATE meta_chats SET last_message_preview = $2, last_message_at = NOW(), unread_count = 0, assigned_to = $3, assigned_to_type = 'admin', updated_at = NOW() WHERE id = $1`,
+        [chat.id, d.body.slice(0, 200), auth.admin.id]
+      );
+      return mRes.rows[0];
+    });
+
+    await logAdminActivity({ account: auth.admin, module: 'meta-chats-instagram', action: 'reply', entityType: 'meta_chats', entityId: chat.id, request });
+    return NextResponse.json({ ok: true, data: saved, meta: { dispatched_live: dispatched } }, { status: 201 });
+  } catch (err) {
+    console.error('[api/admin/meta-chats/instagram:POST]', err.message);
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request) {
+  try {
+    const auth = await requireAdminPermission('meta_chats.manage');
+    if (!auth.ok) return auth.response;
+
+    const body = await request.json().catch(() => null);
+    const parsed = patchSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input.' }, { status: 422 });
+    const d = parsed.data;
+
+    const sets = ['updated_at = NOW()'];
+    const vals = [];
+    if (d.status !== undefined) { vals.push(d.status); sets.push(`status = $${vals.length}`); }
+    if (d.mark_read) sets.push('unread_count = 0');
+    vals.push(d.meta_chat_id);
+
+    const res = await query(
+      `UPDATE meta_chats SET ${sets.join(', ')} WHERE id = $${vals.length} AND platform = 'instagram'
+       RETURNING id, status, unread_count`,
+      vals
+    );
+    if (res.rowCount === 0) return NextResponse.json({ ok: false, error: 'Instagram chat not found.' }, { status: 404 });
+    await logAdminActivity({ account: auth.admin, module: 'meta-chats-instagram', action: 'update', entityType: 'meta_chats', entityId: d.meta_chat_id, request });
+    return NextResponse.json({ ok: true, data: res.rows[0] });
+  } catch (err) {
+    console.error('[api/admin/meta-chats/instagram:PATCH]', err.message);
+    return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
 }

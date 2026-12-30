@@ -1,8 +1,8 @@
 export const metadata = {
-  title: 'Shareholders | Admin',
-  description: 'Manage shareholder profiles, ownership percentages, and equity balances across all branches in the Monihari Admin Panel.',
+  title: 'Shareholders',
+  description: 'Manage business shareholders, ownership percentages, and equity balances.',
 };
 
-export default function Layout({ children }) {
+export default function ShareholdersLayout({ children }) {
   return children;
 }

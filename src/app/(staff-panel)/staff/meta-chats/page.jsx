@@ -1,45 +1,48 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 
-export default function StaffMetaChatsPage() {
-  const [chats, setChats] = useState([]);
-  const [activeId, setActiveId] = useState(null);
-  const [messages, setMessages] = useState([]);
-  const [body, setBody] = useState('');
-  const [error, setError] = useState('');
+export default function StaffMetaChatsHubPage() {
+  const [configured, setConfigured] = useState({});
 
-  const loadList = useCallback(async () => {
-    setError('');
-    const r = await fetch('/api/staff/meta-chats');
-    const j = await r.json().catch(() => ({}));
-    if (r.ok && j.ok) setChats(j.data || []); else setError(j.error || 'Access denied.');
+  useEffect(() => {
+    let active = true;
+    fetch('/api/staff/meta-chats')
+      .then((r) => r.json())
+      .then((j) => {
+        if (active && j?.ok) setConfigured(j.meta?.configured || {});
+      })
+      .catch(() => {});
+    return () => { active = false; };
   }, []);
-  const loadThread = useCallback(async (id) => {
-    setActiveId(id);
-    const r = await fetch(`/api/staff/meta-chats?chat_id=${id}`);
-    const j = await r.json().catch(() => ({}));
-    if (r.ok && j.ok) setMessages(j.data?.messages || []);
-  }, []);
-  useEffect(() => { loadList(); }, [loadList]);
 
-  async function send(e) {
-    e.preventDefault();
-    if (!activeId || !body.trim()) return;
-    const r = await fetch('/api/staff/meta-chats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ meta_chat_id: activeId, body: body.trim() }) });
-    if (r.ok) { setBody(''); loadThread(activeId); loadList(); }
-  }
+  const channels = [
+    { key: 'facebook', name: 'Facebook Chats', desc: 'Branch Messenger conversations.', href: '/staff/meta-chats/facebook' },
+    { key: 'instagram', name: 'Instagram Chats', desc: 'Branch Instagram DM conversations.', href: '/staff/meta-chats/instagram' },
+    { key: 'whatsapp', name: 'WhatsApp Chats', desc: 'Branch WhatsApp Business messages.', href: '/staff/meta-chats/whatsapp' },
+  ];
 
   return (
-    <div className="space-y-5 w-full">
-      <h1 className="panel-title">Meta Chats</h1>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="magic-card p-3 space-y-2">{chats.map((c) => (<button key={c.id} type="button" onClick={() => loadThread(c.id)} className={`w-full text-left p-3 rounded border cursor-pointer ${activeId === c.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)]'}`}><p className="font-medium text-xs">{c.external_name || c.external_thread_id} · {c.platform}</p><p className="text-xs text-[var(--fg-muted)] truncate">{c.last_message_preview || '—'}</p></button>))}</div>
-        <div className="magic-card p-4 lg:col-span-2 flex flex-col gap-3">
-          <div className="flex-1 space-y-2 max-h-96 overflow-y-auto">{messages.map((m) => (<div key={m.id} className={`rounded px-3 py-2 text-sm max-w-[80%] ${m.direction === 'inbound' ? 'bg-[var(--surface-muted)]' : 'bg-[var(--primary)] text-white ml-auto'}`}>{m.body}</div>))}</div>
-          {activeId ? <form onSubmit={send} className="flex gap-2"><input value={body} onChange={(e) => setBody(e.target.value)} placeholder="Reply..." className="input-style min-w-0 flex-1" /><button type="submit" className="magic-btn-primary cursor-pointer">Send</button></form> : <p className="text-sm text-[var(--fg-muted)]">Select a conversation.</p>}
+    <div className="panel-page">
+      <div className="panel-header">
+        <div>
+          <h1 className="panel-title">Social Chats</h1>
+          <p className="panel-subtitle">Each channel has its own separate module.</p>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {channels.map((ch) => (
+          <Link key={ch.key} href={ch.href} className="panel-card hover:border-[var(--primary)] transition-colors space-y-2 block">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-medium">{ch.name}</h2>
+              <span className="panel-badge !text-[11px]">{configured[ch.key] ? 'Connected' : 'Token missing'}</span>
+            </div>
+            <p className="text-xs text-[var(--fg-muted)]">{ch.desc}</p>
+            <p className="text-xs text-[var(--primary)] pt-1">Open inbox →</p>
+          </Link>
+        ))}
       </div>
     </div>
   );

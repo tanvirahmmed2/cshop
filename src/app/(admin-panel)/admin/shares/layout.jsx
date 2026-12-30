@@ -1,6 +1,6 @@
 export const metadata = {
-  title: 'Shares & Equity',
-  description: 'Manage central & branch balances, shareholders, shares, investments, withdrawals, and profits.',
+  title: 'Shares',
+  description: 'Issue, transfer, and track shareholder shares and certificates.',
 };
 
 export default function SharesLayout({ children }) {
