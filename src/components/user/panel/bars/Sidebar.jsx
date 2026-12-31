@@ -38,15 +38,34 @@ export default function UserSidebar({ user }) {
     window.dispatchEvent(new Event('cshop-theme-change'));
   }
 
-  const items = [
-    { label: 'Overview', href: base },
-    { label: 'Orders', href: `${base}/orders` },
-    { label: 'Addresses', href: `${base}/addresses` },
-    { label: 'Payments', href: `${base}/payments` },
-    { label: 'Wishlist', href: `${base}/wishlist` },
-    { label: 'Reviews', href: `${base}/review` },
-    { label: 'Tickets', href: `${base}/tickets` },
-    { label: 'Settings', href: `${base}/settings` },
+  const groups = [
+    {
+      title: 'Account',
+      items: [
+        { label: 'Overview', href: base },
+        { label: 'Security & Sessions', href: `${base}/security` },
+        { label: 'Activity Log', href: `${base}/activity` },
+      ],
+    },
+    {
+      title: 'Shopping',
+      items: [
+        { label: 'Orders', href: `${base}/orders` },
+        { label: 'Returns & Exchanges', href: `${base}/returns` },
+        { label: 'Wishlist', href: `${base}/wishlist` },
+        { label: 'Vouchers', href: `${base}/vouchers` },
+        { label: 'Addresses', href: `${base}/addresses` },
+      ],
+    },
+    {
+      title: 'Finance & Support',
+      items: [
+        { label: 'Payments', href: `${base}/payments` },
+        { label: 'Reviews', href: `${base}/review` },
+        { label: 'Tickets', href: `${base}/tickets` },
+        { label: 'Settings', href: `${base}/settings` },
+      ],
+    },
   ];
 
   async function handleLogout() {
@@ -71,23 +90,30 @@ export default function UserSidebar({ user }) {
           </div>
         ) : null}
 
-        <nav className="flex flex-row md:flex-col gap-0.5 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto md:flex-1 md:min-h-0 px-3 py-3">
-          {items.map((item) => {
-            const active = pathname === item.href || (item.href !== base && pathname.startsWith(`${item.href}/`));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`whitespace-nowrap border-b-2 md:border-b-0 md:border-l-2 py-1.5 px-3 text-sm transition-colors ${
- active
- ? 'border-[var(--primary)] text-[var(--primary)] font-medium'
- : 'border-transparent text-[var(--fg-muted)] hover:text-[var(--fg)]'
- }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+        <nav className="flex flex-row md:flex-col gap-3 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto md:flex-1 md:min-h-0 px-3 py-3">
+          {groups.map((group) => (
+            <div key={group.title} className="flex flex-row md:flex-col gap-0.5 shrink-0">
+              <p className="hidden md:block px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">
+                {group.title}
+              </p>
+              {group.items.map((item) => {
+                const active = pathname === item.href || (item.href !== base && pathname.startsWith(`${item.href}/`));
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`whitespace-nowrap border-b-2 md:border-b-0 md:border-l-2 py-1.5 px-3 text-sm transition-colors ${
+                      active
+                        ? 'border-[var(--primary)] text-[var(--primary)] font-medium'
+                        : 'border-transparent text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 

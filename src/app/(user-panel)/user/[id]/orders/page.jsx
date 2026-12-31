@@ -1,12 +1,14 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, use, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import UserOrderSlipModal from '@/components/user/panel/slips/OrderSlip';
 import { printOrderSlip } from '@/lib/slips/orderSlip';
 import { toast } from '@/components/ui/Toaster';
 
-function UserOrdersInner() {
+function UserOrdersInner({ params }) {
+  const { id: userId } = use(params);
   const sp = useSearchParams();
   const placedNumber = sp.get('placed') || '';
   const placedOrderId = sp.get('orderId') || '';
@@ -119,30 +121,42 @@ function UserOrdersInner() {
               <th>Status</th>
               <th>Total / Paid</th>
               <th>Date</th>
-              <th>Slip</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} className="panel-empty"><span className="loader loader-sm" /></td></tr>
+              <tr><td colSpan={6} className="panel-empty"><span className="loader loader-sm" /></td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={7} className="panel-empty">No orders found.</td></tr>
+              <tr><td colSpan={6} className="panel-empty">No orders found.</td></tr>
             ) : rows.map((o) => (
               <tr key={o.id}>
-                <td className="font-mono text-xs">{o.order_number}</td>
+                <td className="font-mono text-xs">
+                  <Link href={`/user/${userId}/orders/${o.id}`} className="text-[var(--primary)] hover:underline">
+                    {o.order_number}
+                  </Link>
+                </td>
                 <td className="capitalize text-xs">{o.channel}</td>
                 <td><span className="panel-badge capitalize">{o.status_name || o.status_code}</span></td>
                 <td className="text-xs">৳{Number(o.total_amount).toFixed(2)} / ৳{Number(o.paid_amount).toFixed(2)}</td>
                 <td className="text-xs text-[var(--fg-muted)]">{new Date(o.placed_at).toLocaleDateString()}</td>
                 <td>
-                  <button
-                    type="button"
-                    disabled={openingId === o.id}
-                    onClick={() => openSlip(o.id, false)}
-                    className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer disabled:opacity-50"
-                  >
-                    {openingId === o.id ? 'Loading...' : 'Order Slip'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/user/${userId}/orders/${o.id}`}
+                      className="magic-btn-secondary !py-1 !px-2.5 text-xs"
+                    >
+                      View
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={openingId === o.id}
+                      onClick={() => openSlip(o.id, false)}
+                      className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer disabled:opacity-50"
+                    >
+                      {openingId === o.id ? 'Loading...' : 'Order Slip'}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -163,10 +177,10 @@ function UserOrdersInner() {
   );
 }
 
-export default function UserOrdersPage() {
+export default function UserOrdersPage({ params }) {
   return (
     <Suspense fallback={<div className="py-12 flex justify-center"><span className="loader loader-sm" /></div>}>
-      <UserOrdersInner />
+      <UserOrdersInner params={params} />
     </Suspense>
   );
 }
