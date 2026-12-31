@@ -58,10 +58,11 @@ export async function POST(request) {
          LIMIT 1`,
         [orderItemId, auth.user.id]
       );
-      if (ownedRes.rows[0]) {
-        orderId = ownedRes.rows[0].order_id;
-        isVerified = true;
+      if (!ownedRes.rows[0]) {
+        return NextResponse.json({ ok: false, error: 'Purchased item not found for your account.' }, { status: 403 });
       }
+      orderId = ownedRes.rows[0].order_id;
+      isVerified = true;
     } else if (d.product_id) {
       const purchasedRes = await query(
         `SELECT oi.id, oi.order_id

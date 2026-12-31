@@ -206,10 +206,10 @@ export default function AdminWithdrawalsPage() {
 
             <div>
               <label className="panel-label">3. Withdraw From *</label>
-              <select required value={form.wallet_source} onChange={(e) => setForm({ ...form, wallet_source: e.target.value, amount: '' })} className="input-style">
+              <select required value="profit" disabled className="input-style opacity-80">
                 <option value="profit">Profit ({fmtMoney(availProfit)} available)</option>
-                <option value="investment">Investment ({fmtMoney(availInvestment)} available)</option>
               </select>
+              <p className="text-[11px] text-[var(--fg-subtle)] mt-0.5">Only available wallet profit can be withdrawn.</p>
             </div>
 
             <div>

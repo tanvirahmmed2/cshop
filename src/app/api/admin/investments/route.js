@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
+import { notifyShareholdersBySms } from '@/lib/alerts/shareholderSms';
 
 function makeCode(prefix) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
@@ -195,6 +196,10 @@ export async function POST(request) {
     });
 
     await logAdminActivity({ account: auth.admin, module: 'investments', action: 'add_capital', entityType: 'investments', entityId: created.id, request });
+    await notifyShareholdersBySms({
+      eventType: 'investment_added',
+      message: `New investment added (${created.investment_number}): BDT ${Number(created.amount).toFixed(2)}. Central balance updated to BDT ${Number(created.balance_after).toFixed(2)}.`,
+    });
     return NextResponse.json({ ok: true, message: 'Capital added to business balance and shareholder wallet.', data: created }, { status: 201 });
   } catch (err) {
     if (err?.status) return NextResponse.json({ ok: false, error: err.message }, { status: err.status });
@@ -268,6 +273,10 @@ export async function DELETE(request) {
     });
 
     await logAdminActivity({ account: auth.admin, module: 'investments', action: 'reverse_capital', entityType: 'investments', entityId: id, request });
+    await notifyShareholdersBySms({
+      eventType: 'investment_cancelled',
+      message: `An investment entry (ID: ${id.slice(0, 8)}) was reversed/cancelled by admin.`,
+    });
     return NextResponse.json({ ok: true, message: 'Capital entry reversed from balance and shareholder wallet.', data: { deleted: true } });
   } catch (err) {
     if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });

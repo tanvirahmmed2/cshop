@@ -299,6 +299,7 @@ export async function recordOrderProfit(client, order, actor = { id: null, type:
      RETURNING id`,
     [
       makeCode('PRF'),
+      order.branch_id || null,
       order.id,
       saleTotal,
       purchaseTotal,
@@ -309,6 +310,56 @@ export async function recordOrderProfit(client, order, actor = { id: null, type:
     ]
   );
   return ins.rows[0] || null;
+}
+
+/**
+ * Creates a tracked manual refund record when a PAID order is returned.
+ * Does not silently drop paid money or mutate unverified gateway funds.
+ */
+export async function createManualOrderRefund(client, { order, amount = null, reason = 'Order returned', actorId = null, actorType = 'system' }) {
+  const paidAmount = Number(amount ?? order.paid_amount ?? 0);
+  if (paidAmount <= 0) return null;
+
+  const existing = await client.query(
+    `SELECT id, refund_number, status FROM order_refunds WHERE order_id = $1 AND status IN ('pending_manual', 'processing', 'refunded') LIMIT 1`,
+    [order.id]
+  );
+  if (existing.rows[0]) return existing.rows[0];
+
+  const payRes = await client.query(
+    `SELECT id, payment_method FROM payments
+     WHERE order_id = $1 AND reference_type = 'order' AND direction = 'inflow' AND status = 'completed'
+     ORDER BY paid_at DESC LIMIT 1`,
+    [order.id]
+  );
+  const pay = payRes.rows[0] || null;
+
+  const ins = await client.query(
+    `INSERT INTO order_refunds
+       (refund_number, order_id, branch_id, user_id, customer_id, payment_id, amount, currency,
+        payment_method, status, reason, requested_by, requested_by_type)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending_manual',$10,$11,$12)
+     RETURNING *`,
+    [
+      makeCode('RFD'),
+      order.id,
+      order.branch_id,
+      order.user_id || null,
+      order.customer_id || null,
+      pay?.id || null,
+      Number(paidAmount.toFixed(2)),
+      order.currency || 'BDT',
+      pay?.payment_method || order.payment_method || null,
+      reason,
+      actorId || null,
+      ['admin', 'manager', 'staff', 'user', 'system'].includes(actorType) ? actorType : 'system',
+    ]
+  );
+  await client.query(
+    `UPDATE orders SET payment_status = 'refund_pending', updated_at = NOW() WHERE id = $1`,
+    [order.id]
+  );
+  return ins.rows[0];
 }
 
 /**

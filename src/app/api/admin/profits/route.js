@@ -122,6 +122,64 @@ export async function POST(request) {
     if (!auth.ok) return auth.response;
 
     const body = await request.json().catch(() => null);
+    if (body?.action === 'calculate') {
+      const periodType = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'custom'].includes(body.period_type) ? body.period_type : 'monthly';
+      const startDate = String(body.period_start || '').trim();
+      const endDate = String(body.period_end || '').trim();
+      const branchId = body.branch_id || null;
+
+      let dateFilter = 'o.placed_at::date = CURRENT_DATE';
+      let expDateFilter = 'e.expense_date = CURRENT_DATE';
+      const params = [];
+      if (startDate && endDate) {
+        params.push(startDate, endDate);
+        dateFilter = 'o.placed_at::date BETWEEN $1::date AND $2::date';
+        expDateFilter = 'e.expense_date BETWEEN $1::date AND $2::date';
+      } else if (periodType === 'weekly') {
+        dateFilter = "o.placed_at::date >= CURRENT_DATE - INTERVAL '6 days'";
+        expDateFilter = "e.expense_date >= CURRENT_DATE - INTERVAL '6 days'";
+      } else if (periodType === 'monthly') {
+        dateFilter = "date_trunc('month', o.placed_at) = date_trunc('month', CURRENT_DATE)";
+        expDateFilter = "date_trunc('month', e.expense_date) = date_trunc('month', CURRENT_DATE)";
+      } else if (periodType === 'yearly') {
+        dateFilter = "date_trunc('year', o.placed_at) = date_trunc('year', CURRENT_DATE)";
+        expDateFilter = "date_trunc('year', e.expense_date) = date_trunc('year', CURRENT_DATE)";
+      }
+
+      const branchClauseO = branchId ? `AND o.branch_id = ${params.length + 1}` : '';
+      const branchClauseE = branchId ? `AND e.branch_id = ${params.length + 1}` : '';
+      const qParams = branchId ? [...params, branchId] : params;
+
+      const [salesRes, expRes] = await Promise.all([
+        query(
+          `SELECT COALESCE(SUM(oi.line_total), 0)::numeric(16,2) AS total_revenue,
+                  COALESCE(SUM(oi.quantity * COALESCE(pv.cost_price, 0)), 0)::numeric(16,2) AS total_cost_of_goods
+           FROM orders o
+           INNER JOIN order_items oi ON oi.order_id = o.id
+           LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+           LEFT JOIN order_statuses os ON os.id = o.status_id
+           WHERE o.deleted_at IS NULL AND os.code = 'completed' AND ${dateFilter} ${branchClauseO}`,
+          qParams
+        ),
+        query(
+          `SELECT COALESCE(SUM(e.paid_amount), 0)::numeric(16,2) AS total_expenses
+           FROM expenses e
+           WHERE e.deleted_at IS NULL AND ${expDateFilter} ${branchClauseE}`,
+          qParams
+        ),
+      ]);
+
+      const totalRevenue = Number(salesRes.rows[0]?.total_revenue || 0);
+      const totalCogs = Number(salesRes.rows[0]?.total_cost_of_goods || 0);
+      const totalExpenses = Number(expRes.rows[0]?.total_expenses || 0);
+      const grossProfit = Number((totalRevenue - totalCogs).toFixed(2));
+      const netProfit = Number((grossProfit - totalExpenses).toFixed(2));
+
+      return NextResponse.json({
+        ok: true,
+        data: { period_type: periodType, period_start: startDate || null, period_end: endDate || null, branch_id: branchId, total_revenue: totalRevenue, total_cost_of_goods: totalCogs, gross_profit: grossProfit, total_expenses: totalExpenses, net_profit: netProfit },
+      });
+    }
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input.' }, { status: 422 });

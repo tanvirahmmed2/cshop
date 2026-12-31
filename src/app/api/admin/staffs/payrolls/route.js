@@ -72,13 +72,28 @@ export async function POST(request) {
           : null;
         branchBalanceId = bb?.id || null;
         balanceId = bal?.id || null;
+        const activeBal = bb || bal;
+        if (!activeBal) {
+          const err = new Error('No active balance account found to pay staff salary.');
+          err.status = 400;
+          err.code = 'INSUFFICIENT_BALANCE';
+          throw err;
+        }
+        const avail = Number(activeBal.current_balance || 0);
+        if (netSalary > avail + 0.009) {
+          const err = new Error(`Insufficient balance to pay salary. Available: ৳${avail.toFixed(2)}, Required: ৳${netSalary.toFixed(2)}.`);
+          err.status = 400;
+          err.code = 'INSUFFICIENT_BALANCE';
+          throw err;
+        }
 
         const expRes = await client.query(
-          `INSERT INTO expenses (expense_number, branch_id, category, title, amount, paid_amount, status, created_by, created_by_type, approved_by, approved_by_type, approved_at)
-           VALUES ($1,$2,'salary',$3,$4,$4,'paid',$5,'admin',$5,'admin',NOW()) RETURNING id`,
-          [makeCode('EXP'), d.branch_id, label, netSalary, auth.admin.id]
+          `INSERT INTO expenses (expense_number, branch_id, category, title, account_type, account_id, amount, paid_amount, status, created_by, created_by_type, approved_by, approved_by_type, approved_at)
+           VALUES ($1,$2,'salary',$3,'staff',$4,$5,$5,'paid',$6,'admin',$6,'admin',NOW()) RETURNING id`,
+          [makeCode('EXP'), d.branch_id, label, d.staff_id, netSalary, auth.admin.id]
         );
         expenseId = expRes.rows[0].id;
+        await client.query(`INSERT INTO expenses_items (expense_id, item_name, amount) VALUES ($1,$2,$3)`, [expenseId, label, netSalary]);
 
         const payRes = await client.query(
           `INSERT INTO expense_payments (payment_number, expense_id, branch_id, balance_id, branch_balance_id, payment_method, amount, status, paid_by, paid_by_type, notes)
@@ -113,11 +128,16 @@ export async function POST(request) {
          VALUES ($1,'staff',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'admin') RETURNING *`,
         [makeCode('PAYR'), d.staff_id, d.branch_id, d.pay_month, d.pay_year, d.basic_salary, d.allowances, d.bonus, d.deductions, d.pay_now ? netSalary : 0, d.pay_now ? 'paid' : 'unpaid', expenseId, expensePaymentId, balanceId, branchBalanceId, d.pay_now ? new Date() : null, auth.admin.id]
       );
-      return pRes.rows[0];
+      const payrollRow = pRes.rows[0];
+      if (expenseId) {
+        await client.query(`UPDATE expenses SET payroll_id = $1 WHERE id = $2`, [payrollRow.id, expenseId]);
+      }
+      return payrollRow;
     });
     await logAdminActivity({ account: auth.admin, branchId: d.branch_id, module: 'staffs', action: 'create_payroll', entityType: 'payrolls', entityId: row.id, request });
     return NextResponse.json({ ok: true, data: row }, { status: 201 });
   } catch (err) {
+    if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
     if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Payroll already exists for this staff and month.' }, { status: 409 });
     return NextResponse.json({ ok: false, error: err.message || 'Internal server error.' }, { status: 500 });
   }

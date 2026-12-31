@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { logStaffActivity, requireStaffPermission } from '@/lib/middlewares/staff';
 import {
+  createManualOrderRefund,
   deductOrderStock,
   recordOrderPayment,
   restoreOrderStock,
-  reverseOrderPayment,
   syncStockAndPurgeCarts,
 } from '@/lib/orders/lifecycle';
 import { createPathaoOrder } from '@/lib/couriers/pathao';
@@ -175,11 +175,14 @@ export async function PATCH(request, { params }) {
       if (effectiveAction === 'return' || effectiveAction === 'cancel') {
         const targetCode = effectiveAction === 'return' ? 'returned' : 'cancelled';
         const st = await client.query(`SELECT id FROM order_statuses WHERE code = $1 LIMIT 1`, [targetCode]);
-        await reverseOrderPayment(client, { order, reason: d.reason || `Order ${targetCode}`, actorId: actor.id, actorType: 'staff' });
+        const isPaid = order.payment_status === 'paid' || Number(order.paid_amount || 0) > 0;
+        const refundRecord = isPaid
+          ? await createManualOrderRefund(client, { order, reason: d.reason || `Order ${targetCode}`, actorId: actor.id, actorType: 'staff' })
+          : null;
         changedVariants = await restoreOrderStock(client, order, actor, d.reason || `Order ${targetCode}`);
         const timeCol = targetCode === 'returned' ? 'returned_at = COALESCE(returned_at, NOW())' : 'cancelled_at = COALESCE(cancelled_at, NOW())';
         await client.query(`UPDATE orders SET status_id = $1, ${timeCol}, updated_at = NOW() WHERE id = $2`, [st.rows[0].id, id]);
-        return { id, order_number: order.order_number, status_code: targetCode, payment_status: 'refunded' };
+        return { id, order_number: order.order_number, status_code: targetCode, payment_status: isPaid ? 'refund_pending' : 'unpaid', refund_number: refundRecord?.refund_number || null };
       }
 
       const sets = [];

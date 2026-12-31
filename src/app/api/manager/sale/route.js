@@ -9,7 +9,6 @@ import { sendSms } from '@/lib/database/smsSender';
 import { SITE_NAME } from '@/lib/database/secret';
 
 const saleSchema = z.object({
-  branch_id: z.string().uuid().optional(),
   customer_name: z.string().trim().min(1).max(150).default('Walk-in Customer'),
   customer_phone: z.string().trim().min(4).max(30).default('0000000000'),
   payment_method: z.enum(['cash', 'card', 'bank_transfer', 'mobile_banking', 'bkash', 'nagad', 'rocket', 'other']).default('cash'),

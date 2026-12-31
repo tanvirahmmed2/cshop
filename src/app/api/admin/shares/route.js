@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
+import { notifyShareholdersBySms } from '@/lib/alerts/shareholderSms';
 
 function makeCode(prefix) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
@@ -148,6 +149,10 @@ export async function POST(request) {
     });
 
     await logAdminActivity({ account: auth.admin, module: 'shares', action: 'create', entityType: 'shares', entityId: created.id, request });
+    await notifyShareholdersBySms({
+      eventType: 'share_issued',
+      message: `Share updated: ${created.share_code} issued at ${Number(created.percentage).toFixed(2)}% ownership.`,
+    });
     return NextResponse.json({ ok: true, message: 'Share record created.', data: created }, { status: 201 });
   } catch (err) {
     if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
@@ -204,6 +209,10 @@ export async function PATCH(request) {
 
     if (!updated) return NextResponse.json({ ok: false, error: 'Share record not found.' }, { status: 404 });
     await logAdminActivity({ account: auth.admin, module: 'shares', action: 'update', entityType: 'shares', entityId: d.id, request });
+    await notifyShareholdersBySms({
+      eventType: 'share_updated',
+      message: `Share ${updated.share_code} updated to ${Number(updated.percentage).toFixed(2)}% ownership.`,
+    });
     return NextResponse.json({ ok: true, message: 'Share updated.', data: updated });
   } catch (err) {
     if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
@@ -221,6 +230,10 @@ export async function DELETE(request) {
     const res = await query(`DELETE FROM shares WHERE id = $1 RETURNING id`, [id]);
     if (res.rowCount === 0) return NextResponse.json({ ok: false, error: 'Share record not found.' }, { status: 404 });
     await logAdminActivity({ account: auth.admin, module: 'shares', action: 'delete', entityType: 'shares', entityId: id, request });
+    await notifyShareholdersBySms({
+      eventType: 'share_removed',
+      message: `A share allocation (ID: ${id.slice(0, 8)}) was removed/redeemed by admin.`,
+    });
     return NextResponse.json({ ok: true, message: 'Share record deleted.', data: { deleted: true } });
   } catch (err) {
     if (err?.code === '23503') return NextResponse.json({ ok: false, error: 'Cannot delete share referenced by another record.' }, { status: 409 });

@@ -10,7 +10,7 @@ function makeCode(prefix) {
 const createSchema = z.object({
   shareholder_id: z.string().uuid('Select a shareholder.'),
   wallet_id: z.string().uuid('Select the shareholder wallet.'),
-  wallet_source: z.enum(['investment', 'profit']),
+  wallet_source: z.literal('profit', { message: 'Shareholders can withdraw only from available wallet profit.' }).default('profit'),
   balance_id: z.string().uuid('Select a balance account.'),
   amount: z.coerce.number().positive('Withdrawal amount must be greater than zero.'),
   currency: z.string().trim().min(3).max(10).default('BDT'),

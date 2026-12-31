@@ -10,8 +10,8 @@ function makeCode(prefix) {
 
 const createSchema = z.object({
   full_name: z.string().trim().min(2).max(150),
-  email: z.string().trim().email().optional().or(z.literal('')),
-  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  email: z.string().trim().email('Valid email address is required.'),
+  phone: z.string().trim().min(6, 'Phone number is required.').max(30),
   national_id: z.string().trim().max(50).optional().or(z.literal('')),
   address: z.string().trim().max(1000).optional().or(z.literal('')),
   joined_date: z.string().trim().optional().or(z.literal('')),

@@ -9,7 +9,7 @@ export async function GET(_request, { params }) {
     const { id } = await params;
     const res = await query(
       `SELECT id, title, slug, content, notice_type, is_pinned, is_published, starts_at, expires_at, created_at
-       FROM notices WHERE (id::text = $1 OR slug = $1) AND deleted_at IS NULL LIMIT 1`,
+       FROM notices WHERE (id::text = $1 OR slug = $1) AND deleted_at IS NULL AND is_published = TRUE LIMIT 1`,
       [id]
     );
     if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Notice not found.' }, { status: 404 });

@@ -90,11 +90,13 @@ export async function GET(request) {
          FROM orders o
          LEFT JOIN order_statuses os ON os.id = o.status_id
          WHERE o.deleted_at IS NULL
+           AND o.branch_id = $1
            AND o.delivery_method = 'courier'
            AND o.courier_consignment_id IS NULL
            AND os.code NOT IN ('completed','cancelled','returned','refunded')
          ORDER BY o.placed_at DESC
-         LIMIT 50`
+         LIMIT 50`,
+        [branchId]
       ),
     ]);
 

@@ -65,7 +65,7 @@ export async function GET() {
         [branchId]
       ),
       query(`SELECT bb.id, bb.branch_id, b.name AS branch_name, bb.currency, bb.current_balance FROM branch_balances bb LEFT JOIN branches b ON b.id = bb.branch_id WHERE bb.branch_id = $1 AND bb.is_active = TRUE ORDER BY bb.currency ASC`, [branchId]),
-      query(`SELECT id, code, name, currency, current_balance, is_default FROM balances WHERE is_active = TRUE ORDER BY is_default DESC, name ASC`),
+      Promise.resolve({ rows: [] }),
     ]);
     return NextResponse.json({
       ok: true,
@@ -114,7 +114,7 @@ export async function POST(request) {
       let targetBranchBal = null;
       let targetCentralBal = null;
       if (paid > 0) {
-        if (d.account_target === 'central' && d.balance_id) {
+        if (false && d.account_target === 'central' && d.balance_id) {
           targetCentralBal = (await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [d.balance_id])).rows[0] || null;
         } else {
           targetBranchBal = d.branch_balance_id

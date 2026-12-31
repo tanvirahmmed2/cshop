@@ -69,3 +69,9 @@ export const STEADFAST_BASE_URL = (process.env.STEADFAST_BASE_URL || 'https://po
 export const STEADFAST_API_KEY = (process.env.STEADFAST_API_KEY || '').trim();
 export const STEADFAST_SECRET_KEY = (process.env.STEADFAST_SECRET_KEY || '').trim();
 export const STEADFAST_WEBHOOK_TOKEN = (process.env.STEADFAST_WEBHOOK_TOKEN || '').trim();
+
+// PayStation Payment Gateway
+export const PAYSTATION_BASE_URL = (process.env.PAYSTATION_BASE_URL || 'https://api.paystation.com.bd').replace(/\/+$/, '');
+export const PAYSTATION_MERCHANT_ID = (process.env.PAYSTATION_MERCHANT_ID || '').trim();
+export const PAYSTATION_PASSWORD = (process.env.PAYSTATION_PASSWORD || '').trim();
+export const PAYSTATION_WEBHOOK_SECRET = (process.env.PAYSTATION_WEBHOOK_SECRET || '').trim();

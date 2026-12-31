@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { query, withTransaction } from '@/lib/database/db';
+import { withTransaction } from '@/lib/database/db';
 import { requireUser } from '@/lib/middlewares/user';
 import { reserveOrderStock, restoreOrderStock, syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
 import { initiatePayStationPayment } from '@/lib/payments/paystation';
@@ -11,6 +11,7 @@ import { SITE_NAME } from '@/lib/database/secret';
 const checkoutSchema = z.object({
   address_id: z.string().uuid('Please select a shipping address.'),
   payment_method: z.enum(['cod', 'paystation']),
+  coupon_code: z.string().trim().max(60).optional().or(z.literal('')),
   customer_note: z.string().trim().max(1000).optional().or(z.literal('')),
   items: z.array(z.object({
     variant_id: z.string().uuid(),
@@ -20,6 +21,97 @@ const checkoutSchema = z.object({
 
 function makeCode(prefix) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
+
+/**
+ * Smart branch routing:
+ * 1. Prefer an active branch where ALL ordered items have sufficient available stock (preferring is_main on ties).
+ * 2. Otherwise pick the active branch with the MOST available matching items/units.
+ */
+async function pickBestBranch(client, prepared) {
+  const brRes = await client.query(
+    `SELECT id, name, is_main FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY is_main DESC, created_at ASC`
+  );
+  const branches = brRes.rows;
+  if (branches.length === 0) return null;
+
+  const variantIds = prepared.map((p) => p.id);
+  const stockRes = await client.query(
+    `SELECT branch_id, variant_id, GREATEST(quantity - reserved_quantity, 0)::int AS avail
+     FROM product_variant_stocks
+     WHERE branch_id = ANY($1::uuid[]) AND variant_id = ANY($2::uuid[])`,
+    [branches.map((b) => b.id), variantIds]
+  );
+
+  const stockMap = new Map();
+  for (const r of stockRes.rows) {
+    stockMap.set(`${r.branch_id}:${r.variant_id}`, Number(r.avail || 0));
+  }
+
+  let bestAll = null;
+  let bestPartial = null;
+
+  for (const b of branches) {
+    let hasAll = true;
+    let coveredItems = 0;
+    let matchedUnits = 0;
+
+    for (const p of prepared) {
+      const avail = stockMap.get(`${b.id}:${p.id}`) || 0;
+      const needed = Number(p.quantity);
+      if (avail >= needed) coveredItems += 1;
+      else hasAll = false;
+      matchedUnits += Math.min(avail, needed);
+    }
+
+    if (hasAll && !bestAll) {
+      bestAll = b;
+      break;
+    }
+
+    if (
+      !bestPartial ||
+      coveredItems > bestPartial.coveredItems ||
+      (coveredItems === bestPartial.coveredItems && matchedUnits > bestPartial.matchedUnits)
+    ) {
+      bestPartial = { branch: b, coveredItems, matchedUnits };
+    }
+  }
+
+  return bestAll ? bestAll.id : (bestPartial?.branch?.id || branches[0].id);
+}
+
+/**
+ * Resolves authoritative delivery charge from `delivery_zones` using address district (city/state).
+ * Never trusts any client-sent delivery charge.
+ */
+async function resolveDeliveryZone(client, addr) {
+  const candidates = [addr.city, addr.state]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean);
+
+  for (const c of candidates) {
+    const res = await client.query(
+      `SELECT id, district_name, delivery_charge FROM delivery_zones
+       WHERE is_active = TRUE AND LOWER(district_name) = LOWER($1)
+       LIMIT 1`,
+      [c]
+    );
+    if (res.rows[0]) return res.rows[0];
+  }
+
+  for (const c of candidates) {
+    const res = await client.query(
+      `SELECT id, district_name, delivery_charge FROM delivery_zones
+       WHERE is_active = TRUE AND (LOWER($1) LIKE '%' || LOWER(district_name) || '%' OR LOWER(district_name) LIKE '%' || LOWER($1) || '%')
+       ORDER BY LENGTH(district_name) DESC
+       LIMIT 1`,
+      [c]
+    );
+    if (res.rows[0]) return res.rows[0];
+  }
+
+  return { id: null, district_name: addr.city || 'Standard', delivery_charge: 120 };
 }
 
 export async function POST(request) {
@@ -34,10 +126,8 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' }, { status: 422 });
     }
     const input = parsed.data;
-
     const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/+$/, '');
 
-    // Atomically validate address, compute authoritative prices/discounts from DB, reserve stock, create order
     const created = await withTransaction(async (client) => {
       const addrRes = await client.query(
         `SELECT * FROM user_addresses WHERE id = $1 AND user_id = $2 LIMIT 1`,
@@ -50,28 +140,17 @@ export async function POST(request) {
         throw err;
       }
 
-      const branchRes = await client.query(
-        `SELECT id FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY is_main DESC, created_at ASC LIMIT 1`
-      );
-      const branchId = branchRes.rows[0]?.id;
-      if (!branchId) {
-        const err = new Error('No active branch available to fulfill this order.');
-        err.status = 400;
-        throw err;
-      }
-
       const statusRes = await client.query(`SELECT id FROM order_statuses WHERE code = 'pending' LIMIT 1`);
       const pendingStatusId = statusRes.rows[0]?.id;
       if (!pendingStatusId) throw new Error('Order status "pending" is not seeded.');
 
-      // Merge duplicate variant IDs safely
       const qtyByVariant = new Map();
       for (const it of input.items) {
         qtyByVariant.set(it.variant_id, (qtyByVariant.get(it.variant_id) || 0) + Number(it.quantity));
       }
 
       let subtotal = 0;
-      let totalDiscount = 0;
+      let itemDiscount = 0;
       const prepared = [];
 
       for (const [variantId, qty] of qtyByVariant.entries()) {
@@ -101,20 +180,95 @@ export async function POST(request) {
         const lineTotal = Math.max(Number((grossLine - lineDiscount).toFixed(2)), 0);
 
         subtotal = Number((subtotal + grossLine).toFixed(2));
-        totalDiscount = Number((totalDiscount + lineDiscount).toFixed(2));
+        itemDiscount = Number((itemDiscount + lineDiscount).toFixed(2));
         prepared.push({ ...v, quantity: qty, unit_price: unitPrice, line_discount: lineDiscount, line_total: lineTotal });
       }
 
-      // Standard flat delivery fee inside/outside Dhaka
-      const isDhaka = String(addr.city || '').toLowerCase().includes('dhaka');
-      const shippingCharge = isDhaka ? 60 : 120;
+      // Smart fulfillment branch routing
+      const branchId = await pickBestBranch(client, prepared);
+      if (!branchId) {
+        const err = new Error('No active branch available to fulfill this order.');
+        err.status = 400;
+        throw err;
+      }
+
+      // Authoritative delivery charge from delivery_zones
+      const zone = await resolveDeliveryZone(client, addr);
+      const shippingCharge = Number(zone.delivery_charge || 0);
+
+      // Server-side promo code validation
+      let voucher = null;
+      let voucherDiscount = 0;
+      const couponCode = String(input.coupon_code || '').trim().toUpperCase();
+      const postItemSubtotal = Math.max(Number((subtotal - itemDiscount).toFixed(2)), 0);
+
+      if (couponCode) {
+        const vRes = await client.query(
+          `SELECT * FROM vouchers WHERE UPPER(code) = $1 AND deleted_at IS NULL AND is_active = TRUE FOR UPDATE`,
+          [couponCode]
+        );
+        voucher = vRes.rows[0];
+        if (!voucher) {
+          const err = new Error('Invalid or inactive promo code.');
+          err.status = 400;
+          throw err;
+        }
+        const now = Date.now();
+        if (voucher.starts_at && new Date(voucher.starts_at).getTime() > now) {
+          const err = new Error('This promo code is not active yet.');
+          err.status = 400;
+          throw err;
+        }
+        if (voucher.expires_at && new Date(voucher.expires_at).getTime() < now) {
+          const err = new Error('This promo code has expired.');
+          err.status = 400;
+          throw err;
+        }
+        if (voucher.usage_limit_total && Number(voucher.used_count || 0) >= Number(voucher.usage_limit_total)) {
+          const err = new Error('Promo code usage limit reached.');
+          err.status = 400;
+          throw err;
+        }
+        if (Number(voucher.min_order_amount || 0) > postItemSubtotal) {
+          const err = new Error(`Minimum order of ৳${Number(voucher.min_order_amount).toFixed(0)} required for promo code ${voucher.code}.`);
+          err.status = 400;
+          throw err;
+        }
+        const myUses = Number((await client.query(
+          `SELECT COUNT(*)::int AS cnt FROM voucher_usages WHERE voucher_id = $1 AND user_id = $2`,
+          [voucher.id, auth.user.id]
+        )).rows[0]?.cnt || 0);
+        if (voucher.usage_limit_per_user && myUses >= Number(voucher.usage_limit_per_user)) {
+          const err = new Error('You have already reached the usage limit for this promo code.');
+          err.status = 400;
+          throw err;
+        }
+        if (voucher.is_first_order_only) {
+          const prevOrders = Number((await client.query(
+            `SELECT COUNT(*)::int AS cnt FROM orders WHERE user_id = $1 AND deleted_at IS NULL`,
+            [auth.user.id]
+          )).rows[0]?.cnt || 0);
+          if (prevOrders > 0) {
+            const err = new Error('This promo code is valid for first orders only.');
+            err.status = 400;
+            throw err;
+          }
+        }
+        voucherDiscount = voucher.discount_type === 'percentage'
+          ? (postItemSubtotal * Math.min(Number(voucher.discount_value || 0), 100)) / 100
+          : Number(voucher.discount_value || 0);
+        if (voucher.max_discount_amount && Number(voucher.max_discount_amount) > 0) {
+          voucherDiscount = Math.min(voucherDiscount, Number(voucher.max_discount_amount));
+        }
+        voucherDiscount = Number(Math.min(Math.max(voucherDiscount, 0), postItemSubtotal).toFixed(2));
+      }
+
+      const totalDiscount = Number((itemDiscount + voucherDiscount).toFixed(2));
       const totalAmount = Math.max(Number((subtotal - totalDiscount + shippingCharge).toFixed(2)), 0);
       const orderNumber = makeCode('ORD');
       const paystationInvoice = input.payment_method === 'paystation' ? makeCode('PST') : null;
-
       const addrPhone = normalizePhone(addr.phone) || addr.phone;
 
-      // Link or create customer record matched by phone / user_id
       const custRes = await client.query(
         `INSERT INTO customers (user_id, name, phone, total_orders)
          VALUES ($1, $2, $3, 1)
@@ -138,21 +292,22 @@ export async function POST(request) {
         state: addr.state,
         postal_code: addr.postal_code,
         country: addr.country,
+        delivery_zone: zone.district_name,
       };
 
       const oRes = await client.query(
         `INSERT INTO orders
-           (order_number, invoice_number, channel, branch_id, user_id, customer_id, status_id,
+           (order_number, invoice_number, channel, branch_id, delivery_zone_id, user_id, customer_id, status_id,
             shipping_address_id, shipping_address_snapshot, customer_name_snapshot, customer_phone_snapshot, customer_email_snapshot,
-            subtotal, discount_amount, shipping_charge, total_amount, paid_amount,
+            subtotal, discount_amount, coupon_code, shipping_charge, total_amount, paid_amount,
             payment_method, payment_status, stock_state, paystation_invoice_number,
             delivery_method, customer_note, placed_at)
-         VALUES ($1,$2,'online',$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,0,$16,'unpaid','none',$17,'courier',$18,NOW())
-         RETURNING id, order_number, branch_id, total_amount, stock_state, paystation_invoice_number`,
+         VALUES ($1,$2,'online',$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,0,$18,'unpaid','none',$19,'courier',$20,NOW())
+         RETURNING id, order_number, branch_id, delivery_zone_id, total_amount, stock_state, paystation_invoice_number`,
         [
-          orderNumber, orderNumber, branchId, auth.user.id, customerId, pendingStatusId,
+          orderNumber, orderNumber, branchId, zone.id || null, auth.user.id, customerId, pendingStatusId,
           addr.id, JSON.stringify(addressSnapshot), addr.recipient_name, addrPhone, auth.user.email || null,
-          subtotal, totalDiscount, shippingCharge, totalAmount,
+          subtotal, totalDiscount, voucher?.code || null, shippingCharge, totalAmount,
           input.payment_method, paystationInvoice, input.customer_note || null,
         ]
       );
@@ -166,24 +321,34 @@ export async function POST(request) {
         );
       }
 
+      if (voucher && voucherDiscount > 0) {
+        await client.query(
+          `INSERT INTO voucher_usages (voucher_id, order_id, user_id, customer_id, discount_applied)
+           VALUES ($1,$2,$3,$4,$5)`,
+          [voucher.id, order.id, auth.user.id, customerId, voucherDiscount]
+        );
+        await client.query(
+          `UPDATE vouchers SET used_count = used_count + 1, updated_at = NOW() WHERE id = $1`,
+          [voucher.id]
+        );
+      }
+
       // Reserve stock atomically for BOTH COD and pending PayStation orders
       const changedVariantIds = await reserveOrderStock(client, order, { id: auth.user.id, type: 'user' });
 
       await client.query(
         `INSERT INTO order_status_history (order_id, to_status_id, changed_by, changed_by_type, note)
          VALUES ($1,$2,$3,'user',$4)`,
-        [order.id, pendingStatusId, auth.user.id, `Order placed via ${input.payment_method}`]
+        [order.id, pendingStatusId, auth.user.id, `Order placed via ${input.payment_method} (zone: ${zone.district_name})`]
       );
 
-      // For COD, clear user cart immediately inside the transaction
       if (input.payment_method === 'cod') {
         await client.query(`DELETE FROM cart_items WHERE user_id = $1`, [auth.user.id]);
       }
 
-      return { order, addr, addressSnapshot, totalAmount, shippingCharge, changedVariantIds, prepared };
+      return { order, addr, totalAmount, shippingCharge, voucherDiscount, changedVariantIds, prepared };
     });
 
-    // Live Socket.IO update + purge out-of-stock cart items
     await syncStockAndPurgeCarts(created.changedVariantIds, created.order.branch_id, `checkout:${input.payment_method}`);
 
     if (input.payment_method === 'paystation') {
@@ -211,7 +376,6 @@ export async function POST(request) {
           },
         }, { status: 201 });
       } catch (psErr) {
-        // Release reserved stock if PayStation initiation fails or is unconfigured
         await withTransaction(async (client) => {
           const oRes = await client.query(`SELECT id, order_number, branch_id, stock_state FROM orders WHERE id = $1 FOR UPDATE`, [created.order.id]);
           if (oRes.rows[0]) {
@@ -245,6 +409,8 @@ export async function POST(request) {
         order_number: created.order.order_number,
         payment_method: 'cod',
         total_amount: created.totalAmount,
+        shipping_charge: created.shippingCharge,
+        voucher_discount: created.voucherDiscount,
       },
     }, { status: 201 });
   } catch (err) {

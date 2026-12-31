@@ -54,10 +54,12 @@ export async function GET(request) {
   try {
     const auth = await requireManagerPermission('pos.sale');
     if (!auth.ok) return auth.response;
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const q = (searchParams.get('q') || '').trim();
-    const params = [];
+    const params = [branchId];
     const clauses = ['pv.deleted_at IS NULL', 'pv.is_active = TRUE', 'p.deleted_at IS NULL'];
     if (q) {
       params.push(`%${q}%`, q);
@@ -83,14 +85,14 @@ export async function GET(request) {
                 COALESCE(SUM(s.quantity - s.reserved_quantity), 0)::int AS available_stock
          FROM product_variants pv
          INNER JOIN products p ON p.id = pv.product_id
-         LEFT JOIN product_variant_stocks s ON s.variant_id = pv.id
+         LEFT JOIN product_variant_stocks s ON s.variant_id = pv.id AND s.branch_id = $1
          WHERE ${clauses.join(' AND ')}
          GROUP BY pv.id, p.name
          ORDER BY p.name ASC
          LIMIT 50`,
         params
       ),
-      query(`SELECT id, name, account_type, current_balance, is_default FROM balances WHERE is_active = TRUE ORDER BY is_default DESC, name ASC`),
+      query(`SELECT bb.id, b.name, 'branch_cash' AS account_type, bb.current_balance, TRUE AS is_default FROM branch_balances bb LEFT JOIN branches b ON b.id = bb.branch_id WHERE bb.branch_id = $1 AND bb.is_active = TRUE ORDER BY bb.currency ASC`, [branchId]),
     ]);
 
     return NextResponse.json({
@@ -233,7 +235,16 @@ export async function POST(request) {
       }
 
       const totalDiscount = Number((itemDiscountTotal + input.discount_amount).toFixed(2));
-      const shippingCharge = Number(input.shipping_charge || 0);
+      let deliveryZoneId = null;
+      let shippingCharge = Number(input.shipping_charge || 0);
+      const zoneCandidate = String(input.shipping_city || input.shipping_state || '').trim();
+      if (zoneCandidate) {
+        const zRes = await client.query(`SELECT id, delivery_charge FROM delivery_zones WHERE is_active = TRUE AND LOWER(district_name) = LOWER($1) LIMIT 1`, [zoneCandidate]);
+        if (zRes.rows[0]) {
+          deliveryZoneId = zRes.rows[0].id;
+          if (!input.shipping_charge || Number(input.shipping_charge) <= 0) shippingCharge = Number(zRes.rows[0].delivery_charge);
+        }
+      }
       const totalAmount = Number(Math.max(subtotal - totalDiscount + shippingCharge, 0).toFixed(2));
 
       let appliedPaid = 0;
@@ -260,16 +271,16 @@ export async function POST(request) {
 
       const oRes = await client.query(
         `INSERT INTO orders (
-           order_number, invoice_number, branch_id, channel, user_id, customer_id, status_id, sold_by, sold_by_type,
+           order_number, invoice_number, branch_id, delivery_zone_id, channel, user_id, customer_id, status_id, sold_by, sold_by_type,
            customer_name_snapshot, customer_phone_snapshot, customer_email_snapshot, shipping_address_snapshot,
            subtotal, discount_amount, shipping_charge, total_amount, paid_amount, change_amount,
            payment_method, payment_status, stock_state, delivery_method,
            customer_note, internal_note, placed_at, confirmed_at
          )
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'manager',$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17,0,$18,$19,'reserved','courier',$20,$21,NOW(),NOW())
+         VALUES (manager,$2,$3,$4,$5,$6,$7,$8,$9,'manager',manager0,manager1,manager2,manager3::jsonb,manager4,manager5,manager6,manager7,manager8,0,manager9,$20,'reserved','courier',$21,$22,NOW(),NOW())
          RETURNING id, order_number, invoice_number, branch_id, channel, subtotal, discount_amount, shipping_charge, total_amount, paid_amount, due_amount, payment_method, payment_status, stock_state, delivery_method, shipping_address_snapshot`,
         [
-          orderNumber, orderNumber, branchId, input.channel, customer.user_id || null, customer.id, confirmedStatusId, account.id,
+          orderNumber, orderNumber, branchId, deliveryZoneId, input.channel, customer.user_id || null, customer.id, confirmedStatusId, account.id,
           customer.name, customer.phone, customer.email || null, JSON.stringify(shippingSnapshot),
           subtotal, totalDiscount, shippingCharge, totalAmount, appliedPaid,
           orderPaymentMethod, paymentStatus,
@@ -296,20 +307,18 @@ export async function POST(request) {
       }
 
       if (appliedPaid > 0) {
-        const balance = input.balance_id
-          ? (await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [input.balance_id])).rows[0]
-          : (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0];
-        if (!balance) throw new Error('No active central balance account found.');
+        const balance = (await client.query(`SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`, [branchId])).rows[0];
+        if (!balance) throw new Error('No active branch balance account found.');
         const payRes = await client.query(
-          `INSERT INTO payments (payment_number, order_id, branch_id, balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
+          `INSERT INTO payments (payment_number, order_id, branch_id, branch_balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
            VALUES ($1,$2,$3,$4,$5,$6,'inflow','order',$7,$8,'completed',$9,'manager') RETURNING id`,
           [makeCode('PAY'), order.id, branchId, balance.id, customer.user_id || null, customer.id, orderPaymentMethod, appliedPaid, account.id]
         );
         const before = Number(balance.current_balance);
         const after = Number((before + appliedPaid).toFixed(2));
-        await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
+        await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
         await client.query(
-          `INSERT INTO transactions (transaction_number, order_id, branch_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+          `INSERT INTO transactions (transaction_number, order_id, branch_id, branch_balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
            VALUES ($1,$2,$3,$4,$5,'order_payment','credit',$6,$7,$8,$9,$10,'manager')`,
           [makeCode('TXN'), order.id, branchId, balance.id, payRes.rows[0].id, appliedPaid, before, after, `Parcel sale advance ${order.order_number}`, account.id]
         );

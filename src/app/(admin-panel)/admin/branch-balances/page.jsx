@@ -24,6 +24,9 @@ export default function AdminBranchBalancesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const [transferForm, setTransferForm] = useState({ from_balance_id: '', to_branch_balance_id: '', amount: '', notes: '' });
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
 
@@ -119,6 +122,36 @@ export default function AdminBranchBalancesPage() {
     }
   }
 
+  async function handleTransfer(e) {
+    e.preventDefault();
+    setTransferring(true);
+    try {
+      const res = await fetch('/api/admin/branch-balances/transfer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from_balance_id: transferForm.from_balance_id,
+          to_branch_balance_id: transferForm.to_branch_balance_id,
+          amount: Number(transferForm.amount),
+          notes: transferForm.notes,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        toast.error(json.error || 'Transfer failed.');
+        return;
+      }
+      toast.success(json.message || 'Transfer completed.');
+      setTransferForm({ from_balance_id: '', to_branch_balance_id: '', amount: '', notes: '' });
+      setTransferOpen(false);
+      load();
+    } catch {
+      toast.error('Network error while transferring.');
+    } finally {
+      setTransferring(false);
+    }
+  }
+
   return (
     <div className="panel-page">
       <div className="panel-header">
@@ -126,10 +159,51 @@ export default function AdminBranchBalancesPage() {
           <h1 className="panel-title">Branch Balances</h1>
           <p className="panel-subtitle">Per-branch operating cash accounts linked to optional central accounts.</p>
         </div>
-        <button type="button" onClick={formOpen && !editingId ? closeForm : openCreate} className="magic-btn-primary cursor-pointer">
-          {formOpen && !editingId ? 'Close' : '+ New Branch Balance'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setTransferOpen((v) => !v)} className="magic-btn-secondary cursor-pointer">
+            {transferOpen ? 'Close Transfer' : 'Transfer Central → Branch'}
+          </button>
+          <button type="button" onClick={formOpen && !editingId ? closeForm : openCreate} className="magic-btn-primary cursor-pointer">
+            {formOpen && !editingId ? 'Close' : '+ New Branch Balance'}
+          </button>
+        </div>
       </div>
+
+      {transferOpen ? (
+        <form onSubmit={handleTransfer} className="panel-card space-y-3">
+          <h2 className="text-sm font-medium border-b border-[var(--border)] pb-2">Transfer Cash: Central Balance → Branch Balance</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="panel-label">From Central Account *</label>
+              <select required value={transferForm.from_balance_id} onChange={(e) => setTransferForm({ ...transferForm, from_balance_id: e.target.value })} className="input-style">
+                <option value="">Select central</option>
+                {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.currency})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="panel-label">To Branch Balance *</label>
+              <select required value={transferForm.to_branch_balance_id} onChange={(e) => setTransferForm({ ...transferForm, to_branch_balance_id: e.target.value })} className="input-style">
+                <option value="">Select branch balance</option>
+                {rows.filter((r) => r.is_active).map((r) => <option key={r.id} value={r.id}>{r.branch_name} · {r.currency} ({fmtMoney(r.current_balance)})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="panel-label">Amount (৳) *</label>
+              <input required type="number" min="0.01" step="0.01" value={transferForm.amount} onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })} className="input-style" />
+            </div>
+            <div>
+              <label className="panel-label">Notes</label>
+              <input type="text" value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder="Optional note" className="input-style" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setTransferOpen(false)} className="magic-btn-secondary cursor-pointer">Cancel</button>
+            <button type="submit" disabled={transferring} className="magic-btn-primary cursor-pointer disabled:opacity-50">
+              {transferring ? 'Transferring...' : 'Confirm Transfer'}
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="panel-stat">

@@ -234,7 +234,16 @@ export async function POST(request) {
       }
 
       const totalDiscount = Number((itemDiscountTotal + input.discount_amount).toFixed(2));
-      const shippingCharge = Number(input.shipping_charge || 0);
+      let deliveryZoneId = null;
+      let shippingCharge = Number(input.shipping_charge || 0);
+      const zoneCandidate = String(input.shipping_city || input.shipping_state || '').trim();
+      if (zoneCandidate) {
+        const zRes = await client.query(`SELECT id, delivery_charge FROM delivery_zones WHERE is_active = TRUE AND LOWER(district_name) = LOWER($1) LIMIT 1`, [zoneCandidate]);
+        if (zRes.rows[0]) {
+          deliveryZoneId = zRes.rows[0].id;
+          if (!input.shipping_charge || Number(input.shipping_charge) <= 0) shippingCharge = Number(zRes.rows[0].delivery_charge);
+        }
+      }
       const totalAmount = Number(Math.max(subtotal - totalDiscount + shippingCharge, 0).toFixed(2));
 
       let appliedPaid = 0;
@@ -261,16 +270,16 @@ export async function POST(request) {
 
       const oRes = await client.query(
         `INSERT INTO orders (
-           order_number, invoice_number, branch_id, channel, user_id, customer_id, status_id, sold_by, sold_by_type,
+           order_number, invoice_number, branch_id, delivery_zone_id, channel, user_id, customer_id, status_id, sold_by, sold_by_type,
            customer_name_snapshot, customer_phone_snapshot, customer_email_snapshot, shipping_address_snapshot,
            subtotal, discount_amount, shipping_charge, total_amount, paid_amount, change_amount,
            payment_method, payment_status, stock_state, delivery_method,
            customer_note, internal_note, placed_at, confirmed_at
          )
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'admin',$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17,0,$18,$19,'reserved','courier',$20,$21,NOW(),NOW())
+         VALUES (admin,$2,$3,$4,$5,$6,$7,$8,$9,'admin',admin0,admin1,admin2,admin3::jsonb,admin4,admin5,admin6,admin7,admin8,0,admin9,$20,'reserved','courier',$21,$22,NOW(),NOW())
          RETURNING id, order_number, invoice_number, branch_id, channel, subtotal, discount_amount, shipping_charge, total_amount, paid_amount, due_amount, payment_method, payment_status, stock_state, delivery_method, shipping_address_snapshot`,
         [
-          orderNumber, orderNumber, branchId, input.channel, customer.user_id || null, customer.id, confirmedStatusId, account.id,
+          orderNumber, orderNumber, branchId, deliveryZoneId, input.channel, customer.user_id || null, customer.id, confirmedStatusId, account.id,
           customer.name, customer.phone, customer.email || null, JSON.stringify(shippingSnapshot),
           subtotal, totalDiscount, shippingCharge, totalAmount, appliedPaid,
           orderPaymentMethod, paymentStatus,

@@ -1,9 +1,9 @@
 'use client';
 
-import { Suspense, useContext, useEffect, useState } from 'react';
+import { Suspense, useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BiCheckCircle, BiCreditCard, BiMap, BiMoney, BiPackage, BiPlus } from 'react-icons/bi';
+import { BiCheckCircle, BiCreditCard, BiMap, BiMoney, BiPackage, BiPlus, BiPurchaseTag } from 'react-icons/bi';
 import { Context } from '@/components/home/Context';
 import { toast } from '@/components/ui/Toaster';
 
@@ -19,6 +19,23 @@ const EMPTY_ADDR = {
   is_default_shipping: true,
 };
 
+function findZoneForAddress(zones, addr) {
+  if (!addr || zones.length === 0) return null;
+  const candidates = [addr.city, addr.state].map((v) => String(v || '').trim().toLowerCase()).filter(Boolean);
+  for (const c of candidates) {
+    const exact = zones.find((z) => String(z.district_name || '').toLowerCase() === c);
+    if (exact) return exact;
+  }
+  for (const c of candidates) {
+    const partial = zones.find((z) => {
+      const zn = String(z.district_name || '').toLowerCase();
+      return zn && (c.includes(zn) || zn.includes(c));
+    });
+    if (partial) return partial;
+  }
+  return null;
+}
+
 function CheckoutInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -30,10 +47,15 @@ function CheckoutInner() {
 
   const [authChecked, setAuthChecked] = useState(false);
   const [addresses, setAddresses] = useState([]);
+  const [zones, setZones] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [addingAddress, setAddingAddress] = useState(false);
   const [newAddr, setNewAddr] = useState(EMPTY_ADDR);
   const [savingAddr, setSavingAddr] = useState(false);
+
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState(null);
+  const [checkingPromo, setCheckingPromo] = useState(false);
 
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [customerNote, setCustomerNote] = useState('');
@@ -43,6 +65,11 @@ function CheckoutInner() {
 
   useEffect(() => {
     let active = true;
+    fetch('/api/home/delivery-zones')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (active && j?.ok) setZones(Array.isArray(j.data) ? j.data : []); })
+      .catch(() => {});
+
     fetch('/api/user-auth/signin')
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
@@ -71,9 +98,31 @@ function CheckoutInner() {
   }, [router]);
 
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId) || null;
-  const isDhaka = selectedAddress ? String(selectedAddress.city || '').toLowerCase().includes('dhaka') : true;
-  const shippingCharge = cart.length > 0 ? (isDhaka ? 60 : 120) : 0;
-  const grandTotal = Math.max(Number((cartSubtotal + shippingCharge).toFixed(2)), 0);
+  const matchedZone = useMemo(() => findZoneForAddress(zones, selectedAddress), [zones, selectedAddress]);
+  const shippingCharge = cart.length > 0 ? (matchedZone ? Number(matchedZone.delivery_charge) : 120) : 0;
+  const promoDiscount = appliedPromo ? Math.min(Number(appliedPromo.discount_amount || 0), cartSubtotal) : 0;
+  const grandTotal = Math.max(Number((cartSubtotal - promoDiscount + shippingCharge).toFixed(2)), 0);
+
+  async function applyPromo() {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) return toast.error('Enter a promo code first.');
+    setCheckingPromo(true);
+    try {
+      const res = await fetch(`/api/user/checkout/promo?code=${encodeURIComponent(code)}&subtotal=${encodeURIComponent(cartSubtotal)}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        setAppliedPromo(null);
+        toast.error(json.error || 'Invalid promo code.');
+        return;
+      }
+      setAppliedPromo(json.data);
+      toast.success(`Promo "${json.data.code}" applied!`);
+    } catch {
+      toast.error('Could not validate promo code.');
+    } finally {
+      setCheckingPromo(false);
+    }
+  }
 
   async function saveAddress(e) {
     e.preventDefault();
@@ -94,7 +143,7 @@ function CheckoutInner() {
       setSelectedAddressId(created.id);
       setNewAddr(EMPTY_ADDR);
       setAddingAddress(false);
-      toast.success('Address saved.');
+      toast.success('Address saved and selected.');
     } catch {
       toast.error('Network error.');
     } finally {
@@ -117,6 +166,7 @@ function CheckoutInner() {
         body: JSON.stringify({
           address_id: selectedAddressId,
           payment_method: paymentMethod,
+          coupon_code: appliedPromo?.code || '',
           customer_note: customerNote,
           items: cart.map((i) => ({ variant_id: i.variant_id, quantity: Number(i.quantity || 1) })),
         }),
@@ -151,14 +201,16 @@ function CheckoutInner() {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-4">
         <div>
           <h1 className="text-2xl font-medium text-[var(--fg)]">Checkout</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Select your delivery address and payment method to complete your order.</p>
+          <p className="text-sm text-[var(--fg-muted)]">Select your delivery district, address, promo code, and payment method.</p>
         </div>
         <Link href="/products" className="text-xs text-[var(--primary)] hover:underline">← Continue Shopping</Link>
       </div>
 
-      {paymentFlag === 'failed' || paymentFlag === 'error' ? (
+      {paymentFlag === 'failed' || paymentFlag === 'error' || paymentFlag === 'mismatch' ? (
         <div className="rounded-md border border-red-300 bg-[var(--bg)] px-4 py-3 text-sm text-red-600">
-          Your previous PayStation payment was not completed and reserved stock has been released. You can try again below.
+          {paymentFlag === 'mismatch'
+            ? 'Payment verification flagged a mismatch. Our team will review your order shortly.'
+            : 'Your previous PayStation payment was not completed. You can try again below.'}
         </div>
       ) : null}
 
@@ -170,7 +222,6 @@ function CheckoutInner() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left column: Address + Payment + Note */}
           <div className="lg:col-span-7 space-y-5">
             <section className="magic-card p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
@@ -197,13 +248,23 @@ function CheckoutInner() {
                   </div>
                   <input required value={newAddr.address_line_1} onChange={(e) => setNewAddr({ ...newAddr, address_line_1: e.target.value })} placeholder="Full address (house, road, area) *" className="input-style" />
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input required value={newAddr.city} onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })} placeholder="City *" className="input-style" />
-                    <input value={newAddr.state} onChange={(e) => setNewAddr({ ...newAddr, state: e.target.value })} placeholder="District / Thana" className="input-style" />
+                    {zones.length > 0 ? (
+                      <select required value={newAddr.city} onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })} className="input-style">
+                        {zones.map((z) => (
+                          <option key={z.id} value={z.district_name}>
+                            {z.district_name} (৳{Number(z.delivery_charge).toFixed(0)})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input required value={newAddr.city} onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })} placeholder="District *" className="input-style" />
+                    )}
+                    <input value={newAddr.state} onChange={(e) => setNewAddr({ ...newAddr, state: e.target.value })} placeholder="Thana / Area" className="input-style" />
                     <input value={newAddr.postal_code} onChange={(e) => setNewAddr({ ...newAddr, postal_code: e.target.value })} placeholder="Postal code" className="input-style" />
                   </div>
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setAddingAddress(false)} className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs cursor-pointer">Cancel</button>
-                    <button type="submit" disabled={savingAddr} className="magic-btn-primary text-xs cursor-pointer disabled:opacity-50">{savingAddr ? 'Saving...' : 'Save Address'}</button>
+                    <button type="submit" disabled={savingAddr} className="magic-btn-primary text-xs cursor-pointer disabled:opacity-50">{savingAddr ? 'Saving...' : 'Save & Select'}</button>
                   </div>
                 </form>
               ) : null}
@@ -214,6 +275,7 @@ function CheckoutInner() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {addresses.map((a) => {
                     const active = selectedAddressId === a.id;
+                    const z = findZoneForAddress(zones, a);
                     return (
                       <button
                         key={a.id}
@@ -230,6 +292,7 @@ function CheckoutInner() {
                         <p className="text-sm font-medium">{a.recipient_name}</p>
                         <p className="text-xs text-[var(--fg-muted)]">{a.phone}</p>
                         <p className="text-xs text-[var(--fg-subtle)]">{a.address_line_1}{a.city ? `, ${a.city}` : ''}</p>
+                        {z ? <p className="text-[11px] text-[var(--primary)]">Delivery: ৳{Number(z.delivery_charge).toFixed(0)}</p> : null}
                       </button>
                     );
                   })}
@@ -281,11 +344,12 @@ function CheckoutInner() {
             </section>
           </div>
 
-          {/* Right column: Sticky Order Summary */}
           <form onSubmit={placeOrder} className="lg:col-span-5 magic-card p-5 space-y-4 lg:sticky lg:top-20">
-            <h2 className="text-base font-medium border-b border-[var(--border)] pb-3">Order Summary ({cart.reduce((s, i) => s + Number(i.quantity || 0), 0)})</h2>
+            <h2 className="text-base font-medium border-b border-[var(--border)] pb-3">
+              Order Summary ({cart.reduce((s, i) => s + Number(i.quantity || 0), 0)})
+            </h2>
 
-            <ul className="divide-y divide-[var(--border)] max-h-80 overflow-y-auto">
+            <ul className="divide-y divide-[var(--border)] max-h-72 overflow-y-auto">
               {cart.map((item) => (
                 <li key={item.key} className="py-2.5 flex items-center gap-3 text-sm">
                   <div className="h-12 w-12 shrink-0 rounded border border-[var(--border)] overflow-hidden flex items-center justify-center bg-[var(--bg)]">
@@ -303,6 +367,40 @@ function CheckoutInner() {
               ))}
             </ul>
 
+            <div className="border-t border-[var(--border)] pt-3 space-y-2">
+              <label className="text-xs font-medium flex items-center gap-1.5 text-[var(--fg-muted)]">
+                <BiPurchaseTag className="text-[var(--primary)]" /> Promo Code
+              </label>
+              {appliedPromo ? (
+                <div className="flex items-center justify-between rounded-md border border-emerald-300 px-3 py-2 text-xs">
+                  <span className="font-mono font-medium text-emerald-700">
+                    {appliedPromo.code} (-৳{Number(appliedPromo.discount_amount).toFixed(2)})
+                  </span>
+                  <button type="button" onClick={() => { setAppliedPromo(null); setPromoInput(''); }} className="text-red-600 hover:underline cursor-pointer">
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                    placeholder="Enter voucher code"
+                    className="input-style !py-1.5 text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={applyPromo}
+                    disabled={checkingPromo}
+                    className="magic-btn-secondary !py-1.5 !px-3 text-xs shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {checkingPromo ? '...' : 'Apply'}
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2 border-t border-[var(--border)] pt-3 text-sm">
               <div className="flex justify-between text-[var(--fg-muted)]">
                 <span>Subtotal</span>
@@ -310,12 +408,18 @@ function CheckoutInner() {
               </div>
               {cartSavings > 0 ? (
                 <div className="flex justify-between text-emerald-600 text-xs">
-                  <span>Discount Savings</span>
+                  <span>Product Discount Savings</span>
                   <span>-৳{cartSavings.toLocaleString()}</span>
                 </div>
               ) : null}
+              {promoDiscount > 0 ? (
+                <div className="flex justify-between text-emerald-600 text-xs">
+                  <span>Promo ({appliedPromo.code})</span>
+                  <span>-৳{promoDiscount.toLocaleString()}</span>
+                </div>
+              ) : null}
               <div className="flex justify-between text-[var(--fg-muted)]">
-                <span>Delivery ({isDhaka ? 'Inside Dhaka' : 'Outside Dhaka'})</span>
+                <span>Delivery ({matchedZone ? matchedZone.district_name : 'Standard'})</span>
                 <span>৳{shippingCharge.toLocaleString()}</span>
               </div>
               <div className="flex justify-between border-t border-[var(--border)] pt-2 text-base font-medium">
