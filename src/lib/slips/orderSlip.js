@@ -1,3 +1,12 @@
+import { SITE_NAME, SITE_ADDRESS, SITE_CONTACT, SITE_EMAIL } from '@/lib/database/secret';
+
+const DEFAULT_SHOP = {
+  name: SITE_NAME,
+  address: SITE_ADDRESS,
+  phone: SITE_CONTACT,
+  email: SITE_EMAIL,
+};
+
 function escapeHtml(val) {
   return String(val ?? '')
     .replace(/&/g, '&amp;')
@@ -13,7 +22,10 @@ function formatMoney(val) {
   })}`;
 }
 
-export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip' } = {}) {
+export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip', shop: shopOverride = null } = {}) {
+  const shop = { ...DEFAULT_SHOP, ...(shopOverride || {}) };
+  const branchName = order?.branch_name || 'Main Headquarters';
+
   const addr = order?.shipping_address_snapshot || null;
   const items = Array.isArray(order?.items) ? order.items : [];
   const addrLine = addr
@@ -48,15 +60,23 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
   .line { margin: 4px 0; }
   .name { font-weight: 600; }
   .big { font-size: 13px; font-weight: 700; }
+  .shop { font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
+  .small { font-size: 10px; }
 </style>
 </head>
 <body>
   <div class="center">
-    <div class="big">${escapeHtml(order?.branch_name || 'POS RECEIPT')}</div>
-    <div>Invoice: ${escapeHtml(order?.order_number || '')}</div>
-    <div>${escapeHtml(order?.placed_at ? new Date(order.placed_at).toLocaleString() : new Date().toLocaleString())}</div>
+    <div class="shop">${escapeHtml(shop.name)}</div>
+    ${shop.address ? `<div class="small">${escapeHtml(shop.address)}</div>` : ''}
+    <div class="small">${[shop.phone ? `Tel: ${escapeHtml(shop.phone)}` : '', shop.email ? escapeHtml(shop.email) : ''].filter(Boolean).join(' | ')}</div>
   </div>
   <div class="hr"></div>
+  <div class="center">
+    <div class="name">${escapeHtml(branchName)}</div>
+  </div>
+  <div class="hr"></div>
+  <div>Invoice: ${escapeHtml(order?.order_number || '')}</div>
+  <div>Date: ${escapeHtml(order?.placed_at ? new Date(order.placed_at).toLocaleString() : new Date().toLocaleString())}</div>
   <div>Customer: ${escapeHtml(order?.customer_name_snapshot || order?.customer?.name || 'Walk-in Customer')}</div>
   <div>Phone: ${escapeHtml(order?.customer_phone_snapshot || order?.customer?.phone || '—')}</div>
   <div class="hr"></div>
@@ -66,11 +86,11 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
   ${Number(order?.discount_amount || 0) > 0 ? `<div class="row"><span>Discount</span><span>-${formatMoney(order.discount_amount)}</span></div>` : ''}
   ${Number(order?.tax_amount || 0) > 0 ? `<div class="row"><span>Tax</span><span>${formatMoney(order.tax_amount)}</span></div>` : ''}
   <div class="row big"><span>TOTAL</span><span>${formatMoney(order?.total_amount)}</span></div>
-  <div class="row"><span>Paid (${escapeHtml(order?.payment_method || 'cash')})</span><span>${formatMoney(order?.paid_amount)}</span></div>
+  ${Number(order?.received_amount || 0) > Number(order?.total_amount || 0) ? `<div class="row"><span>Received (${escapeHtml(order?.payment_method || 'cash')})</span><span>${formatMoney(order.received_amount)}</span></div>` : `<div class="row"><span>Paid (${escapeHtml(order?.payment_method || 'cash')})</span><span>${formatMoney(order?.paid_amount)}</span></div>`}
   ${Number(order?.change_amount || 0) > 0 ? `<div class="row"><span>Change</span><span>${formatMoney(order.change_amount)}</span></div>` : ''}
   ${Number(due) > 0 ? `<div class="row"><span>Due</span><span>${formatMoney(due)}</span></div>` : ''}
   <div class="hr"></div>
-  <div class="center">Thank you for shopping with us!</div>
+  <div class="center">Thank you for shopping with ${escapeHtml(shop.name)}!</div>
 </body>
 </html>`;
   }
@@ -101,10 +121,12 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; background: #fff; font-size: 12px; line-height: 1.45; }
   .sheet { max-width: 780px; margin: 0 auto; border: 1px solid #e5e5e5; border-radius: 6px; padding: 24px; }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #F48721; padding-bottom: 14px; margin-bottom: 16px; }
-  .title { font-size: 20px; font-weight: 600; margin: 0; }
-  .muted { color: #666; font-size: 11px; margin: 2px 0; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #F48721; padding-bottom: 12px; margin-bottom: 12px; }
+  .shop-name { font-size: 22px; font-weight: 700; margin: 0; color: #F48721; }
+  .title { font-size: 16px; font-weight: 600; margin: 0; }
+  .muted { color: #555; font-size: 11px; margin: 2px 0; }
+  .branch-name { font-size: 12px; font-weight: 600; color: #111; margin: 4px 0 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
   .box { border: 1px solid #e5e5e5; border-radius: 4px; padding: 10px 12px; }
   .box h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #666; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
@@ -121,13 +143,16 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
   <div class="sheet">
     <div class="top">
       <div>
+        <p class="shop-name">${escapeHtml(shop.name)}</p>
+        ${shop.address ? `<p class="muted">${escapeHtml(shop.address)}</p>` : ''}
+        <p class="muted">${[shop.phone ? `Phone: ${escapeHtml(shop.phone)}` : '', shop.email ? `Email: ${escapeHtml(shop.email)}` : ''].filter(Boolean).join(' • ')}</p>
+        <p class="branch-name">${escapeHtml(branchName)}</p>
+      </div>
+      <div style="text-align:right">
         <p class="title">${escapeHtml(title)}</p>
         <p class="muted">Order #: <strong>${escapeHtml(order?.order_number || '')}</strong></p>
         <p class="muted">Date: ${escapeHtml(order?.placed_at ? new Date(order.placed_at).toLocaleString() : new Date().toLocaleString())}</p>
-      </div>
-      <div style="text-align:right">
-        <p style="margin:0;font-weight:600;color:#F48721;font-size:15px;">${escapeHtml(order?.branch_name || 'Online Store')}</p>
-        <p class="muted">Status: ${escapeHtml(order?.status_name || order?.status_code || 'pending')}</p>
+        <p class="muted">Status: <strong>${escapeHtml(order?.status_name || order?.status_code || 'pending')}</strong></p>
         <p class="muted">Payment: ${escapeHtml(String(order?.payment_method || 'cod').toUpperCase())} (${escapeHtml(order?.payment_status || 'unpaid')})</p>
       </div>
     </div>
@@ -168,11 +193,12 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
       ${Number(order?.shipping_charge || 0) > 0 ? `<div><span>Delivery Charge</span><span>${formatMoney(order.shipping_charge)}</span></div>` : ''}
       ${Number(order?.tax_amount || 0) > 0 ? `<div><span>Tax</span><span>${formatMoney(order.tax_amount)}</span></div>` : ''}
       <div class="grand"><span>Grand Total</span><span>${formatMoney(order?.total_amount)}</span></div>
-      <div><span>Paid</span><span>${formatMoney(order?.paid_amount)}</span></div>
+      ${Number(order?.received_amount || 0) > Number(order?.total_amount || 0) ? `<div><span>Received</span><span>${formatMoney(order.received_amount)}</span></div>` : `<div><span>Paid</span><span>${formatMoney(order?.paid_amount)}</span></div>`}
+      ${Number(order?.change_amount || 0) > 0 ? `<div><span>Change</span><span>${formatMoney(order.change_amount)}</span></div>` : ''}
       <div><span>Due</span><span>${formatMoney(due)}</span></div>
     </div>
 
-    <div class="foot">Thank you for your order. Save as PDF using your browser print dialog.</div>
+    <div class="foot">Thank you for shopping with ${escapeHtml(shop.name)}. Save as PDF using your browser print dialog.</div>
   </div>
 </body>
 </html>`;

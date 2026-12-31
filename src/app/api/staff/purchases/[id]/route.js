@@ -12,6 +12,8 @@ export async function GET(_request, { params }) {
 
     const pRes = await query(
       `SELECT pu.id, pu.purchase_number, pu.reference_no, pu.branch_id, b.name AS branch_name,
+              b.phone AS branch_phone, b.email AS branch_email,
+              NULLIF(CONCAT_WS(', ', NULLIF(b.address_line_1, ''), NULLIF(b.address_line_2, ''), NULLIF(b.city, ''), NULLIF(b.state, '')), '') AS branch_address,
               pu.supplier_id, s.company_name AS supplier_name, s.phone AS supplier_phone,
               ps.code AS status_code, ps.name AS status_name, pu.purchase_date,
               pu.subtotal, pu.discount_amount, pu.tax_amount, pu.shipping_cost,

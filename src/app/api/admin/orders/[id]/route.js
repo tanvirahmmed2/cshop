@@ -37,6 +37,8 @@ export async function GET(_request, { params }) {
     const [orderRes, itemsRes, paymentsRes, statusesRes] = await Promise.all([
       query(
         `SELECT o.id, o.order_number, o.invoice_number, o.channel, o.branch_id, b.name AS branch_name,
+                b.phone AS branch_phone, b.email AS branch_email,
+                NULLIF(CONCAT_WS(', ', NULLIF(b.address_line_1, ''), NULLIF(b.address_line_2, ''), NULLIF(b.city, ''), NULLIF(b.state, '')), '') AS branch_address,
                 o.customer_id, o.user_id, o.customer_name_snapshot, o.customer_phone_snapshot, o.customer_email_snapshot,
                 o.shipping_address_snapshot, o.status_id, os.code AS status_code, os.name AS status_name,
                 o.subtotal, o.discount_amount, o.tax_amount, o.shipping_charge, o.total_amount, o.paid_amount,

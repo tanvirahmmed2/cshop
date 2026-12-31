@@ -35,12 +35,18 @@ export async function GET(_request, { params }) {
 
     const [orderRes, itemsRes, paymentsRes, statusesRes] = await Promise.all([
       query(
-        `SELECT o.id, o.order_number, o.channel, o.customer_name_snapshot, o.customer_phone_snapshot,
+        `SELECT o.id, o.order_number, o.channel, b.name AS branch_name,
+                b.phone AS branch_phone, b.email AS branch_email,
+                NULLIF(CONCAT_WS(', ', NULLIF(b.address_line_1, ''), NULLIF(b.address_line_2, ''), NULLIF(b.city, ''), NULLIF(b.state, '')), '') AS branch_address,
+                o.customer_name_snapshot, o.customer_phone_snapshot,
                 o.shipping_address_snapshot, os.code AS status_code, os.name AS status_name,
-                o.total_amount, o.paid_amount, o.due_amount, o.payment_method, o.payment_status, o.stock_state,
+                o.subtotal, o.discount_amount, o.tax_amount, o.shipping_charge,
+                o.total_amount, o.paid_amount, o.change_amount, o.due_amount, o.payment_method, o.payment_status, o.stock_state,
                 o.courier_provider, o.courier_name, o.courier_consignment_id, o.courier_tracking_code, o.courier_status,
                 o.placed_at, o.shipped_at, o.delivered_at, o.completed_at, o.returned_at
-         FROM orders o LEFT JOIN order_statuses os ON os.id = o.status_id
+         FROM orders o
+         LEFT JOIN branches b ON b.id = o.branch_id
+         LEFT JOIN order_statuses os ON os.id = o.status_id
          WHERE o.id = $1 AND o.branch_id = $2 AND o.deleted_at IS NULL LIMIT 1`,
         [id, branchId]
       ),

@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { printOrderSlip } from '@/lib/slips/orderSlip';
+import { toast } from '@/components/ui/Toaster';
 
-export default function Page() {
+export default function ManagerCancelledOrdersPage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -32,17 +34,32 @@ export default function Page() {
   }, [page, search]);
 
   useEffect(() => {
-    load();
+    let active = true;
+    const t = setTimeout(() => { if (active) load(); }, 0);
+    return () => { active = false; clearTimeout(t); };
   }, [load]);
+
+  async function handlePrint(id, channel) {
+    try {
+      const res = await fetch(`/api/manager/orders/${id}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok || !json.data) {
+        toast.error(json.error || 'Could not load order for printing.');
+        return;
+      }
+      printOrderSlip(json.data, { thermal: channel === 'pos' });
+    } catch {
+      toast.error('Network error while loading order slip.');
+    }
+  }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="panel-title">Cancelled</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage cancelled records.</p>
+          <h1 className="panel-title">Cancelled Orders</h1>
+          <p className="text-sm text-[var(--fg-muted)]">View and print cancelled orders.</p>
         </div>
-        
       </div>
 
       {error ? (
@@ -55,7 +72,7 @@ export default function Page() {
             type="search"
             value={search}
             onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search cancelled..."
+            placeholder="Search cancelled orders..."
             className="input-style sm:max-w-xs"
           />
           <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">
@@ -73,22 +90,33 @@ export default function Page() {
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Payment</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Total</th>
                 <th className="px-4 py-3 font-medium whitespace-nowrap">Date</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {loading ? (
-                <tr><td colSpan={6} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
+                <tr><td colSpan={7} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
+                <tr><td colSpan={7} className="px-4 py-10 text-center text-[var(--fg-muted)]">No records found.</td></tr>
               ) : (
                 rows.map((row, idx) => (
                   <tr key={row.id || idx} className="hover:bg-[var(--surface-hover)]/60">
-                    <td className="px-4 py-3">{row.order_number ?? '—'}</td>
-                    <td className="px-4 py-3">{row.channel ?? '—'}</td>
-                    <td className="px-4 py-3">{row.customer_name_snapshot ?? '—'}</td>
-                    <td className="px-4 py-3"><span className="capitalize">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
-                    <td className="px-4 py-3">৳{Number(row.total_amount || 0).toLocaleString()}</td>
-                    <td className="px-4 py-3 text-[var(--fg-muted)]">{row.placed_at ? new Date(row.placed_at).toLocaleDateString() : '—'}</td>
+                    <td className="px-4 py-3 font-mono text-xs">
+                      <Link href={`/manager/orders/${row.id}`} className="text-[var(--primary)] hover:underline">
+                        {row.order_number ?? '—'}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 capitalize text-xs">{row.channel ?? '—'}</td>
+                    <td className="px-4 py-3 text-xs">{row.customer_name_snapshot ?? '—'}</td>
+                    <td className="px-4 py-3"><span className="capitalize text-xs">{String(row.payment_status || '—').replace(/_/g, ' ')}</span></td>
+                    <td className="px-4 py-3 text-xs font-medium">৳{Number(row.total_amount || 0).toLocaleString()}</td>
+                    <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{row.placed_at ? new Date(row.placed_at).toLocaleDateString() : '—'}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <Link href={`/manager/orders/${row.id}`} className="magic-btn-secondary !py-1 !px-2.5 text-xs">View</Link>
+                        <button type="button" onClick={() => handlePrint(row.id, row.channel)} className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer">Print</button>
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
@@ -109,4 +137,3 @@ export default function Page() {
     </div>
   );
 }
-

@@ -19,16 +19,30 @@ export async function GET(_request, { params }) {
     const { id } = await params;
     const [uRes, ordersRes] = await Promise.all([
       query(
-        `SELECT id, full_name, email, phone, gender, date_of_birth, loyalty_points,
-                total_orders, total_spent, is_active, is_locked, email_verified_at, phone_verified_at,
-                last_login_at, last_login_ip::text AS last_login_ip, created_at, updated_at
-         FROM users WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+        `SELECT u.id, u.full_name, u.email, u.phone, u.gender, u.date_of_birth, u.loyalty_points,
+                COALESCE(ord.cnt, 0)::int AS total_orders,
+                COALESCE(ord.spent, 0)::numeric(14,2) AS total_spent,
+                u.is_active, u.is_locked, u.email_verified_at, u.phone_verified_at,
+                u.last_login_at, u.last_login_ip::text AS last_login_ip, u.created_at, u.updated_at
+         FROM users u
+         LEFT JOIN LATERAL (
+           SELECT COUNT(*)::int AS cnt, COALESCE(SUM(o.total_amount), 0) AS spent
+           FROM orders o
+           WHERE o.deleted_at IS NULL
+             AND (
+               o.user_id = u.id
+               OR o.customer_id IN (SELECT c.id FROM customers c WHERE c.user_id = u.id)
+             )
+         ) ord ON TRUE
+         WHERE u.id = $1 AND u.deleted_at IS NULL LIMIT 1`,
         [id]
       ),
       query(
         `SELECT o.id, o.order_number, o.channel, o.total_amount, o.paid_amount, o.payment_status, os.name AS status_name, o.placed_at
          FROM orders o LEFT JOIN order_statuses os ON os.id = o.status_id
-         WHERE o.user_id = $1 AND o.deleted_at IS NULL ORDER BY o.placed_at DESC LIMIT 25`,
+         WHERE (o.user_id = $1 OR o.customer_id IN (SELECT c.id FROM customers c WHERE c.user_id = $1))
+           AND o.deleted_at IS NULL
+         ORDER BY o.placed_at DESC LIMIT 25`,
         [id]
       ),
     ]);

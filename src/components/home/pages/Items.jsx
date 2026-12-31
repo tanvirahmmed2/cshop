@@ -129,7 +129,7 @@ export default function ItemsCatalog() {
           type="search"
           value={q}
           onChange={(e) => { setPage(1); setQ(e.target.value); }}
-          placeholder="Name, SKU, barcode..."
+          placeholder="Name, barcode..."
           className="input-style min-w-0"
         />
       </div>

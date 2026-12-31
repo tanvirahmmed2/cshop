@@ -319,7 +319,7 @@ export default function StaffDashboardPage() {
                 <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
                   <tr>
                     <th className="px-3 py-2">Product</th>
-                    <th className="px-3 py-2">SKU</th>
+                    <th className="px-3 py-2">Barcode</th>
                     <th className="px-3 py-2">Avail.</th>
                     <th className="px-3 py-2 text-right">Status</th>
                   </tr>
@@ -341,7 +341,7 @@ export default function StaffDashboardPage() {
                           </Link>
                           <p className="text-[11px] text-[var(--fg-subtle)]">{item.variant_name}{item.rack_location ? ` · Rack ${item.rack_location}` : ''}</p>
                         </td>
-                        <td className="px-3 py-2.5 font-mono text-xs text-[var(--fg-muted)]">{item.sku}</td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-[var(--fg-muted)]">{item.barcode || '—'}</td>
                         <td className="px-3 py-2.5 font-medium">{avail}</td>
                         <td className="px-3 py-2.5 text-right">
                           <span className={`${statusLabel === 'Out' ? '' : statusLabel === 'OK' ? 'panel-badge' : ''}`}>

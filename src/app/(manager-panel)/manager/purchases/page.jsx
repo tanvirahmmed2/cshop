@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
+import { BiPackage } from 'react-icons/bi';
 import { toast } from '@/components/ui/Toaster';
 import { printPurchaseSlip } from '@/lib/slips/purchaseSlip';
 
@@ -25,7 +27,8 @@ export default function ManagerPurchasesPage() {
   const [balances, setBalances] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [items, setItems] = useState([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
+  const [q, setQ] = useState('');
+  const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -56,9 +59,43 @@ export default function ManagerPurchasesPage() {
     return () => { active = false; clearTimeout(t); };
   }, [load]);
 
+  const filteredVariants = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    if (!term) return variants;
+    return variants.filter(
+      (v) =>
+        String(v.product_name || '').toLowerCase().includes(term) ||
+        String(v.variant_name || '').toLowerCase().includes(term) ||
+        String(v.barcode || '').toLowerCase().includes(term)
+    );
+  }, [variants, q]);
+
+  function addItem(v) {
+    setItems((prev) => {
+      const ex = prev.find((i) => i.variant_id === v.variant_id);
+      if (ex) {
+        return prev.map((i) =>
+          i.variant_id === v.variant_id ? { ...i, ordered_quantity: i.ordered_quantity + 1 } : i
+        );
+      }
+      const label = `${v.product_name}${v.variant_name && v.variant_name !== 'Default' ? ` · ${v.variant_name}` : ''}`;
+      return [
+        ...prev,
+        {
+          variant_id: v.variant_id,
+          name: label,
+          barcode: v.barcode || '',
+          ordered_quantity: 1,
+          unit_cost: Number(v.cost_price || 0),
+        },
+      ];
+    });
+  }
+
   function closeForm() {
     setForm(EMPTY_FORM);
-    setItems([{ variant_id: '', ordered_quantity: 1, unit_cost: 0 }]);
+    setQ('');
+    setItems([]);
     setFormOpen(false);
   }
 
@@ -72,6 +109,10 @@ export default function ManagerPurchasesPage() {
 
   async function onSubmit(e) {
     e.preventDefault();
+    if (items.length === 0) {
+      toast.error('Select at least one product from the list.');
+      return;
+    }
     if (insufficientBalance) {
       toast.error(`Insufficient balance. Available: ${fmtMoney(availableBalance)}`);
       return;
@@ -86,7 +127,11 @@ export default function ManagerPurchasesPage() {
           paid_amount: Number(form.paid_amount || 0),
           branch_balance_id: form.account_target === 'branch' ? (form.branch_balance_id || null) : null,
           balance_id: form.account_target === 'central' ? (form.balance_id || null) : null,
-          items: items.map((i) => ({ ...i, ordered_quantity: Number(i.ordered_quantity), unit_cost: Number(i.unit_cost) })),
+          items: items.map((i) => ({
+            variant_id: i.variant_id,
+            ordered_quantity: Number(i.ordered_quantity),
+            unit_cost: Number(i.unit_cost),
+          })),
         }),
       });
       const j = await r.json().catch(() => ({}));
@@ -180,28 +225,156 @@ export default function ManagerPurchasesPage() {
             </div>
           </div>
 
-          <div className="space-y-2 border-t border-[var(--border)] pt-3">
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-medium text-[var(--fg-muted)]">Product variants</span>
-              <button type="button" onClick={() => setItems((p) => [...p, { variant_id: '', ordered_quantity: 1, unit_cost: 0 }])} className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer">+ Add variant</button>
+          <div className="space-y-3 border-t border-[var(--border)] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--fg-muted)]">Click a product row to add it</span>
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search product or barcode..."
+                className="input-style !py-1.5 text-xs w-full sm:w-64"
+              />
             </div>
-            {items.map((it, i) => (
-              <div key={i} className="grid grid-cols-1 md:grid-cols-4 gap-2">
-                <select required value={it.variant_id} onChange={(e) => { const v = variants.find((x) => x.variant_id === e.target.value); setItems((p) => p.map((x, idx) => idx === i ? { ...x, variant_id: e.target.value, unit_cost: v ? Number(v.cost_price || 0) : 0 } : x)); }} className="input-style md:col-span-2">
-                  <option value="">Select Product Variant *</option>
-                  {variants.map((v) => <option key={v.variant_id} value={v.variant_id}>{v.product_name} — {v.variant_name}</option>)}
-                </select>
-                <input required type="number" min="1" value={it.ordered_quantity} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, ordered_quantity: Number(e.target.value) } : x))} className="input-style" />
-                <input required type="number" step="0.01" min="0" value={it.unit_cost} onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, unit_cost: Number(e.target.value) } : x))} className="input-style" />
+
+            <div className="panel-table-wrap max-h-72 overflow-y-auto">
+              <table className="panel-table">
+                <thead>
+                  <tr>
+                    <th className="w-14">Image</th>
+                    <th>Product</th>
+                    <th className="text-right">Avail.</th>
+                    <th className="text-right">Price</th>
+                    <th className="text-right">Discount</th>
+                    <th className="text-right">Price − Disc.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredVariants.length === 0 ? (
+                    <tr><td colSpan={6} className="panel-empty">No matching products found.</td></tr>
+                  ) : filteredVariants.map((v) => {
+                    const orig = Number(v.selling_price || 0);
+                    const discAmt = Number(v.discount_amount || 0);
+                    const finalP = v.final_price !== undefined ? Number(v.final_price) : Math.max(orig - discAmt, 0);
+                    const stock = Number(v.available_stock || 0);
+                    const inList = items.find((i) => i.variant_id === v.variant_id);
+                    const isPct = v.discount_type === 'percentage' && Number(v.discount || 0) > 0;
+                    return (
+                      <tr
+                        key={v.variant_id}
+                        onClick={() => addItem(v)}
+                        className={`cursor-pointer hover:bg-[var(--bg-subtle,rgba(0,0,0,0.03))] dark:hover:bg-white/5 ${
+                          inList ? 'bg-[var(--primary)]/5' : ''
+                        }`}
+                      >
+                        <td>
+                          {v.image_url ? (
+                            <Image
+                              src={v.image_url}
+                              alt={v.product_name || 'Product'}
+                              width={40}
+                              height={40}
+                              unoptimized
+                              className="w-10 h-10 rounded object-cover border border-[var(--border)] bg-[var(--bg)]"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded border border-[var(--border)] bg-[var(--bg)] flex items-center justify-center text-[var(--fg-subtle)]">
+                              <BiPackage className="text-lg" />
+                            </div>
+                          )}
+                        </td>
+                        <td className="min-w-[160px]">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-sm text-[var(--fg)]">
+                              {v.product_name}
+                              {v.variant_name && v.variant_name !== 'Default' ? ` · ${v.variant_name}` : ''}
+                            </span>
+                            {inList ? <span className="panel-badge shrink-0">{inList.ordered_quantity}×</span> : null}
+                          </div>
+                          <p className="text-[11px] text-[var(--fg-subtle)] font-mono">
+                            {v.barcode || '—'} · Cost: {fmtMoney(v.cost_price)}
+                          </p>
+                        </td>
+                        <td className={`text-right text-sm tabular-nums ${stock <= 0 ? 'text-rose-600' : 'text-[var(--fg)]'}`}>
+                          {stock}
+                        </td>
+                        <td className="text-right text-sm tabular-nums text-[var(--fg-muted)]">
+                          {fmtMoney(orig)}
+                        </td>
+                        <td className="text-right text-sm tabular-nums text-[var(--fg-muted)]">
+                          {discAmt > 0 ? (
+                            <span>
+                              {fmtMoney(discAmt)}
+                              {isPct ? <span className="block text-[10px] text-[var(--fg-subtle)]">({Number(v.discount)}%)</span> : null}
+                            </span>
+                          ) : '—'}
+                        </td>
+                        <td className="text-right text-sm font-medium tabular-nums text-[var(--primary)]">
+                          {fmtMoney(finalP)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {items.length > 0 ? (
+              <div className="space-y-2 pt-2">
+                <p className="text-xs font-medium text-[var(--fg-muted)]">Selected items ({items.length})</p>
+                {items.map((it, i) => (
+                  <div key={it.variant_id} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center rounded-md border border-[var(--border)] p-2 text-xs">
+                    <div className="md:col-span-5 min-w-0">
+                      <p className="font-medium truncate">{it.name}</p>
+                      <p className="text-[11px] text-[var(--fg-subtle)] font-mono">{it.barcode || '—'}</p>
+                    </div>
+                    <div className="md:col-span-2">
+                      <input
+                        required
+                        type="number"
+                        min="1"
+                        value={it.ordered_quantity}
+                        onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, ordered_quantity: Math.max(1, Number(e.target.value || 1)) } : x))}
+                        className="input-style !py-1 text-xs"
+                        placeholder="Qty"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <input
+                        required
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={it.unit_cost}
+                        onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, unit_cost: Number(e.target.value || 0) } : x))}
+                        className="input-style !py-1 text-xs"
+                        placeholder="Unit cost"
+                      />
+                    </div>
+                    <div className="md:col-span-2 text-right font-medium tabular-nums">
+                      {fmtMoney(Number(it.ordered_quantity || 0) * Number(it.unit_cost || 0))}
+                    </div>
+                    <div className="md:col-span-1 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setItems((p) => p.filter((_, idx) => idx !== i))}
+                        className="text-[var(--fg-subtle)] hover:text-rose-600 cursor-pointer px-1"
+                        aria-label="Remove item"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            ) : null}
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]">
             <span className="text-sm font-medium">Total: {fmtMoney(grandTotal)}</span>
             <div className="flex gap-2">
               <button type="button" onClick={closeForm} className="magic-btn-secondary cursor-pointer">Cancel</button>
-              <button type="submit" disabled={saving || insufficientBalance} className="magic-btn-primary cursor-pointer disabled:opacity-60">
+              <button type="submit" disabled={saving || items.length === 0 || insufficientBalance} className="magic-btn-primary cursor-pointer disabled:opacity-60">
                 {saving ? 'Saving...' : 'Save Purchase'}
               </button>
             </div>

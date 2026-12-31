@@ -1,18 +1,43 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BiHide, BiShow } from 'react-icons/bi';
 import { toast } from '@/components/ui/Toaster';
 
-export default function UserRecoveryForm({ initialToken = '' }) {
+export default function UserRecoveryForm() {
   const [email, setEmail] = useState('');
-  const [token, setToken] = useState(initialToken);
+  const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [mode, setMode] = useState(initialToken ? 'reset' : 'request');
+  const [mode, setMode] = useState('request');
+  const [cooldown, setCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = setTimeout(() => setCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  async function requestOtp(targetEmail) {
+    const res = await fetch('/api/user-auth/recovery', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: targetEmail }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      setError(json.error || 'Failed to send OTP code.');
+      return false;
+    }
+    const msg = json.data?.message || 'If an account exists for that email, a 6-digit OTP code has been sent.';
+    setMessage(msg);
+    toast.success(msg);
+    setCooldown(Number(json.data?.cooldownSeconds) || 60);
+    return true;
+  }
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -20,19 +45,41 @@ export default function UserRecoveryForm({ initialToken = '' }) {
     setError('');
     setMessage('');
     try {
+      if (mode === 'request') {
+        const ok = await requestOtp(email.trim());
+        if (ok) setMode('reset');
+        return;
+      }
+
       const res = await fetch('/api/user-auth/recovery', {
-        method: mode === 'request' ? 'POST' : 'PATCH',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mode === 'request' ? { email } : { token, newPassword }),
+        body: JSON.stringify({ email: email.trim(), code: code.trim(), newPassword }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
-        setError(json.error || 'Request failed.');
+        setError(json.error || 'Failed to update password.');
         return;
       }
-      const msg = json.data?.message || 'Done.';
+      const msg = json.data?.message || 'Password updated successfully.';
       setMessage(msg);
       toast.success(msg);
+      setCode('');
+      setNewPassword('');
+    } catch {
+      setError('Network error. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onResend() {
+    if (cooldown > 0 || !email.trim()) return;
+    setLoading(true);
+    setError('');
+    setMessage('');
+    try {
+      await requestOtp(email.trim());
     } catch {
       setError('Network error. Please try again.');
     } finally {
@@ -45,35 +92,39 @@ export default function UserRecoveryForm({ initialToken = '' }) {
       {error ? <div className="panel-alert-error">{error}</div> : null}
       {message ? <div className="panel-alert-success">{message}</div> : null}
 
-      {mode === 'request' ? (
-        <div>
-          <label htmlFor="recovery-email" className="panel-label">
-            Email
-          </label>
-          <input
-            id="recovery-email"
-            type="email"
-            required
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="input-style min-w-0"
-          />
-        </div>
-      ) : (
+      <div>
+        <label htmlFor="recovery-email" className="panel-label">
+          Email
+        </label>
+        <input
+          id="recovery-email"
+          type="email"
+          required
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="input-style min-w-0"
+        />
+      </div>
+
+      {mode === 'reset' ? (
         <>
           <div>
-            <label htmlFor="recovery-token" className="panel-label">
-              Reset token
+            <label htmlFor="recovery-otp" className="panel-label">
+              6-digit OTP code
             </label>
             <input
-              id="recovery-token"
+              id="recovery-otp"
               type="text"
+              inputMode="numeric"
+              pattern="\d{6}"
+              maxLength={6}
               required
-              placeholder="Paste reset token"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              className="input-style min-w-0 font-mono"
+              autoComplete="one-time-code"
+              placeholder="000000"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              className="input-style min-w-0 font-mono text-center tracking-[0.4em]"
             />
           </div>
 
@@ -103,17 +154,17 @@ export default function UserRecoveryForm({ initialToken = '' }) {
             </div>
           </div>
         </>
-      )}
+      ) : null}
 
       <button
         type="submit"
         disabled={loading}
         className="magic-btn-primary w-full py-2.5 cursor-pointer disabled:opacity-60"
       >
-        {loading ? 'Submitting...' : mode === 'request' ? 'Send reset link' : 'Update password'}
+        {loading ? 'Submitting...' : mode === 'request' ? 'Send OTP' : 'Update password'}
       </button>
 
-      <div className="text-center">
+      <div className="flex items-center justify-between gap-2 text-xs text-[var(--fg-muted)]">
         <button
           type="button"
           onClick={() => {
@@ -121,10 +172,21 @@ export default function UserRecoveryForm({ initialToken = '' }) {
             setError('');
             setMessage('');
           }}
-          className="text-xs text-[var(--fg-muted)] hover:text-[var(--primary)] cursor-pointer"
+          className="hover:text-[var(--primary)] cursor-pointer"
         >
-          {mode === 'request' ? 'Have a reset token?' : 'Request a new link'}
+          {mode === 'request' ? 'Already have an OTP?' : 'Change email'}
         </button>
+
+        {mode === 'reset' ? (
+          <button
+            type="button"
+            disabled={cooldown > 0 || loading || !email.trim()}
+            onClick={onResend}
+            className="hover:text-[var(--primary)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}
+          </button>
+        ) : null}
       </div>
     </form>
   );

@@ -5,6 +5,8 @@ import { requireUser } from '@/lib/middlewares/user';
 import { reserveOrderStock, restoreOrderStock, syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
 import { initiatePayStationPayment } from '@/lib/payments/paystation';
 import { normalizePhone } from '@/lib/phone';
+import { sendSms } from '@/lib/database/smsSender';
+import { SITE_NAME } from '@/lib/database/secret';
 
 const checkoutSchema = z.object({
   address_id: z.string().uuid('Please select a shipping address.'),
@@ -223,6 +225,16 @@ export async function POST(request) {
         await syncStockAndPurgeCarts(created.changedVariantIds, created.order.branch_id, 'paystation_init_failed');
         return NextResponse.json({ ok: false, code: psErr.code || 'PAYSTATION_ERROR', error: psErr.message }, { status: psErr.status || 502 });
       }
+    }
+
+    const notifyPhone = normalizePhone(created.addr?.phone || auth.user?.phone);
+    if (notifyPhone && !/^0+$/.test(notifyPhone) && notifyPhone.length >= 10) {
+      sendSms({
+        phone: notifyPhone,
+        message: `Thank you for your order at ${SITE_NAME}! Order: ${created.order.order_number}. Cash on Delivery. Total: BDT ${Number(created.totalAmount).toFixed(2)}.`,
+        purpose: 'order_confirmation',
+        clientRef: `cod-${created.order.order_number}`,
+      }).catch((err) => console.error('[user/checkout:sms]', err?.message || err));
     }
 
     return NextResponse.json({

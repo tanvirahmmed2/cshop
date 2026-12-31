@@ -5,6 +5,8 @@ import { requireStaffPermission, requireStaff, logStaffActivity } from '@/lib/mi
 import { emitStockUpdate } from '@/lib/socket/server';
 import { syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
 import { normalizePhone } from '@/lib/phone';
+import { sendSms } from '@/lib/database/smsSender';
+import { SITE_NAME } from '@/lib/database/secret';
 
 const saleSchema = z.object({
   branch_id: z.string().uuid().optional(),
@@ -48,6 +50,16 @@ export async function GET(request) {
     const res = await query(
       `SELECT pv.id AS variant_id, p.name AS product_name, pv.name AS variant_name, pv.barcode,
               pv.selling_price, pv.discount, pv.discount_type,
+              COALESCE(
+                (SELECT pvi.image_url FROM product_variant_images pvi
+                 WHERE pvi.variant_id = pv.id
+                 ORDER BY pvi.is_primary DESC, pvi.sort_order ASC, pvi.created_at ASC
+                 LIMIT 1),
+                (SELECT pvi2.image_url FROM product_variant_images pvi2
+                 WHERE pvi2.product_id = pv.product_id
+                 ORDER BY pvi2.is_primary DESC, pvi2.sort_order ASC, pvi2.created_at ASC
+                 LIMIT 1)
+              ) AS image_url,
               ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
               GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price,
               COALESCE(SUM(s.quantity - s.reserved_quantity), 0)::int AS available_stock
@@ -108,7 +120,16 @@ export async function POST(request) {
       let subtotal = 0;
       let itemDiscountTotal = 0;
       const prepared = [];
+      const mergedItemsMap = new Map();
       for (const item of input.items) {
+        const existing = mergedItemsMap.get(item.variant_id);
+        if (existing) {
+          existing.quantity += item.quantity;
+        } else {
+          mergedItemsMap.set(item.variant_id, { ...item });
+        }
+      }
+      for (const item of mergedItemsMap.values()) {
         const varRes = await client.query(
           `SELECT pv.id, pv.product_id, pv.barcode, pv.name AS variant_name, pv.selling_price, pv.cost_price,
                   pv.discount, pv.discount_type, p.name AS product_name
@@ -123,8 +144,10 @@ export async function POST(request) {
           [branchId, item.variant_id]
         );
         const st = stRes.rows[0];
-        const available = st ? st.quantity - st.reserved_quantity : 0;
-        if (!st || available < item.quantity) throw new Error(`Insufficient stock for ${v.product_name} (${v.variant_name}) (available: ${available}).`);
+        const available = st ? Number(st.quantity) - Number(st.reserved_quantity) : 0;
+        if (!st || available <= 0 || available < item.quantity) {
+          throw new Error(`Insufficient stock for ${v.product_name} (${v.variant_name}) (available: ${Math.max(available, 0)}).`);
+        }
         const unitPrice = item.unit_price !== undefined ? Number(item.unit_price) : Number(v.selling_price);
         const discVal = Number(v.discount || 0);
         const unitDiscount = item.unit_price !== undefined
@@ -141,11 +164,14 @@ export async function POST(request) {
       }
 
       const totalDiscount = Number((itemDiscountTotal + input.discount_amount).toFixed(2));
-      const totalAmount = Math.max(subtotal - totalDiscount + input.tax_amount, 0);
-      const paidRaw = input.paid_amount !== undefined ? input.paid_amount : totalAmount;
-      const appliedPaid = Math.min(paidRaw, totalAmount);
-      const changeAmount = Math.max(paidRaw - totalAmount, 0);
-      const paymentStatus = appliedPaid >= totalAmount ? 'paid' : appliedPaid > 0 ? 'partial' : 'unpaid';
+      const totalAmount = Number(Math.max(subtotal - totalDiscount + input.tax_amount, 0).toFixed(2));
+      const paidRaw = input.paid_amount !== undefined ? Number(input.paid_amount) : totalAmount;
+      if (!Number.isFinite(paidRaw) || paidRaw < totalAmount) {
+        throw new Error(`Paid amount (৳${Number.isFinite(paidRaw) ? paidRaw.toFixed(2) : '0.00'}) is less than required total (৳${totalAmount.toFixed(2)}).`);
+      }
+      const appliedPaid = Number(totalAmount.toFixed(2));
+      const changeAmount = Number(Math.max(paidRaw - totalAmount, 0).toFixed(2));
+      const paymentStatus = 'paid';
       const orderNumber = makeCode('POS');
 
       const oRes = await client.query(
@@ -157,6 +183,13 @@ export async function POST(request) {
         [orderNumber, orderNumber, branchId, customer.user_id || null, customer.id, statusId, account.id, customer.name, customer.phone, subtotal, totalDiscount, input.tax_amount, totalAmount, appliedPaid, changeAmount, input.payment_method, paymentStatus, input.note || null]
       );
       const order = oRes.rows[0];
+      const brInfoRes = await client.query(
+        `SELECT name, phone, email,
+                NULLIF(CONCAT_WS(', ', NULLIF(address_line_1, ''), NULLIF(address_line_2, ''), NULLIF(city, ''), NULLIF(state, '')), '') AS address
+         FROM branches WHERE id = $1 LIMIT 1`,
+        [branchId]
+      );
+      const branchInfo = brInfoRes.rows[0] || {};
 
       for (const pi of prepared) {
         await client.query(
@@ -290,6 +323,12 @@ export async function POST(request) {
 
       return {
         ...order,
+        branch_name: branchInfo.name || '',
+        branch_phone: branchInfo.phone || '',
+        branch_email: branchInfo.email || '',
+        branch_address: branchInfo.address || '',
+        received_amount: paidRaw,
+        change_amount: changeAmount,
         customer,
         _stockItems: prepared.map((pi) => ({ variant_id: pi.id, barcode: pi.barcode, quantity: pi.qty_after, change: -pi.quantity })),
       };
@@ -300,10 +339,21 @@ export async function POST(request) {
     await syncStockAndPurgeCarts(stockItems.map((i) => i.variant_id), branchId, 'staff_pos_sale');
     void emitStockUpdate;
 
+    const notifyPhone = normalizePhone(sale.customer?.phone);
+    if (notifyPhone && !/^0+$/.test(notifyPhone) && notifyPhone.length >= 10) {
+      const returnText = Number(sale.change_amount || 0) > 0 ? ` Return: BDT ${Number(sale.change_amount).toFixed(2)}.` : '';
+      sendSms({
+        phone: notifyPhone,
+        message: `Thank you for shopping at ${SITE_NAME}! Invoice: ${sale.order_number}. Total: BDT ${Number(sale.total_amount).toFixed(2)}. Paid: BDT ${Number(sale.received_amount ?? sale.paid_amount).toFixed(2)}.${returnText}`,
+        purpose: 'order_confirmation',
+        clientRef: `pos-${sale.order_number}`,
+      }).catch((err) => console.error('[staff/sale:sms]', err?.message || err));
+    }
+
     await logStaffActivity({ account, branchId, module: 'pos', action: 'sale', entityType: 'orders', entityId: sale.id, description: `POS ${sale.order_number}`, request });
     return NextResponse.json({ ok: true, message: 'POS sale completed', data: sale }, { status: 201 });
   } catch (err) {
-    if (err?.message?.includes('Insufficient stock') || err?.message?.includes('not found')) {
+    if (err?.message?.includes('Insufficient stock') || err?.message?.includes('not found') || err?.message?.includes('Paid amount')) {
       return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
     }
     console.error('[staff/sale:POST]', err.message);

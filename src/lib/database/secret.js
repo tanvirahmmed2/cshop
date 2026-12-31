@@ -44,6 +44,7 @@ export const STAFF_SESSION_COOKIE = process.env.STAFF_SESSION_COOKIE;
 export const USER_SESSION_COOKIE = process.env.USER_SESSION_COOKIE;
 export const LIVE_CHAT_COOKIE = process.env.LIVE_CHAT_COOKIE || 'cshop_live_chat_token';
 export const SESSION_DAYS = Number(process.env.SESSION_DAYS || 7);
+export const MAX_RETURN_EXCHANGE_DAYS = Number(process.env.MAX_RETURN_EXCHANGE_DAYS || 7);
 
 export const META_APP_ID = process.env.META_APP_ID || '';
 export const META_APP_SECRET = process.env.META_APP_SECRET || '';

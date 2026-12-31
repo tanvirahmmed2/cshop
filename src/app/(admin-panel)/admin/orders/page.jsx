@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { printOrderSlip } from '@/lib/slips/orderSlip';
+import { toast } from '@/components/ui/Toaster';
 
 export default function AdminOrdersPage() {
   const [rows, setRows] = useState([]);
@@ -35,6 +37,20 @@ export default function AdminOrdersPage() {
   }, [page, search, status, channel, branchId]);
 
   useEffect(() => { load(); }, [load]);
+
+  async function handlePrint(id, channel) {
+    try {
+      const res = await fetch(`/api/admin/orders/${id}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok || !json.data) {
+        toast.error(json.error || 'Could not load order for printing.');
+        return;
+      }
+      printOrderSlip(json.data, { thermal: channel === 'pos' });
+    } catch {
+      toast.error('Network error while loading order slip.');
+    }
+  }
 
   return (
     <div className="space-y-5 w-full">
@@ -78,11 +94,12 @@ export default function AdminOrdersPage() {
                 <th className="px-4 py-3">Total / Paid</th>
                 <th className="px-4 py-3">Payment</th>
                 <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {loading ? <tr><td colSpan={8} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr> : rows.length === 0 ? (
-                <tr><td colSpan={8} className="px-4 py-10 text-center text-[var(--fg-muted)]">No orders found.</td></tr>
+              {loading ? <tr><td colSpan={9} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr> : rows.length === 0 ? (
+                <tr><td colSpan={9} className="px-4 py-10 text-center text-[var(--fg-muted)]">No orders found.</td></tr>
               ) : rows.map((o) => (
                 <tr key={o.id} className="hover:bg-[var(--surface-hover)]/60">
                   <td className="px-4 py-3 font-mono text-xs"><Link href={`/admin/orders/${o.id}`} className="text-[var(--primary)] hover:underline">{o.order_number}</Link></td>
@@ -93,6 +110,12 @@ export default function AdminOrdersPage() {
                   <td className="px-4 py-3 text-xs">৳{Number(o.total_amount).toFixed(2)} / ৳{Number(o.paid_amount).toFixed(2)}</td>
                   <td className="px-4 py-3"><span className={`capitalize ${o.payment_status === 'paid' ? 'panel-badge' : ''}`}>{o.payment_status}</span></td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{new Date(o.placed_at).toLocaleDateString()}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5">
+                      <Link href={`/admin/orders/${o.id}`} className="magic-btn-secondary !py-1 !px-2.5 text-xs">View</Link>
+                      <button type="button" onClick={() => handlePrint(o.id, o.channel)} className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer">Print</button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

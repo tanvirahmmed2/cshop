@@ -4,6 +4,7 @@ import { query, withTransaction } from '@/lib/database/db';
 import {
   createAndSendEmailVerificationCode,
   createAndSendSmsVerificationCode,
+  getUserSession,
   hashUserPassword,
   isSafeRedirectPath,
   maskPhone,
@@ -26,6 +27,10 @@ const signupSchema = z.object({
 
 export async function POST(request) {
   try {
+    const active = await getUserSession();
+    if (active) {
+      return NextResponse.json({ ok: false, error: 'You are already signed in.' }, { status: 403 });
+    }
     const body = await request.json().catch(() => null);
     const parsed = signupSchema.safeParse(body);
     if (!parsed.success) {

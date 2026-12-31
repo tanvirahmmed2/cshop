@@ -1,3 +1,12 @@
+import { SITE_NAME, SITE_ADDRESS, SITE_CONTACT, SITE_EMAIL } from '@/lib/database/secret';
+
+const DEFAULT_SHOP = {
+  name: SITE_NAME,
+  address: SITE_ADDRESS,
+  phone: SITE_CONTACT,
+  email: SITE_EMAIL,
+};
+
 function escapeHtml(val) {
   return String(val ?? '')
     .replace(/&/g, '&amp;')
@@ -13,7 +22,10 @@ function formatMoney(val) {
   })}`;
 }
 
-export function buildPurchaseSlipHtml(purchase, { title = 'Purchase Slip', signLabel = 'Authorized By' } = {}) {
+export function buildPurchaseSlipHtml(purchase, { title = 'Purchase Slip', signLabel = 'Authorized By', shop: shopOverride = null } = {}) {
+  const shop = { ...DEFAULT_SHOP, ...(shopOverride || {}) };
+  const branchName = purchase?.branch_name || 'Main Headquarters';
+
   const items = Array.isArray(purchase?.items) ? purchase.items : [];
   const rows = items.map((it, idx) => {
     const label = it.product_name || 'Product';
@@ -40,9 +52,11 @@ export function buildPurchaseSlipHtml(purchase, { title = 'Purchase Slip', signL
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; background: #fff; font-size: 12px; line-height: 1.45; }
   .sheet { max-width: 780px; margin: 0 auto; border: 1px solid #e5e5e5; border-radius: 6px; padding: 24px; }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #1F6E43; padding-bottom: 12px; margin-bottom: 16px; }
-  .title { font-size: 20px; font-weight: 600; margin: 0; }
-  .muted { color: #666; font-size: 11px; margin: 2px 0; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #1F6E43; padding-bottom: 12px; margin-bottom: 12px; }
+  .shop-name { font-size: 22px; font-weight: 700; margin: 0; color: #1F6E43; }
+  .title { font-size: 16px; font-weight: 600; margin: 0; }
+  .muted { color: #555; font-size: 11px; margin: 2px 0; }
+  .branch-name { font-size: 12px; font-weight: 600; color: #111; margin: 4px 0 0; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
   .box { border: 1px solid #e5e5e5; border-radius: 4px; padding: 10px 12px; }
   .box h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #666; }
@@ -61,16 +75,20 @@ export function buildPurchaseSlipHtml(purchase, { title = 'Purchase Slip', signL
   <div class="sheet">
     <div class="top">
       <div>
+        <p class="shop-name">${escapeHtml(shop.name)}</p>
+        ${shop.address ? `<p class="muted">${escapeHtml(shop.address)}</p>` : ''}
+        <p class="muted">${[shop.phone ? `Phone: ${escapeHtml(shop.phone)}` : '', shop.email ? `Email: ${escapeHtml(shop.email)}` : ''].filter(Boolean).join(' • ')}</p>
+        <p class="branch-name">${escapeHtml(branchName)}</p>
+      </div>
+      <div style="text-align:right">
         <p class="title">${escapeHtml(title)}</p>
         <p class="muted">PO #: <strong>${escapeHtml(purchase?.purchase_number || '')}</strong></p>
         ${purchase?.reference_no ? `<p class="muted">Ref: ${escapeHtml(purchase.reference_no)}</p>` : ''}
-      </div>
-      <div style="text-align:right">
-        <p style="margin:0;font-weight:600;color:#1F6E43;font-size:15px;">${escapeHtml(purchase?.branch_name || 'Main Branch')}</p>
         <p class="muted">Date: ${escapeHtml(purchase?.purchase_date ? String(purchase.purchase_date).slice(0, 10) : new Date().toISOString().slice(0, 10))}</p>
-        <p class="muted">Status: ${escapeHtml(purchase?.status_name || purchase?.status_code || '—')}</p>
+        <p class="muted">Status: <strong>${escapeHtml(purchase?.status_name || purchase?.status_code || '—')}</strong></p>
       </div>
     </div>
+
     <div class="grid">
       <div class="box">
         <h4>Supplier</h4>

@@ -42,7 +42,28 @@ export async function GET() {
         [branchId]
       ),
       query(`SELECT id, company_name FROM suppliers WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY company_name ASC`),
-      query(`SELECT pv.id AS variant_id, p.name AS product_name, pv.name AS variant_name, pv.barcode, pv.cost_price FROM product_variants pv INNER JOIN products p ON p.id = pv.product_id WHERE pv.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY p.name ASC`),
+      query(
+        `SELECT pv.id AS variant_id, p.name AS product_name, pv.name AS variant_name, pv.barcode,
+                pv.cost_price, pv.selling_price, pv.discount, pv.discount_type,
+                COALESCE(
+                  (SELECT pvi.image_url FROM product_variant_images pvi
+                   WHERE pvi.variant_id = pv.id
+                   ORDER BY pvi.is_primary DESC, pvi.sort_order ASC, pvi.created_at ASC
+                   LIMIT 1),
+                  (SELECT pvi2.image_url FROM product_variant_images pvi2
+                   WHERE pvi2.product_id = pv.product_id
+                   ORDER BY pvi2.is_primary DESC, pvi2.sort_order ASC, pvi2.created_at ASC
+                   LIMIT 1)
+                ) AS image_url,
+                ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
+                GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price,
+                COALESCE((SELECT SUM(s.quantity - s.reserved_quantity)::int FROM product_variant_stocks s WHERE s.variant_id = pv.id AND s.branch_id = $1), 0) AS available_stock
+         FROM product_variants pv
+         INNER JOIN products p ON p.id = pv.product_id
+         WHERE pv.deleted_at IS NULL AND p.deleted_at IS NULL
+         ORDER BY p.name ASC`,
+        [branchId]
+      ),
       query(`SELECT bb.id, bb.branch_id, b.name AS branch_name, bb.currency, bb.current_balance FROM branch_balances bb LEFT JOIN branches b ON b.id = bb.branch_id WHERE bb.branch_id = $1 AND bb.is_active = TRUE ORDER BY bb.currency ASC`, [branchId]),
       query(`SELECT id, code, name, currency, current_balance, is_default FROM balances WHERE is_active = TRUE ORDER BY is_default DESC, name ASC`),
     ]);

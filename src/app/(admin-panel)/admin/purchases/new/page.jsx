@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { BiPackage } from 'react-icons/bi';
 import { toast } from '@/components/ui/Toaster';
 import { printPurchaseSlip } from '@/lib/slips/purchaseSlip';
 
@@ -229,7 +231,7 @@ export default function AdminNewPurchasePage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        {/* Left: POS-style searchable product grid */}
+        {/* Left: POS-style searchable product list */}
         <div className="lg:col-span-2 space-y-4">
           <input
             type="search"
@@ -240,47 +242,96 @@ export default function AdminNewPurchasePage() {
             className="input-style min-w-0"
           />
 
-          {loading ? (
-            <div className="py-12 text-center"><span className="loader loader-sm" /></div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-              {filteredVariants.length === 0 ? (
-                <p className="col-span-full text-sm text-[var(--fg-muted)] py-6 text-center">
-                  No matching product variants found.
-                </p>
-              ) : filteredVariants.map((v) => {
-                const inCart = cart.find((c) => c.variant_id === v.variant_id);
-                return (
-                  <button
-                    key={v.variant_id}
-                    type="button"
-                    onClick={() => addItem(v)}
-                    className={`magic-card p-3.5 text-left cursor-pointer space-y-1 transition-colors ${
-                      inCart ? 'border-[var(--primary)]' : 'hover:border-[var(--primary)]'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-medium text-sm truncate">
-                        {v.product_name}{v.variant_name && v.variant_name !== 'Default' ? ` · ${v.variant_name}` : ''}
-                      </p>
-                      {inCart ? (
-                        <span className="panel-badge shrink-0">{inCart.quantity}×</span>
-                      ) : null}
-                    </div>
-                    <p className="text-xs text-[var(--fg-subtle)] font-mono truncate">{v.barcode || '—'}</p>
-                    <div className="flex items-baseline justify-between gap-2 pt-0.5">
-                      <p className="text-base font-medium text-[var(--primary)]">
-                        {fmtMoney(v.cost_price)}
-                      </p>
-                      {v.selling_price ? (
-                        <span className="text-[11px] text-[var(--fg-subtle)]">Sell: {fmtMoney(v.selling_price)}</span>
-                      ) : null}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="panel-table-wrap">
+            <table className="panel-table">
+              <thead>
+                <tr>
+                  <th className="w-14">Image</th>
+                  <th>Product</th>
+                  <th className="text-right">Avail.</th>
+                  <th className="text-right">Price</th>
+                  <th className="text-right">Discount</th>
+                  <th className="text-right">Price − Disc.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={6} className="panel-empty"><span className="loader loader-sm" /></td>
+                  </tr>
+                ) : filteredVariants.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="panel-empty">No matching product variants found.</td>
+                  </tr>
+                ) : filteredVariants.map((v) => {
+                  const orig = Number(v.selling_price || 0);
+                  const discAmt = Number(v.discount_amount || 0);
+                  const finalP = v.final_price !== undefined ? Number(v.final_price) : Math.max(orig - discAmt, 0);
+                  const branchStocks = v.branch_stocks && typeof v.branch_stocks === 'object' ? v.branch_stocks : null;
+                  const stock = form.branch_id && branchStocks
+                    ? Number(branchStocks[form.branch_id] || 0)
+                    : Number(v.available_stock || 0);
+                  const inCart = cart.find((c) => c.variant_id === v.variant_id);
+                  const isPct = v.discount_type === 'percentage' && Number(v.discount || 0) > 0;
+                  return (
+                    <tr
+                      key={v.variant_id}
+                      onClick={() => addItem(v)}
+                      className={`cursor-pointer hover:bg-[var(--bg-subtle,rgba(0,0,0,0.03))] dark:hover:bg-white/5 ${
+                        inCart ? 'bg-[var(--primary)]/5' : ''
+                      }`}
+                    >
+                      <td>
+                        {v.image_url ? (
+                          <Image
+                            src={v.image_url}
+                            alt={v.product_name || 'Product'}
+                            width={40}
+                            height={40}
+                            unoptimized
+                            className="w-10 h-10 rounded object-cover border border-[var(--border)] bg-[var(--bg)]"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded border border-[var(--border)] bg-[var(--bg)] flex items-center justify-center text-[var(--fg-subtle)]">
+                            <BiPackage className="text-lg" />
+                          </div>
+                        )}
+                      </td>
+                      <td className="min-w-[160px]">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-sm text-[var(--fg)]">
+                            {v.product_name}
+                            {v.variant_name && v.variant_name !== 'Default' ? ` · ${v.variant_name}` : ''}
+                          </span>
+                          {inCart ? <span className="panel-badge shrink-0">{inCart.quantity}×</span> : null}
+                        </div>
+                        <p className="text-[11px] text-[var(--fg-subtle)] font-mono">
+                          {v.barcode || '—'} · Cost: {fmtMoney(v.cost_price)}
+                        </p>
+                      </td>
+                      <td className={`text-right text-sm tabular-nums ${stock <= 0 ? 'text-rose-600' : 'text-[var(--fg)]'}`}>
+                        {stock}
+                      </td>
+                      <td className="text-right text-sm tabular-nums text-[var(--fg-muted)]">
+                        {fmtMoney(orig)}
+                      </td>
+                      <td className="text-right text-sm tabular-nums text-[var(--fg-muted)]">
+                        {discAmt > 0 ? (
+                          <span>
+                            {fmtMoney(discAmt)}
+                            {isPct ? <span className="block text-[10px] text-[var(--fg-subtle)]">({Number(v.discount)}%)</span> : null}
+                          </span>
+                        ) : '—'}
+                      </td>
+                      <td className="text-right text-sm font-medium tabular-nums text-[var(--primary)]">
+                        {fmtMoney(finalP)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Right: Sticky POS-style Purchase Bill Summary */}

@@ -346,14 +346,14 @@ export default function ManagerDashboardPage() {
             ) : topSales.map((item, idx) => {
               const pct = Math.round((Number(item.total_qty || 0) / maxQty) * 100);
               return (
-                <div key={`${item.sku}-${idx}`} className="space-y-1">
+                <div key={`${item.barcode || item.variant_name}-${idx}`} className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-sm">
                     <div className="min-w-0">
                       <span className="font-medium text-[var(--fg)] truncate block">
                         {idx + 1}. {item.product_name}
                       </span>
                       <span className="text-[11px] text-[var(--fg-subtle)]">
-                        {item.variant_name} · <span className="font-mono">{item.sku}</span>
+                        {item.variant_name} · <span className="font-mono">{item.barcode || '—'}</span>
                       </span>
                     </div>
                     <div className="text-right shrink-0">
@@ -386,7 +386,7 @@ export default function ManagerDashboardPage() {
               <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
                 <tr>
                   <th className="px-4 py-2.5">Product</th>
-                  <th className="px-4 py-2.5">SKU</th>
+                  <th className="px-4 py-2.5">Barcode</th>
                   <th className="px-4 py-2.5">Available</th>
                   <th className="px-4 py-2.5 text-right">Status</th>
                 </tr>
@@ -406,7 +406,7 @@ export default function ManagerDashboardPage() {
                         </Link>
                         <p className="text-[11px] text-[var(--fg-subtle)]">{item.variant_name}{item.rack_location ? ` · Rack ${item.rack_location}` : ''}</p>
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">{item.sku}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">{item.barcode || '—'}</td>
                       <td className="px-4 py-3 whitespace-nowrap font-medium">
                         {item.available_quantity} <span className="text-[11px] font-normal text-[var(--fg-subtle)]">/ min {item.low_stock_threshold}</span>
                       </td>

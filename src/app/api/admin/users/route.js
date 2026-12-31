@@ -31,8 +31,19 @@ export async function GET(request) {
       query(`SELECT COUNT(*)::int AS total FROM users u WHERE ${whereSql}`, params),
       query(
         `SELECT u.id, u.full_name, u.email, u.phone, u.gender, u.loyalty_points,
-                u.total_orders, u.total_spent, u.is_active, u.is_locked, u.last_login_at, u.created_at
+                COALESCE(ord.cnt, 0)::int AS total_orders,
+                COALESCE(ord.spent, 0)::numeric(14,2) AS total_spent,
+                u.is_active, u.is_locked, u.last_login_at, u.created_at
          FROM users u
+         LEFT JOIN LATERAL (
+           SELECT COUNT(*)::int AS cnt, COALESCE(SUM(o.total_amount), 0) AS spent
+           FROM orders o
+           WHERE o.deleted_at IS NULL
+             AND (
+               o.user_id = u.id
+               OR o.customer_id IN (SELECT c.id FROM customers c WHERE c.user_id = u.id)
+             )
+         ) ord ON TRUE
          WHERE ${whereSql}
          ORDER BY u.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

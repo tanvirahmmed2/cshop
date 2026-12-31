@@ -10,10 +10,12 @@ export async function GET(_request, { params }) {
 
     const orderRes = await query(
       `SELECT o.id, o.order_number, o.invoice_number, o.channel, b.name AS branch_name,
+              b.phone AS branch_phone, b.email AS branch_email,
+              NULLIF(CONCAT_WS(', ', NULLIF(b.address_line_1, ''), NULLIF(b.address_line_2, ''), NULLIF(b.city, ''), NULLIF(b.state, '')), '') AS branch_address,
               os.code AS status_code, os.name AS status_name,
               o.customer_name_snapshot, o.customer_phone_snapshot, o.customer_email_snapshot,
               o.shipping_address_snapshot, o.subtotal, o.discount_amount, o.tax_amount,
-              o.shipping_charge, o.total_amount, o.paid_amount, o.due_amount,
+              o.shipping_charge, o.total_amount, o.paid_amount, o.change_amount, o.due_amount,
               o.payment_method, o.payment_status, o.courier_provider, o.courier_name,
               o.courier_consignment_id, o.courier_tracking_code, o.tracking_number, o.placed_at
        FROM orders o

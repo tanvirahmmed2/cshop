@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { withTransaction } from '@/lib/database/db';
+import { sendSms } from '@/lib/database/smsSender';
+import { SITE_NAME } from '@/lib/database/secret';
 import { deductOrderStock, recordOrderPayment, restoreOrderStock, syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
 import { verifyPayStationTransaction } from '@/lib/payments/paystation';
+import { normalizePhone } from '@/lib/phone';
 
 export async function POST(request) {
   try {
@@ -15,6 +18,9 @@ export async function POST(request) {
     const verification = await verifyPayStationTransaction({ invoiceNumber });
     let changedVariants = [];
     let branchId = null;
+    let notifyPhone = null;
+    let notifyOrderNumber = '';
+    let notifyTotal = 0;
 
     const outcome = await withTransaction(async (client) => {
       const oRes = await client.query(
@@ -31,6 +37,9 @@ export async function POST(request) {
       }
 
       if (verification.verified) {
+        notifyPhone = normalizePhone(order.customer_phone_snapshot || order.shipping_address_snapshot?.phone);
+        notifyOrderNumber = order.order_number;
+        notifyTotal = Number(order.total_amount || 0);
         const confirmedSt = await client.query(`SELECT id FROM order_statuses WHERE code = 'confirmed' LIMIT 1`);
         changedVariants = await deductOrderStock(client, order, { id: order.user_id, type: 'system' });
         await recordOrderPayment(client, {
@@ -77,6 +86,15 @@ export async function POST(request) {
 
     if (changedVariants.length > 0) {
       await syncStockAndPurgeCarts(changedVariants, branchId, 'paystation:webhook');
+    }
+
+    if (outcome?.status === 'confirmed' && notifyPhone && !/^0+$/.test(notifyPhone) && notifyPhone.length >= 10) {
+      sendSms({
+        phone: notifyPhone,
+        message: `Thank you for your order at ${SITE_NAME}! Order: ${notifyOrderNumber}. Payment confirmed. Total: BDT ${notifyTotal.toFixed(2)}.`,
+        purpose: 'order_confirmation',
+        clientRef: `psw-${notifyOrderNumber}`,
+      }).catch((err) => console.error('[paystation/webhook:sms]', err?.message || err));
     }
 
     return NextResponse.json({ ok: true, data: outcome });

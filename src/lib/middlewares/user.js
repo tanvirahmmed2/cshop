@@ -235,21 +235,20 @@ export async function syncCustomerByPhone(executor, { userId, fullName, phone })
   if (!userId || !cleanPhone) return null;
 
   const trimmedName = String(fullName || '').trim();
-  const trimmedPhone = String(phone || '').trim();
 
   const custRes = await executor.query(
     `UPDATE customers
      SET user_id = $1,
          name = COALESCE(NULLIF($2, ''), name),
-         phone = $4,
+         phone = $3,
          updated_at = NOW()
      WHERE (
-       phone = $4
-       OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $4
+       phone = $3
+       OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $3
      )
        AND (user_id IS NULL OR user_id = $1)
      RETURNING id, name, phone, user_id, total_orders`,
-    [userId, trimmedName, trimmedPhone, cleanPhone]
+    [userId, trimmedName, cleanPhone]
   );
 
   let customer = custRes.rows[0] || null;
@@ -258,11 +257,11 @@ export async function syncCustomerByPhone(executor, { userId, fullName, phone })
       `SELECT id
        FROM customers
        WHERE (
-         phone = $2
-         OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $2
+         phone = $1
+         OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $1
        )
        LIMIT 1`,
-      [trimmedPhone, cleanPhone]
+      [cleanPhone]
     );
     if (existingOther.rows[0]) {
       return null;
