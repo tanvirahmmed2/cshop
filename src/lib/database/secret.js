@@ -23,14 +23,15 @@ export const REDIS_CA_CERT = process.env.REDIS_CA_CERT || '';
 export const REDIS_TLS_REJECT_UNAUTHORIZED = process.env.REDIS_TLS_REJECT_UNAUTHORIZED || 'true';
 export const NEXT_PUBLIC_SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || '';
 
-export const BREVO_HOST = process.env.BREVO_HOST || process.env.SMTP_HOST || 'smtp-relay.brevo.com';
-export const BREVO_PORT = Number(process.env.BREVO_PORT || process.env.SMTP_PORT || 587);
-export const BREVO_SECURE =
-  String(process.env.BREVO_SECURE || process.env.SMTP_SECURE || 'false').toLowerCase() === 'true';
-export const BREVO_USER = process.env.BREVO_USER || process.env.SMTP_USER || '';
-export const BREVO_PASSWORD = process.env.BREVO_PASSWORD || process.env.SMTP_PASSWORD || '';
-export const BREVO_FROM =
-  process.env.BREVO_FROM || process.env.SMTP_FROM || `${SITE_NAME} <${SITE_EMAIL}>`;
+export const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
+export const BREVO_API_URL = process.env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email';
+export const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || SITE_EMAIL;
+export const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || SITE_NAME;
+
+// ZendSMS Gateway (Bangladesh REST API)
+export const ZENDSMS_API_URL = process.env.ZENDSMS_API_URL || 'https://zendsms.com/api/v1/send-sms';
+export const ZENDSMS_API_KEY = process.env.ZENDSMS_API_KEY || '';
+export const ZENDSMS_SENDER_ID = process.env.ZENDSMS_SENDER_ID || SITE_NAME;
 
 export const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || '';
 export const CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY || '';

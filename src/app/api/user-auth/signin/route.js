@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import {
   createAndSendEmailVerificationCode,
+  createAndSendSmsVerificationCode,
   createUserSession,
   getUserSession,
   isSafeRedirectPath,
   logUserLogin,
+  maskPhone,
   normalizePhone,
   revokeUserSession,
   syncCustomerByPhone,
@@ -83,7 +85,24 @@ export async function POST(request) {
     }
 
     if (!account.is_verified) {
-      if (account.email) {
+      const lastVerRes = await query(
+        `SELECT method FROM user_two_factor_verifications
+         WHERE user_id = $1 AND purpose IN ('phone_verification', 'email_verification')
+         ORDER BY created_at DESC LIMIT 1`,
+        [account.id]
+      );
+      const useSms = lastVerRes.rows[0]?.method === 'sms' && Boolean(account.phone);
+      const maskedPhone = useSms ? maskPhone(account.phone) : null;
+
+      if (useSms) {
+        await createAndSendSmsVerificationCode({
+          userId: account.id,
+          phone: account.phone,
+          fullName: account.full_name,
+          request,
+          respectCooldown: true,
+        });
+      } else if (account.email) {
         await createAndSendEmailVerificationCode({
           userId: account.id,
           email: account.email,
@@ -92,16 +111,18 @@ export async function POST(request) {
           respectCooldown: true,
         });
       }
+
       const safeNext = isSafeRedirectPath(parsed.data.next);
-      const verifyParams = new URLSearchParams();
+      const verifyParams = new URLSearchParams({ channel: useSms ? 'sms' : 'email' });
       if (account.email) verifyParams.set('email', account.email);
+      if (useSms && maskedPhone) verifyParams.set('phone', maskedPhone);
       if (safeNext) verifyParams.set('next', safeNext);
 
       await logUserLogin({
         accountId: account.id,
         identifier,
         status: 'blocked',
-        failureReason: 'Email not verified',
+        failureReason: useSms ? 'Phone not verified' : 'Email not verified',
         request,
       });
 
@@ -109,9 +130,13 @@ export async function POST(request) {
         {
           ok: false,
           requiresVerification: true,
+          channel: useSms ? 'sms' : 'email',
           email: account.email || '',
-          redirectTo: `/verify${verifyParams.toString() ? `?${verifyParams.toString()}` : ''}`,
-          error: 'Please verify your email address to continue.',
+          phone: maskedPhone,
+          redirectTo: `/verify?${verifyParams.toString()}`,
+          error: useSms
+            ? 'Please verify your phone number to continue.'
+            : 'Please verify your email address to continue.',
         },
         { status: 403 }
       );

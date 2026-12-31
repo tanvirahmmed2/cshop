@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BiCheckCircle, BiEnvelope } from 'react-icons/bi';
+import { BiCheckCircle, BiEnvelope, BiMobileAlt } from 'react-icons/bi';
 import { toast } from '@/components/ui/Toaster';
 
 const CODE_LENGTH = 6;
@@ -12,9 +12,13 @@ function VerifyInner() {
   const router = useRouter();
   const sp = useSearchParams();
   const initialEmail = sp.get('email') || '';
+  const initialChannel = sp.get('channel') === 'sms' ? 'sms' : 'email';
+  const initialPhone = sp.get('phone') || '';
   const nextPath = sp.get('next') || '';
 
   const [email, setEmail] = useState(initialEmail);
+  const [channel, setChannel] = useState(initialChannel);
+  const [maskedPhone, setMaskedPhone] = useState(initialPhone);
   const [digits, setDigits] = useState(Array(CODE_LENGTH).fill(''));
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -140,9 +144,13 @@ function VerifyInner() {
         return;
       }
 
+      if (json.channel === 'sms' || json.channel === 'email') {
+        setChannel(json.channel);
+      }
+      if (json.phone) setMaskedPhone(json.phone);
       setDigits(Array(CODE_LENGTH).fill(''));
       setCooldown(60);
-      toast.success(json.message || 'New code sent to your email.');
+      toast.success(json.message || (channel === 'sms' ? 'New code sent via SMS.' : 'New code sent to your email.'));
       inputRefs.current[0]?.focus();
     } catch {
       setError('Network error. Please try again.');
@@ -166,11 +174,23 @@ function VerifyInner() {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div className="flex items-start gap-2.5 rounded-md border border-[var(--border)] px-3 py-2.5 text-xs text-[var(--fg-muted)]">
-        <BiEnvelope className="text-base text-[var(--primary)] shrink-0 mt-0.5" />
-        <span>
-          Enter the 6-digit verification code sent to{' '}
-          <span className="font-medium text-[var(--fg)]">{email || 'your email'}</span>.
-        </span>
+        {channel === 'sms' ? (
+          <>
+            <BiMobileAlt className="text-base text-[var(--primary)] shrink-0 mt-0.5" />
+            <span>
+              Enter the 6-digit verification code sent via SMS to{' '}
+              <span className="font-medium text-[var(--fg)] font-mono">{maskedPhone || 'your phone'}</span>.
+            </span>
+          </>
+        ) : (
+          <>
+            <BiEnvelope className="text-base text-[var(--primary)] shrink-0 mt-0.5" />
+            <span>
+              Enter the 6-digit verification code sent to{' '}
+              <span className="font-medium text-[var(--fg)]">{email || 'your email'}</span>.
+            </span>
+          </>
+        )}
       </div>
 
       {error ? <div className="panel-alert-error">{error}</div> : null}

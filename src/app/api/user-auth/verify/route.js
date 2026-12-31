@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import {
   createAndSendEmailVerificationCode,
+  createAndSendSmsVerificationCode,
   createUserSession,
   hashUserToken,
   isSafeRedirectPath,
   logUserLogin,
+  maskPhone,
   safeCompareHex,
   syncCustomerByPhone,
 } from '@/lib/middlewares/user';
@@ -65,11 +67,11 @@ export async function POST(request) {
     }
 
     const verRes = await query(
-      `SELECT id, code, attempts, max_attempts, expires_at
+      `SELECT id, purpose, method, target, code, attempts, max_attempts, expires_at
        FROM user_two_factor_verifications
        WHERE user_id = $1
-         AND purpose = 'email_verification'
-         AND method = 'email'
+         AND purpose IN ('email_verification', 'phone_verification')
+         AND method IN ('email', 'sms')
          AND consumed_at IS NULL
        ORDER BY created_at DESC
        LIMIT 1`,
@@ -124,10 +126,11 @@ export async function POST(request) {
          WHERE id = $1`,
         [record.id]
       );
+      const verifiedCol = record.method === 'sms' ? 'phone_verified_at' : 'email_verified_at';
       const uRes = await client.query(
         `UPDATE users
          SET is_verified = TRUE,
-             email_verified_at = COALESCE(email_verified_at, NOW()),
+             ${verifiedCol} = COALESCE(${verifiedCol}, NOW()),
              is_active = TRUE,
              last_login_at = NOW(),
              last_login_ip = $2,
@@ -182,7 +185,7 @@ export async function PUT(request) {
 
     const email = parsed.data.email.toLowerCase();
     const userRes = await query(
-      `SELECT id, full_name, email, is_verified
+      `SELECT id, full_name, email, phone, is_verified
        FROM users
        WHERE LOWER(email) = $1 AND deleted_at IS NULL
        LIMIT 1`,
@@ -207,29 +210,52 @@ export async function PUT(request) {
       );
     }
 
-    const mailStatus = await createAndSendEmailVerificationCode({
-      userId: user.id,
-      email: user.email,
-      fullName: user.full_name,
-      request,
-      respectCooldown: true,
-    });
+    // Preserve the same verification channel (SMS if phone verification was initiated, otherwise email)
+    const lastVerRes = await query(
+      `SELECT method FROM user_two_factor_verifications
+       WHERE user_id = $1 AND purpose IN ('phone_verification', 'email_verification')
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.id]
+    );
+    const useSms = lastVerRes.rows[0]?.method === 'sms' && Boolean(user.phone);
+    const otpStatus = useSms
+      ? await createAndSendSmsVerificationCode({
+          userId: user.id,
+          phone: user.phone,
+          fullName: user.full_name,
+          request,
+          respectCooldown: true,
+        })
+      : await createAndSendEmailVerificationCode({
+          userId: user.id,
+          email: user.email,
+          fullName: user.full_name,
+          request,
+          respectCooldown: true,
+        });
 
-    if (mailStatus.cooldown) {
+    if (otpStatus.cooldown) {
       return NextResponse.json(
         {
           ok: false,
-          retryAfterSeconds: mailStatus.retryAfterSeconds,
-          error: `Please wait ${mailStatus.retryAfterSeconds}s before requesting another code.`,
+          channel: useSms ? 'sms' : 'email',
+          retryAfterSeconds: otpStatus.retryAfterSeconds,
+          error: `Please wait ${otpStatus.retryAfterSeconds}s before requesting another code.`,
         },
         { status: 429 }
       );
     }
 
+    const maskedPhone = useSms ? maskPhone(user.phone) : null;
     return NextResponse.json({
       ok: true,
-      mailConfigured: mailStatus.mailConfigured,
-      message: 'A new verification code has been sent to your email.',
+      channel: useSms ? 'sms' : 'email',
+      phone: maskedPhone,
+      mailConfigured: !useSms ? Boolean(otpStatus.mailConfigured) : undefined,
+      smsConfigured: useSms ? Boolean(otpStatus.configured) : undefined,
+      message: useSms
+        ? `A new verification code has been sent via SMS to ${maskedPhone}.`
+        : 'A new verification code has been sent to your email.',
     });
   } catch (err) {
     console.error('[user-auth/verify:PUT]', err.message);

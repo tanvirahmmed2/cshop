@@ -48,7 +48,18 @@ export async function GET(request) {
     }
     if (category) {
       params.push(category);
-      clauses.push(`c.slug = $${params.length}`);
+      clauses.push(
+        `p.category_id IN (
+          WITH RECURSIVE cat_tree AS (
+            SELECT id FROM categories WHERE slug = $${params.length} AND deleted_at IS NULL AND is_active = TRUE
+            UNION ALL
+            SELECT c2.id FROM categories c2
+            INNER JOIN cat_tree ct ON c2.parent_id = ct.id
+            WHERE c2.deleted_at IS NULL AND c2.is_active = TRUE
+          )
+          SELECT id FROM cat_tree
+        )`
+      );
     }
     if (brand) {
       params.push(brand);

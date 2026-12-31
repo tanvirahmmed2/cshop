@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { query, withTransaction } from '@/lib/database/db';
 import {
   createAndSendEmailVerificationCode,
+  createAndSendSmsVerificationCode,
   hashUserPassword,
   isSafeRedirectPath,
+  maskPhone,
   normalizePhone,
   syncCustomerByPhone,
 } from '@/lib/middlewares/user';
@@ -75,6 +77,17 @@ export async function POST(request) {
       );
     }
 
+    // Check BEFORE syncCustomerByPhone creates a new customer record
+    const existingCustRes = await query(
+      `SELECT id
+       FROM customers
+       WHERE phone = $1
+          OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g'), 11) = $1
+       LIMIT 1`,
+      [phone]
+    );
+    const hadExistingCustomer = Boolean(existingCustRes.rows[0]);
+
     const passwordHash = await hashUserPassword(parsed.data.password);
 
     const { user, linkedCustomer } = await withTransaction(async (client) => {
@@ -94,26 +107,41 @@ export async function POST(request) {
       return { user: createdUser, linkedCustomer: matchedCustomer };
     });
 
-    const mailStatus = await createAndSendEmailVerificationCode({
-      userId: user.id,
-      email: user.email,
-      fullName: user.full_name,
-      request,
-    });
+    // If a customer already existed with this phone number, send OTP via SMS; otherwise via email
+    const otpStatus = hadExistingCustomer
+      ? await createAndSendSmsVerificationCode({
+          userId: user.id,
+          phone: user.phone,
+          fullName: user.full_name,
+          request,
+        })
+      : await createAndSendEmailVerificationCode({
+          userId: user.id,
+          email: user.email,
+          fullName: user.full_name,
+          request,
+        });
 
+    const channel = hadExistingCustomer ? 'sms' : 'email';
+    const maskedPhone = maskPhone(user.phone);
     const safeNext = isSafeRedirectPath(parsed.data.next);
-    const verifyParams = new URLSearchParams({ email: user.email });
+    const verifyParams = new URLSearchParams({ email: user.email, channel });
+    if (channel === 'sms' && maskedPhone) verifyParams.set('phone', maskedPhone);
     if (safeNext) verifyParams.set('next', safeNext);
 
     return NextResponse.json(
       {
         ok: true,
         requiresVerification: true,
-        mailConfigured: mailStatus.mailConfigured,
+        channel,
+        phone: channel === 'sms' ? maskedPhone : null,
+        mailConfigured: channel === 'email' ? Boolean(otpStatus.mailConfigured) : undefined,
+        smsConfigured: channel === 'sms' ? Boolean(otpStatus.configured) : undefined,
         redirectTo: `/verify?${verifyParams.toString()}`,
-        message: mailStatus.mailConfigured
-          ? 'Verification code sent to your email.'
-          : 'Account created. Enter the verification code sent to your email.',
+        message:
+          channel === 'sms'
+            ? `Verification code sent via SMS to ${maskedPhone}.`
+            : 'Verification code sent to your email.',
         data: {
           ...user,
           panel: 'user',

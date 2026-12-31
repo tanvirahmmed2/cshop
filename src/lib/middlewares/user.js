@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/database/db';
 import { sendMail } from '@/lib/database/mailer';
+import { sendSms } from '@/lib/database/smsSender';
 import { SESSION_DAYS, USER_SESSION_COOKIE } from '@/lib/database/secret';
 import { normalizePhone } from '@/lib/phone';
 
@@ -57,6 +58,97 @@ export function getUserRequestMeta(request) {
   return { ip: ip || null, userAgent };
 }
 
+export function maskPhone(phone) {
+  const digits = normalizePhone(phone) || '';
+  if (digits.length < 4) return digits;
+  return `${'*'.repeat(Math.max(0, digits.length - 4))}${digits.slice(-4)}`;
+}
+
+export async function createAndSendSmsVerificationCode({
+  userId,
+  phone,
+  fullName,
+  request = null,
+  respectCooldown = false,
+}) {
+  const normPhone = normalizePhone(phone);
+  if (!normPhone) {
+    throw new Error('A valid phone number is required for SMS verification.');
+  }
+
+  if (respectCooldown) {
+    const recent = await query(
+      `SELECT created_at
+       FROM user_two_factor_verifications
+       WHERE user_id = $1
+         AND purpose IN ('phone_verification', 'email_verification')
+         AND consumed_at IS NULL
+         AND created_at > NOW() - ($2::int * INTERVAL '1 second')
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [userId, OTP_RESEND_COOLDOWN_SECONDS]
+    );
+    if (recent.rows[0]) {
+      const elapsedSec = Math.floor((Date.now() - new Date(recent.rows[0].created_at).getTime()) / 1000);
+      return {
+        sent: false,
+        cooldown: true,
+        channel: 'sms',
+        retryAfterSeconds: Math.max(1, OTP_RESEND_COOLDOWN_SECONDS - elapsedSec),
+      };
+    }
+  }
+
+  await query(
+    `UPDATE user_two_factor_verifications
+     SET consumed_at = NOW()
+     WHERE user_id = $1
+       AND purpose IN ('phone_verification', 'email_verification')
+       AND consumed_at IS NULL`,
+    [userId]
+  );
+
+  const otp = generateOtpCode();
+  const otpHash = hashUserToken(otp);
+  const { ip, userAgent } = request ? getUserRequestMeta(request) : { ip: null, userAgent: null };
+
+  await query(
+    `INSERT INTO user_two_factor_verifications
+       (user_id, purpose, method, code, target, max_attempts, expires_at, ip_address, user_agent)
+     VALUES ($1, 'phone_verification', 'sms', $2, $3, 5, NOW() + ($4::int * INTERVAL '1 minute'), $5, $6)`,
+    [userId, otpHash, normPhone, OTP_EXPIRY_MINUTES, ip, userAgent]
+  );
+
+  const greetingName = fullName || 'Customer';
+  const message = `Hi ${greetingName}, your verification code is ${otp}. It expires in ${OTP_EXPIRY_MINUTES} minutes.`;
+
+  const smsRes = await sendSms({
+    phone: normPhone,
+    message,
+    purpose: 'phone_verification',
+    clientRef: `verify-${userId.slice(0, 8)}-${Date.now()}`,
+  }).catch((err) => {
+    console.error('[user-auth:send-otp-sms]', err?.message || err);
+    return { sent: false, fallback: true, error: err?.message || 'SMS delivery failed.' };
+  });
+
+  if (smsRes?.fallback) {
+    console.info('[user-auth:sms-otp-dev-fallback]', {
+      phone: normPhone,
+      otp,
+      reason: smsRes.error || 'ZendSMS not configured',
+    });
+  }
+
+  return {
+    sent: true,
+    cooldown: false,
+    channel: 'sms',
+    configured: !smsRes?.fallback,
+    messageId: smsRes?.messageId || smsRes?.providerId || null,
+  };
+}
+
 export async function createAndSendEmailVerificationCode({
   userId,
   email,
@@ -69,8 +161,7 @@ export async function createAndSendEmailVerificationCode({
       `SELECT created_at
        FROM user_two_factor_verifications
        WHERE user_id = $1
-         AND purpose = 'email_verification'
-         AND method = 'email'
+         AND purpose IN ('email_verification', 'phone_verification')
          AND consumed_at IS NULL
          AND created_at > NOW() - ($2::int * INTERVAL '1 second')
        ORDER BY created_at DESC
@@ -82,6 +173,7 @@ export async function createAndSendEmailVerificationCode({
       return {
         sent: false,
         cooldown: true,
+        channel: 'email',
         retryAfterSeconds: Math.max(1, OTP_RESEND_COOLDOWN_SECONDS - elapsedSec),
       };
     }
@@ -91,8 +183,7 @@ export async function createAndSendEmailVerificationCode({
     `UPDATE user_two_factor_verifications
      SET consumed_at = NOW()
      WHERE user_id = $1
-       AND purpose = 'email_verification'
-       AND method = 'email'
+       AND purpose IN ('email_verification', 'phone_verification')
        AND consumed_at IS NULL`,
     [userId]
   );

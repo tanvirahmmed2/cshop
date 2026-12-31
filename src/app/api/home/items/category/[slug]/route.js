@@ -34,16 +34,34 @@ export async function GET(request, { params }) {
     const orderBy = SORT_MAP[sortKey] || SORT_MAP.featured;
 
     const countRes = await query(
-      `SELECT COUNT(*)::int AS total
+      `WITH RECURSIVE cat_tree AS (
+         SELECT id FROM categories WHERE id = $1 AND deleted_at IS NULL
+         UNION ALL
+         SELECT c.id FROM categories c
+         INNER JOIN cat_tree ct ON c.parent_id = ct.id
+         WHERE c.deleted_at IS NULL AND c.is_active = TRUE
+       )
+       SELECT COUNT(*)::int AS total
        FROM products p
-       WHERE p.category_id = $1 AND p.deleted_at IS NULL AND p.status = 'active' AND p.is_online_visible = TRUE`,
+       WHERE p.category_id IN (SELECT id FROM cat_tree)
+         AND p.deleted_at IS NULL
+         AND p.status = 'active'
+         AND p.is_online_visible = TRUE`,
       [category.id]
     );
     const total = countRes.rows[0]?.total || 0;
 
     const itemsRes = await query(
-      `SELECT p.id, p.name, p.slug, p.features, p.is_featured,
-              $2::text AS category_name,
+      `WITH RECURSIVE cat_tree AS (
+         SELECT id FROM categories WHERE id = $1 AND deleted_at IS NULL
+         UNION ALL
+         SELECT c.id FROM categories c
+         INNER JOIN cat_tree ct ON c.parent_id = ct.id
+         WHERE c.deleted_at IS NULL AND c.is_active = TRUE
+       )
+       SELECT p.id, p.name, p.slug, p.features, p.is_featured,
+              COALESCE(pc.name, '') AS category_name,
+              COALESCE(pc.slug, '') AS category_slug,
               def_v.id AS default_variant_id,
               (SELECT COUNT(*)::int FROM product_variants pv_c WHERE pv_c.product_id = p.id AND pv_c.deleted_at IS NULL AND pv_c.is_active = TRUE) AS variant_count,
               COALESCE(def_v.final_price, 0)::numeric AS price,
@@ -54,6 +72,7 @@ export async function GET(request, { params }) {
               COALESCE(stk.available_stock, 0)::int AS available_stock,
               prim_img.image_url
        FROM products p
+       LEFT JOIN categories pc ON pc.id = p.category_id
        LEFT JOIN LATERAL (
          SELECT pv.id, pv.selling_price, pv.discount, pv.discount_type,
                 ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
@@ -72,10 +91,13 @@ export async function GET(request, { params }) {
          SELECT img.image_url FROM product_variant_images img WHERE img.product_id = p.id
          ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1
        ) prim_img ON TRUE
-       WHERE p.category_id = $1 AND p.deleted_at IS NULL AND p.status = 'active' AND p.is_online_visible = TRUE
+       WHERE p.category_id IN (SELECT id FROM cat_tree)
+         AND p.deleted_at IS NULL
+         AND p.status = 'active'
+         AND p.is_online_visible = TRUE
        ORDER BY ${orderBy}
-       LIMIT $3 OFFSET $4`,
-      [category.id, category.name, limit, offset]
+       LIMIT $2 OFFSET $3`,
+      [category.id, limit, offset]
     );
 
     const totalPages = Math.max(Math.ceil(total / limit), 1);
