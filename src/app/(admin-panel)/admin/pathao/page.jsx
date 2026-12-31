@@ -81,6 +81,7 @@ export default function AdminPathaoPage() {
         <div className="flex flex-wrap gap-2">
           <Link href="/admin/parcel-sale" className="magic-btn-primary text-xs">+ New Parcel Sale</Link>
           <button type="button" onClick={load} className="magic-btn-secondary text-xs cursor-pointer">Refresh</button>
+
         </div>
       </div>
 
@@ -149,6 +150,7 @@ export default function AdminPathaoPage() {
           <thead>
             <tr>
               <th>Order #</th>
+              <th>Branch</th>
               <th>Customer</th>
               <th>Consignment / Tracking</th>
               <th>Courier Status</th>
@@ -165,6 +167,7 @@ export default function AdminPathaoPage() {
             ) : rows.map((o) => (
               <tr key={o.id}>
                 <td><Link href={`/admin/orders/${o.id}`} className="font-mono text-xs text-[var(--primary)] hover:underline">{o.order_number}</Link></td>
+                <td className="text-xs">{o.branch_name || '—'}</td>
                 <td className="text-xs"><p className="font-medium">{o.customer_name_snapshot || '—'}</p><p className="text-[var(--fg-muted)]">{o.customer_phone_snapshot || ''}</p></td>
                 <td className="font-mono text-xs"><p>{o.courier_consignment_id || '—'}</p><p className="text-[var(--fg-muted)]">{o.courier_tracking_code || ''}</p></td>
                 <td><span className="panel-badge">{o.courier_status || o.status_name || '—'}</span></td>

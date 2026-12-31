@@ -17,6 +17,7 @@ export async function POST(request) {
     // Always re-verify with PayStation server-to-server (never trust raw webhook payload alone)
     const verification = await verifyPayStationTransaction({ invoiceNumber });
     let changedVariants = [];
+    let branchId = null;
     let notifyPhone = null;
     let notifyOrderNumber = '';
     let notifyTotal = 0;
@@ -28,6 +29,7 @@ export async function POST(request) {
       );
       const order = oRes.rows[0];
       if (!order) return { found: false };
+      branchId = order.branch_id;
 
       // Idempotency guard against webhook replays
       if (order.payment_status === 'paid' && order.stock_state === 'deducted') {
@@ -83,7 +85,7 @@ export async function POST(request) {
     });
 
     if (changedVariants.length > 0) {
-      await syncStockAndPurgeCarts(changedVariants, 'paystation:webhook');
+      await syncStockAndPurgeCarts(changedVariants, branchId, 'paystation:webhook');
     }
 
     if (outcome?.status === 'confirmed' && notifyPhone && !/^0+$/.test(notifyPhone) && notifyPhone.length >= 10) {

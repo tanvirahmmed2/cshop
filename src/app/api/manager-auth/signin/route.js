@@ -52,6 +52,10 @@ export async function POST(request) {
       await logManagerLogin({ accountId: account.id, identifier, status: 'blocked', failureReason: 'Account inactive', request });
       return NextResponse.json({ ok: false, error: 'Account is inactive or suspended.' }, { status: 403 });
     }
+    if (!account.branch_id) {
+      await logManagerLogin({ accountId: account.id, identifier, status: 'blocked', failureReason: 'No branch assigned', request });
+      return NextResponse.json({ ok: false, error: 'No branch is assigned to this manager account. Contact admin.' }, { status: 403 });
+    }
     if (account.is_locked && account.locked_until && new Date(account.locked_until) > new Date()) {
       await logManagerLogin({ accountId: account.id, identifier, status: 'blocked', failureReason: 'Account locked', request });
       return NextResponse.json({ ok: false, error: 'Account temporarily locked. Try again later.' }, { status: 423 });
@@ -84,6 +88,7 @@ export async function POST(request) {
         phone: account.phone,
         username: account.username,
         panel: 'manager',
+        branch_id: account.branch_id || null,
         permissions,
         session_expires_at: expiresAt,
       },

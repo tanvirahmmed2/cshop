@@ -13,12 +13,15 @@ export async function GET() {
   try {
     const auth = await requireManagerPermission('tickets.manage');
     if (!auth.ok) return auth.response;
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const res = await query(
-      `SELECT t.id, t.ticket_number, t.user_id, u.full_name AS user_name, t.category, t.subject,
+      `SELECT t.id, t.ticket_number, t.branch_id, t.user_id, u.full_name AS user_name, t.category, t.subject,
               t.priority, t.status, t.response, t.responded_at, t.created_at
        FROM tickets t LEFT JOIN users u ON u.id = t.user_id
-       WHERE t.deleted_at IS NULL
-       ORDER BY t.created_at DESC LIMIT 100`
+       WHERE t.deleted_at IS NULL AND (t.branch_id = $1 OR t.branch_id IS NULL)
+       ORDER BY t.created_at DESC LIMIT 100`,
+      [branchId]
     );
     return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
@@ -31,6 +34,8 @@ export async function PATCH(request) {
   try {
     const auth = await requireManagerPermission('tickets.manage');
     if (!auth.ok) return auth.response;
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const body = await request.json().catch(() => null);
     const parsed = replySchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
@@ -38,8 +43,8 @@ export async function PATCH(request) {
     const updated = await withTransaction(async (client) => {
       const tRes = await client.query(
         `UPDATE tickets SET response = $1, status = $2, responded_by = $3, responded_by_type = 'manager', responded_at = NOW(), updated_at = NOW()
-         WHERE id = $4 AND deleted_at IS NULL RETURNING id, ticket_number, status, response, responded_at`,
-        [d.response, d.status, auth.manager.id, d.id]
+         WHERE id = $4 AND deleted_at IS NULL AND (branch_id = $5 OR branch_id IS NULL) RETURNING id, ticket_number, status, response, responded_at`,
+        [d.response, d.status, auth.manager.id, d.id, branchId]
       );
       if (!tRes.rows[0]) return null;
       await client.query(`INSERT INTO ticket_messages (ticket_id, sender_type, sender_id, message) VALUES ($1,'manager',$2,$3)`, [d.id, auth.manager.id, d.response]);

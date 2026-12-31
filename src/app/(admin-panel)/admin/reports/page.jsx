@@ -15,7 +15,7 @@ export default function AdminReportsPage() {
   }, []);
 
   const links = [
-    { href: '/admin/reports/sales', label: 'Sales Report', desc: 'Revenue, paid & due breakdown across orders.' },
+    { href: '/admin/reports/sales', label: 'Sales Report', desc: 'Revenue, paid & due breakdown by branch.' },
     { href: '/admin/reports/stocks', label: 'Stocks Report', desc: 'Variant quantities, low-stock alerts & inventory value.' },
     { href: '/admin/reports/payments', label: 'Payments Report', desc: 'Inflow & outflow ledger across payment methods.' },
     { href: '/admin/reports/expenses', label: 'Expenses Report', desc: 'Operational and purchase expenses.' },

@@ -113,7 +113,7 @@ export default function ManagerWhatsappChatsPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">WhatsApp Chats</h1>
-          <p className="panel-subtitle">WhatsApp Business conversations.</p>
+          <p className="panel-subtitle">Branch WhatsApp Business conversations.</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="panel-badge">{configured ? 'Token connected' : 'Token missing'}</span>

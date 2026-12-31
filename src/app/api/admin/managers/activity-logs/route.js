@@ -7,8 +7,8 @@ export async function GET() {
     const auth = await requireAdminPermission('logs.view');
     if (!auth.ok) return auth.response;
     const res = await query(
-      `SELECT l.id, l.manager_id, l.actor_name, l.module, l.action, l.description, l.ip_address::text AS ip_address, l.created_at
-       FROM manager_activity_logs l
+      `SELECT l.id, l.manager_id, l.actor_name, b.name AS branch_name, l.module, l.action, l.description, l.ip_address::text AS ip_address, l.created_at
+       FROM manager_activity_logs l LEFT JOIN branches b ON b.id = l.branch_id
        ORDER BY l.created_at DESC LIMIT 100`
     );
     return NextResponse.json({ ok: true, data: res.rows });

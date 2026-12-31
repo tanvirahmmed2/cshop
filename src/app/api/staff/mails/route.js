@@ -8,9 +8,9 @@ export async function GET() {
     if (!auth.ok) return auth.response;
     const res = await query(
       `SELECT id, direction, from_email, to_emails, subject, status, is_read, sent_at, created_at
-       FROM mails WHERE deleted_at IS NULL AND ((sent_by = $1 AND sent_by_type = 'staff') OR direction = 'internal')
+       FROM mails WHERE deleted_at IS NULL AND ((sent_by = $1 AND sent_by_type = 'staff') OR (branch_id = $2 AND direction = 'internal'))
        ORDER BY created_at DESC LIMIT 100`,
-      [auth.staff.id]
+      [auth.staff.id, auth.staff.branch_id || null]
     );
     return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {

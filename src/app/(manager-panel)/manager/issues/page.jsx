@@ -19,7 +19,7 @@ export default function ManagerIssuesPage() {
   }
   return (
     <div className="space-y-5 w-full">
-      <h1 className="panel-title">Issues</h1>
+      <h1 className="panel-title">Branch Issues</h1>
       <div className="space-y-3">{rows.map((i) => (
         <div key={i.id} className="magic-card p-4 space-y-2">
           <div className="flex justify-between"><h3 className="font-medium">{i.title}</h3><span className="capitalize">{i.status}</span></div>

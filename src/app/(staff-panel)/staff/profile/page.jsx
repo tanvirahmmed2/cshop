@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 export default function StaffProfilePage() {
-  const [form, setForm] = useState({ full_name: '', email: '', phone: '', role_name: '', designation: '' });
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', branch_name: '', role_name: '', designation: '' });
   const [perms, setPerms] = useState([]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -12,7 +12,7 @@ export default function StaffProfilePage() {
   useEffect(() => {
     fetch('/api/staff/profile').then((r) => r.json()).then((j) => {
       if (j?.ok && j.data) {
-        setForm({ full_name: j.data.full_name || '', email: j.data.email || '', phone: j.data.phone || '', role_name: j.data.role_name || '', designation: j.data.designation || '' });
+        setForm({ full_name: j.data.full_name || '', email: j.data.email || '', phone: j.data.phone || '', branch_name: j.data.branch_name || '', role_name: j.data.role_name || '', designation: j.data.designation || '' });
         setPerms(j.meta?.permissions || []);
       }
     });
@@ -32,7 +32,7 @@ export default function StaffProfilePage() {
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
           <h1 className="panel-title">My Profile</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Role: {form.role_name || 'Staff'}</p>
+          <p className="text-sm text-[var(--fg-muted)]">Branch: <strong>{form.branch_name || 'Unassigned'}</strong> · Role: {form.role_name || 'Staff'}</p>
         </div>
         <Link href="/staff/profile/security" className="magic-btn-secondary">Security & Password</Link>
       </div>

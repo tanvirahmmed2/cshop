@@ -8,9 +8,9 @@ export async function GET() {
     if (!auth.ok) return auth.response;
     const res = await query(
       `SELECT id, owner_id, owner_type, device_name, device_type, browser, os, last_ip::text AS last_ip, is_trusted, is_blocked, last_seen_at
-       FROM devices WHERE owner_id = $1 AND owner_type = 'manager'
+       FROM devices WHERE (owner_id = $1 AND owner_type = 'manager') OR (branch_id = $2)
        ORDER BY last_seen_at DESC LIMIT 100`,
-      [auth.manager.id]
+      [auth.manager.id, auth.manager.branch_id || null]
     );
     return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {

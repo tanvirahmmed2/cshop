@@ -24,6 +24,7 @@ function formatMoney(val) {
 
 export function buildPurchaseSlipHtml(purchase, { title = 'Purchase Slip', signLabel = 'Authorized By', shop: shopOverride = null } = {}) {
   const shop = { ...DEFAULT_SHOP, ...(shopOverride || {}) };
+  const branchName = purchase?.branch_name || 'Main Headquarters';
 
   const items = Array.isArray(purchase?.items) ? purchase.items : [];
   const rows = items.map((it, idx) => {
@@ -55,6 +56,7 @@ export function buildPurchaseSlipHtml(purchase, { title = 'Purchase Slip', signL
   .shop-name { font-size: 22px; font-weight: 700; margin: 0; color: #1F6E43; }
   .title { font-size: 16px; font-weight: 600; margin: 0; }
   .muted { color: #555; font-size: 11px; margin: 2px 0; }
+  .branch-name { font-size: 12px; font-weight: 600; color: #111; margin: 4px 0 0; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
   .box { border: 1px solid #e5e5e5; border-radius: 4px; padding: 10px 12px; }
   .box h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #666; }
@@ -76,6 +78,7 @@ export function buildPurchaseSlipHtml(purchase, { title = 'Purchase Slip', signL
         <p class="shop-name">${escapeHtml(shop.name)}</p>
         ${shop.address ? `<p class="muted">${escapeHtml(shop.address)}</p>` : ''}
         <p class="muted">${[shop.phone ? `Phone: ${escapeHtml(shop.phone)}` : '', shop.email ? `Email: ${escapeHtml(shop.email)}` : ''].filter(Boolean).join(' • ')}</p>
+        <p class="branch-name">${escapeHtml(branchName)}</p>
       </div>
       <div style="text-align:right">
         <p class="title">${escapeHtml(title)}</p>

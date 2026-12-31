@@ -2,80 +2,75 @@
 import { Suspense, use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-
 function ManagerDetailInner({ params }) {
-  const { id } = use(params);
-  const router = useRouter();
-  const [item, setItem] = useState(null);
-  const [roles, setRoles] = useState([]);
-  const [form, setForm] = useState({ role_id: '', full_name: '', phone: '', designation: '', salary: 0, status: 'active', is_active: true, is_locked: false });
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    const res = await fetch(`/api/admin/managers/${id}`);
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.ok) {
-      setError(json.error || 'Manager not found.');
-      return;
+    const { id } = use(params);
+    const router = useRouter();
+    const [item, setItem] = useState(null);
+    const [branches, setBranches] = useState([]);
+    const [roles, setRoles] = useState([]);
+    const [form, setForm] = useState({ branch_id: '', role_id: '', full_name: '', phone: '', designation: '', salary: 0, status: 'active', is_active: true, is_locked: false });
+    const [notice, setNotice] = useState('');
+    const [error, setError] = useState('');
+    const load = useCallback(async () => {
+        const res = await fetch(`/api/admin/managers/${id}`);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) {
+            setError(json.error || 'Manager not found.');
+            return;
+        }
+        const d = json.data;
+        setItem(d);
+        setBranches(json.meta?.branches || []);
+        setRoles(json.meta?.roles || []);
+        setForm({ branch_id: d.branch_id || '', role_id: d.role_id || '', full_name: d.full_name || '', phone: d.phone || '', designation: d.designation || '', salary: Number(d.salary || 0), status: d.status || 'active', is_active: Boolean(d.is_active), is_locked: Boolean(d.is_locked) });
+    }, [id]);
+    useEffect(() => { load(); }, [load]);
+    async function onSave(e) {
+        e.preventDefault();
+        setNotice('');
+        setError('');
+        const res = await fetch(`/api/admin/managers/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) {
+            setError(json.error || 'Update failed.');
+            return;
+        }
+        setNotice('Manager updated.');
+        load();
     }
-    const d = json.data;
-    setItem(d);
-    setRoles(json.meta?.roles || []);
-    setForm({ role_id: d.role_id || '', full_name: d.full_name || '', phone: d.phone || '', designation: d.designation || '', salary: Number(d.salary || 0), status: d.status || 'active', is_active: Boolean(d.is_active), is_locked: Boolean(d.is_locked) });
-  }, [id]);
-
-  useEffect(() => { load(); }, [load]);
-
-  async function onSave(e) {
-    e.preventDefault();
-    setNotice('');
-    setError('');
-    const res = await fetch(`/api/admin/managers/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.ok) {
-      setError(json.error || 'Update failed.');
-      return;
+    async function onDelete() {
+        await fetch(`/api/admin/managers/${id}`, { method: 'DELETE' });
+        router.push('/admin/managers');
     }
-    setNotice('Manager updated.');
-    load();
-  }
-
-  async function onDelete() {
-    await fetch(`/api/admin/managers/${id}`, { method: 'DELETE' });
-    router.push('/admin/managers');
-  }
-
-  if (error && !item) return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
-  if (!item) return <div className="py-10 text-center"><span className="loader loader-sm" /></div>;
-
-  return (
-    <div className="w-full space-y-5">
+    if (error && !item)
+        return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">{error}</div>;
+    if (!item)
+        return <div className="py-10 text-center"><span className="loader loader-sm"/></div>;
+    return (<div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="panel-title">{item.full_name}</h1><p className="text-sm text-[var(--fg-muted)]">{item.email}</p></div>
+        <div><h1 className="panel-title">{item.full_name}</h1><p className="text-sm text-[var(--fg-muted)]">{item.email} · {item.branch_name}</p></div>
         <div className="flex gap-2"><Link href="/admin/managers" className="magic-btn-secondary">Back</Link><button type="button" onClick={onDelete} className="magic-btn-secondary text-rose-600 cursor-pointer">Delete</button></div>
       </div>
       {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
       <form onSubmit={onSave} className="magic-card p-6 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div><label className="panel-label">Full Name</label><input className="input-style min-w-0" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} required /></div>
-          <div><label className="panel-label">Phone</label><input className="input-style min-w-0" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+          <div><label className="panel-label">Full Name</label><input className="input-style min-w-0" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} required/></div>
+          <div><label className="panel-label">Phone</label><input className="input-style min-w-0" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })}/></div>
+          <div><label className="panel-label">Branch</label><select className="input-style min-w-0" value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
           <div><label className="panel-label">Role</label><select className="input-style min-w-0" value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
-          <div><label className="panel-label">Designation</label><input className="input-style min-w-0" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></div>
-          <div><label className="panel-label">Salary</label><input type="number" step="0.01" className="input-style min-w-0" value={form.salary} onChange={(e) => setForm({ ...form, salary: Number(e.target.value) })} /></div>
+          <div><label className="panel-label">Designation</label><input className="input-style min-w-0" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })}/></div>
+          <div><label className="panel-label">Salary</label><input type="number" step="0.01" className="input-style min-w-0" value={form.salary} onChange={(e) => setForm({ ...form, salary: Number(e.target.value) })}/></div>
           <div><label className="panel-label">Status</label><select className="input-style min-w-0" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">active</option><option value="inactive">inactive</option><option value="suspended">suspended</option><option value="terminated">terminated</option></select></div>
         </div>
         <div className="flex gap-6 text-sm">
-          <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Active</label>
-          <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_locked} onChange={(e) => setForm({ ...form, is_locked: e.target.checked })} /> Locked</label>
+          <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })}/> Active</label>
+          <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_locked} onChange={(e) => setForm({ ...form, is_locked: e.target.checked })}/> Locked</label>
         </div>
         <button type="submit" className="magic-btn-primary cursor-pointer">Save Changes</button>
       </form>
-    </div>
-  );
+    </div>);
 }
-
 export default function ManagerDetailPage({ params }) {
-  return <Suspense fallback={<div className="py-10 text-center"><span className="loader loader-sm" /></div>}><ManagerDetailInner params={params} /></Suspense>;
+    return <Suspense fallback={<div className="py-10 text-center"><span className="loader loader-sm"/></div>}><ManagerDetailInner params={params}/></Suspense>;
 }

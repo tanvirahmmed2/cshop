@@ -7,8 +7,8 @@ export async function GET() {
     const auth = await requireAdminPermission('reports.view');
     if (!auth.ok) return auth.response;
     const res = await query(
-      `SELECT e.id, e.expense_number, e.category, e.title, e.amount, e.paid_amount, e.expense_date, e.status, e.created_at
-       FROM expenses e
+      `SELECT e.id, e.expense_number, b.name AS branch_name, e.category, e.title, e.amount, e.paid_amount, e.expense_date, e.status, e.created_at
+       FROM expenses e LEFT JOIN branches b ON b.id = e.branch_id
        WHERE e.deleted_at IS NULL ORDER BY e.expense_date DESC LIMIT 100`
     );
     const total = res.rows.reduce((sum, r) => sum + Number(r.amount || 0), 0);

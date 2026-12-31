@@ -188,7 +188,7 @@ export default function StaffExchangesPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Exchanges</h1>
-          <p className="panel-subtitle">Replace order items with available stock (max {maxDays} day window).</p>
+          <p className="panel-subtitle">Replace branch order items with available stock (max {maxDays} day window).</p>
         </div>
         <button
           type="button"

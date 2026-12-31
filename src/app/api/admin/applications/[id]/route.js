@@ -14,10 +14,10 @@ export async function GET(_request, { params }) {
     if (!auth.ok) return auth.response;
     const { id } = await params;
     const res = await query(
-      `SELECT a.id, a.application_number, a.applicant_type, a.applicant_id,
+      `SELECT a.id, a.application_number, a.branch_id, b.name AS branch_name, a.applicant_type, a.applicant_id,
               a.applicant_name, a.applicant_email, a.applicant_phone, a.application_type, a.subject, a.description,
               a.start_date, a.end_date, a.attachments, a.status, a.reviewed_by, a.reviewed_at, a.review_note, a.created_at
-       FROM applications a
+       FROM applications a LEFT JOIN branches b ON b.id = a.branch_id
        WHERE a.id = $1 AND a.deleted_at IS NULL LIMIT 1`,
       [id]
     );

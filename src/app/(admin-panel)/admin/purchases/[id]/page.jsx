@@ -54,7 +54,7 @@ function PurchaseDetailInner({ params }) {
         <div>
           <h1 className="panel-title">Purchase {purchase.purchase_number}</h1>
           <p className="panel-subtitle">
-            {purchase.purchase_date ? String(purchase.purchase_date).slice(0, 10) : '—'}
+            {purchase.branch_name || '—'} · {purchase.purchase_date ? String(purchase.purchase_date).slice(0, 10) : '—'}
             {purchase.reference_no ? ` · Ref: ${purchase.reference_no}` : ''}
           </p>
         </div>

@@ -5,8 +5,8 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 ## Summary
 | Panel | App Folder | DB Modules (Active / Total) | Page Routes | API Routes | Components |
 | :--- | :--- | :--- | ---: | ---: | ---: |
-| Admin | `src/app/(admin-panel)/admin` | 84 / 85 | 119 | 112 | 23 |
-| Manager | `src/app/(manager-panel)/manager` | 57 / 58 | 72 | 78 | 10 |
+| Admin | `src/app/(admin-panel)/admin` | 86 / 87 | 122 | 115 | 24 |
+| Manager | `src/app/(manager-panel)/manager` | 57 / 58 | 72 | 78 | 11 |
 | Staff | `src/app/(staff-panel)/staff` | 50 / 52 | 65 | 71 | 9 |
 | User | `src/app/(user-panel)` | N/A | 14 | 14 | 9 |
 
@@ -15,8 +15,8 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 - **App folder:** `src/app/(admin-panel)/admin`
 - **API folder:** `src/app/api/admin`
 - **Components folder:** `src/components/admin`
-- **Registered DB modules (`admin_modules`):** 85 total (84 active, 1 inactive)
-- **Page routes:** 119 | **Subfolders:** 118 | **API routes:** 112 | **Component files:** 23
+- **Registered DB modules (`admin_modules`):** 87 total (86 active, 1 inactive)
+- **Page routes:** 122 | **Subfolders:** 121 | **API routes:** 115 | **Component files:** 24
 
 ### Registered Modules (`admin_modules`)
 
@@ -42,6 +42,16 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | 17 | `admin_exchanges` | Exchanges | `/admin/exchanges` | Active |
 | 17 | `admin_steadfast` | Steadfast Orders | `/admin/steadfast` | Active |
 | 17 | `admin_vouchers` | Vouchers | `/admin/vouchers` | Active |
+
+#### Finance & Equity
+| Order | Code | Name | Route | Status |
+| ---: | :--- | :--- | :--- | :--- |
+| 12 | `admin_branch_balances` | Branch Balances | `/admin/branch-balances` | Active |
+
+#### Operations
+| Order | Code | Name | Route | Status |
+| ---: | :--- | :--- | :--- | :--- |
+| 15 | `admin_branches` | Branches | `/admin/branches` | Active |
 
 #### Customers
 | Order | Code | Name | Route | Status |
@@ -178,6 +188,9 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | `/admin/applications/[id]` | `src/app/(admin-panel)/admin/applications/[id]` | `src/app/(admin-panel)/admin/applications/[id]/page.jsx` |
 | `/admin/backup` | `src/app/(admin-panel)/admin/backup` | `src/app/(admin-panel)/admin/backup/page.jsx` |
 | `/admin/balances` | `src/app/(admin-panel)/admin/balances` | `src/app/(admin-panel)/admin/balances/page.jsx` |
+| `/admin/branch-balances` | `src/app/(admin-panel)/admin/branch-balances` | `src/app/(admin-panel)/admin/branch-balances/page.jsx` |
+| `/admin/branches` | `src/app/(admin-panel)/admin/branches` | `src/app/(admin-panel)/admin/branches/page.jsx` |
+| `/admin/branches/new` | `src/app/(admin-panel)/admin/branches/new` | `src/app/(admin-panel)/admin/branches/new/page.jsx` |
 | `/admin/brands` | `src/app/(admin-panel)/admin/brands` | `src/app/(admin-panel)/admin/brands/page.jsx` |
 | `/admin/brands/new` | `src/app/(admin-panel)/admin/brands/new` | `src/app/(admin-panel)/admin/brands/new/page.jsx` |
 | `/admin/category` | `src/app/(admin-panel)/admin/category` | `src/app/(admin-panel)/admin/category/page.jsx` |
@@ -289,7 +302,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | `/admin/withdrawals` | `src/app/(admin-panel)/admin/withdrawals` | `src/app/(admin-panel)/admin/withdrawals/page.jsx` |
 
 ### Route vs DB Module Differences
-- **Static page routes not in `admin_modules` (18):** `/admin/brands/new`, `/admin/category/new`, `/admin/customers/new`, `/admin/expenses/new`, `/admin/faqs/new`, `/admin/helps/new`, `/admin/internal-notice/new`, `/admin/issues/new`, `/admin/items/new`, `/admin/modules/new`, `/admin/notes/new`, `/admin/notices/new`, `/admin/purchases/new`, `/admin/shares-holders/new`, `/admin/spam-devices/new`, `/admin/suppliers/new`, `/admin/tickets/new`, `/admin/vouchers/new`
+- **Static page routes not in `admin_modules` (19):** `/admin/branches/new`, `/admin/brands/new`, `/admin/category/new`, `/admin/customers/new`, `/admin/expenses/new`, `/admin/faqs/new`, `/admin/helps/new`, `/admin/internal-notice/new`, `/admin/issues/new`, `/admin/items/new`, `/admin/modules/new`, `/admin/notes/new`, `/admin/notices/new`, `/admin/purchases/new`, `/admin/shares-holders/new`, `/admin/spam-devices/new`, `/admin/suppliers/new`, `/admin/tickets/new`, `/admin/vouchers/new`
 
 ### API Routes
 | Endpoint | File |
@@ -305,6 +318,9 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | `/api/admin/applications` | `src/app/api/admin/applications/route.js` |
 | `/api/admin/backup` | `src/app/api/admin/backup/route.js` |
 | `/api/admin/balances` | `src/app/api/admin/balances/route.js` |
+| `/api/admin/branch-balances` | `src/app/api/admin/branch-balances/route.js` |
+| `/api/admin/branches/[id]` | `src/app/api/admin/branches/[id]/route.js` |
+| `/api/admin/branches` | `src/app/api/admin/branches/route.js` |
 | `/api/admin/brands/[id]/image` | `src/app/api/admin/brands/[id]/image/route.js` |
 | `/api/admin/brands/[id]` | `src/app/api/admin/brands/[id]/route.js` |
 | `/api/admin/brands` | `src/app/api/admin/brands/route.js` |
@@ -427,6 +443,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 - `src/components/admin/auth/forms/Signin.jsx`
 - `src/components/admin/panel/bars/Navbar.jsx`
 - `src/components/admin/panel/bars/Sidebar.jsx`
+- `src/components/admin/panel/forms/Branch.jsx`
 - `src/components/admin/panel/forms/Brands.jsx`
 - `src/components/admin/panel/forms/Category.jsx`
 - `src/components/admin/panel/forms/Customers.jsx`
@@ -452,7 +469,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 - **API folder:** `src/app/api/manager`
 - **Components folder:** `src/components/manager`
 - **Registered DB modules (`manager_modules`):** 58 total (57 active, 1 inactive)
-- **Page routes:** 72 | **Subfolders:** 71 | **API routes:** 78 | **Component files:** 10
+- **Page routes:** 72 | **Subfolders:** 71 | **API routes:** 78 | **Component files:** 11
 
 ### Registered Modules (`manager_modules`)
 
@@ -745,6 +762,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 - `src/components/manager/auth/forms/Signin.jsx`
 - `src/components/manager/panel/bars/Navbar.jsx`
 - `src/components/manager/panel/bars/Sidebar.jsx`
+- `src/components/manager/panel/forms/Branch.jsx`
 - `src/components/manager/panel/forms/Customers.jsx`
 - `src/components/manager/panel/forms/Expenses.jsx`
 - `src/components/manager/panel/forms/Notes.jsx`

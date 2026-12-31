@@ -22,9 +22,9 @@ export async function GET(request) {
     if (resolved === 'true' || resolved === 'false') { params.push(resolved === 'true'); clauses.push(`a.is_resolved = $${params.length}`); }
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const res = await query(
-      `SELECT a.id, a.alert_type, a.severity, a.title, a.message,
+      `SELECT a.id, a.branch_id, b.name AS branch_name, a.alert_type, a.severity, a.title, a.message,
               a.entity_type, a.entity_id, a.is_read, a.is_resolved, a.resolved_by, a.resolved_at, a.created_at
-       FROM alerts a
+       FROM alerts a LEFT JOIN branches b ON b.id = a.branch_id
        ${whereSql}
        ORDER BY a.created_at DESC LIMIT 100`,
       params

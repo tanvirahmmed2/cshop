@@ -55,21 +55,24 @@ export default function StaffDashboardPage() {
     loadDashboard(true);
   }, [loadDashboard]);
 
+  const branchId = data?.profile?.branch_id || null;
   useEffect(() => {
+    if (!branchId) return;
     const url = process.env.NEXT_PUBLIC_SOCKET_URL || undefined;
     const socket = io(url, { path: '/socket.io', transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
       setLiveStatus('live');
-      socket.emit('stock:subscribe', { scope: 'all' });
+      socket.emit('stock:subscribe', { branchId });
     });
     socket.on('disconnect', () => setLiveStatus('offline'));
     socket.on('connect_error', () => setLiveStatus('offline'));
     socket.on('stock:updated', (payload) => {
+      if (payload?.branchId && payload.branchId !== branchId) return;
       setLastLiveEvent(payload?.updatedAt ? new Date(payload.updatedAt).toLocaleTimeString() : new Date().toLocaleTimeString());
       loadDashboard(false);
     });
     return () => { socket.disconnect(); };
-  }, [loadDashboard]);
+  }, [branchId, loadDashboard]);
 
   const calendarCells = useMemo(() => {
     const firstDay = new Date(viewYear, viewMonth, 1).getDay();
@@ -127,6 +130,9 @@ export default function StaffDashboardPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
+              <span>
+                Branch: {profile?.branch_name || 'Unassigned'}
+              </span>
               {profile?.shift ? <span className="capitalize">Shift: {profile.shift.replace(/_/g, ' ')}</span> : null}
               <span>
                 {today.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
@@ -140,12 +146,12 @@ export default function StaffDashboardPage() {
               {getGreeting(today.getHours())}, {profile?.full_name || 'Staff Member'}
             </h1>
             <p className="text-sm text-[var(--fg-muted)]">
-              Stock health overview and recent team activity log.
+              Branch stock health overview and recent team activity log for your assigned branch.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/staff/sale" className="magic-btn-primary">New POS Sale</Link>
-            <Link href="/staff/items" className="magic-btn-secondary">Product Catalog</Link>
+            <Link href="/staff/items" className="magic-btn-secondary">Branch Catalog</Link>
             <Link href="/staff/orders" className="magic-btn-secondary">Orders</Link>
           </div>
         </div>
@@ -186,8 +192,8 @@ export default function StaffDashboardPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-[var(--border)] text-sm">
               <div className="min-w-0">
-                <p className="text-[11px] text-[var(--fg-subtle)]">Role</p>
-                <p className="font-medium text-[var(--fg)] truncate">{profile?.role_name || 'Staff'}</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Assigned Branch</p>
+                <p className="font-medium text-[var(--fg)] truncate">{profile?.branch_name || '—'}{profile?.branch_code ? ` (${profile.branch_code})` : ''}</p>
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] text-[var(--fg-subtle)]">Shift</p>
@@ -262,14 +268,14 @@ export default function StaffDashboardPage() {
         </section>
       </div>
 
-      {/* Stock Analysis & Activity Log */}
+      {/* Branch Stock Analysis & Activity Log */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Stock Analysis */}
+        {/* Branch Stock Analysis */}
         <section className="xl:col-span-7 magic-card overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
             <div>
-              <h2 className="panel-section-title">Stock Analysis</h2>
-              <p className="text-xs text-[var(--fg-muted)]">Real-time variant availability.</p>
+              <h2 className="panel-section-title">Branch Stock Analysis</h2>
+              <p className="text-xs text-[var(--fg-muted)]">Real-time variant availability inside {profile?.branch_name || 'your branch'}.</p>
             </div>
             <Link href="/staff/reports/stocks" className="text-xs font-medium text-[var(--primary)] dark:text-[var(--primary-light)] hover:underline">
               Full Report
@@ -321,7 +327,7 @@ export default function StaffDashboardPage() {
                 <tbody className="divide-y divide-[var(--border)]">
                   {stockAlerts.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-6 text-center text-[var(--fg-muted)]">No stock records found.</td>
+                      <td colSpan={4} className="px-3 py-6 text-center text-[var(--fg-muted)]">No stock records found for this branch.</td>
                     </tr>
                   ) : stockAlerts.map((item) => {
                     const avail = Number(item.available_quantity || 0);
@@ -351,12 +357,12 @@ export default function StaffDashboardPage() {
           </div>
         </section>
 
-        {/* Activity Log */}
+        {/* Branch Activity Log */}
         <section className="xl:col-span-5 magic-card overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
             <div>
               <h2 className="panel-section-title">Activity Log</h2>
-              <p className="text-xs text-[var(--fg-muted)]">Recent actions recorded.</p>
+              <p className="text-xs text-[var(--fg-muted)]">Recent actions recorded in your branch.</p>
             </div>
             <Link href="/staff/staffs/activity-logs" className="text-xs font-medium text-[var(--primary)] dark:text-[var(--primary-light)] hover:underline">
               View All
@@ -364,7 +370,7 @@ export default function StaffDashboardPage() {
           </div>
           <div className="divide-y divide-[var(--border)] flex-1 overflow-y-auto max-h-[500px]">
             {activityLogs.length === 0 ? (
-              <p className="px-5 py-10 text-center text-sm text-[var(--fg-muted)]">No activity recorded yet.</p>
+              <p className="px-5 py-10 text-center text-sm text-[var(--fg-muted)]">No branch activity recorded yet.</p>
             ) : activityLogs.map((log) => (
               <div key={log.id} className="px-5 py-3.5 space-y-1 hover:bg-[var(--surface-hover)]/40">
                 <div className="flex items-center justify-between gap-2">

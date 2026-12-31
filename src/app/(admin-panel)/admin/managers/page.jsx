@@ -5,8 +5,9 @@ import Link from 'next/link';
 
 export default function AdminManagersPage() {
   const [rows, setRows] = useState([]);
+  const [branches, setBranches] = useState([]);
   const [roles, setRoles] = useState([]);
-  const [form, setForm] = useState({ role_id: '', full_name: '', email: '', phone: '', password: '', designation: '', salary: 0 });
+  const [form, setForm] = useState({ branch_id: '', role_id: '', full_name: '', email: '', phone: '', password: '', designation: '', salary: 0 });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -15,6 +16,7 @@ export default function AdminManagersPage() {
     const json = await res.json().catch(() => ({}));
     if (res.ok && json.ok) {
       setRows(json.data || []);
+      setBranches(json.meta?.branches || []);
       setRoles(json.meta?.roles || []);
     }
   }, []);
@@ -28,7 +30,7 @@ export default function AdminManagersPage() {
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json.ok) { setError(json.error || 'Could not create manager.'); return; }
     setNotice('Manager created.');
-    setForm({ role_id: '', full_name: '', email: '', phone: '', password: '', designation: '', salary: 0 });
+    setForm({ branch_id: '', role_id: '', full_name: '', email: '', phone: '', password: '', designation: '', salary: 0 });
     load();
   }
 
@@ -37,7 +39,7 @@ export default function AdminManagersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="panel-title">Managers</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage manager accounts, roles, designations, and salaries.</p>
+          <p className="text-sm text-[var(--fg-muted)]">Branch assignment is mandatory for every manager.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/admin/managers/payroll" className="magic-btn-secondary">Payroll</Link>
@@ -53,6 +55,10 @@ export default function AdminManagersPage() {
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
         <h2 className="font-medium">Create Manager</h2>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <select required value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: e.target.value })} className="input-style min-w-0">
+            <option value="">Assign Branch *</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
           <select required value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })} className="input-style min-w-0">
             <option value="">Select Role *</option>
             {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -73,6 +79,7 @@ export default function AdminManagersPage() {
             <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
               <tr>
                 <th className="px-4 py-3">Manager</th>
+                <th className="px-4 py-3">Branch</th>
                 <th className="px-4 py-3">Role</th>
                 <th className="px-4 py-3">Salary</th>
                 <th className="px-4 py-3">Status</th>
@@ -82,10 +89,8 @@ export default function AdminManagersPage() {
             <tbody className="divide-y divide-[var(--border)]">
               {rows.map((m) => (
                 <tr key={m.id}>
-                  <td className="px-4 py-3 font-medium">
-                    <Link href={`/admin/managers/${m.id}`} className="hover:underline">{m.full_name}</Link>
-                    <p className="text-xs text-[var(--fg-subtle)]">{m.email}</p>
-                  </td>
+                  <td className="px-4 py-3 font-medium">{m.full_name}<p className="text-xs text-[var(--fg-subtle)]">{m.email}</p></td>
+                  <td className="px-4 py-3">{m.branch_name || '—'}</td>
                   <td className="px-4 py-3">{m.role_name || '—'}</td>
                   <td className="px-4 py-3">৳{Number(m.salary || 0).toFixed(2)}</td>
                   <td className="px-4 py-3"><span className="panel-badge capitalize">{m.status}</span></td>

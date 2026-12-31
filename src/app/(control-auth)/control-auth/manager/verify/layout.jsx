@@ -1,6 +1,6 @@
 export const metadata = {
   title: 'Manager Verification',
-  description: 'Verify your Monihari manager account.',
+  description: 'Verify your Monihari branch manager account.',
 };
 
 export default function Layout({ children }) {

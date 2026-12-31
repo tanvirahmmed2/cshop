@@ -13,6 +13,11 @@ const optionalNonNegativeNum = z.preprocess(
   z.coerce.number().min(0).nullable()
 );
 
+const optionalUuid = z.preprocess(
+  (v) => (v === '' || v === null || v === undefined ? null : v),
+  z.string().uuid('Invalid branch selection.').nullable()
+);
+
 const optionalDateTime = z.preprocess(
   (v) => (v === '' || v === null || v === undefined ? null : v),
   z.string().refine((val) => !Number.isNaN(new Date(val).getTime()), 'Invalid date/time.').nullable()
@@ -35,6 +40,7 @@ const schema = z
     usage_limit_total: optionalPositiveInt.default(null),
     usage_limit_per_user: z.coerce.number().int().min(1, 'Per-user limit must be at least 1.').default(1),
     channel: z.enum(['all', 'online', 'pos']).default('all'),
+    branch_id: optionalUuid.default(null),
     is_first_order_only: z.boolean().default(false),
     is_public: z.boolean().default(true),
     starts_at: optionalDateTime.default(null),
@@ -70,19 +76,29 @@ export async function GET() {
   try {
     const auth = await requireAdminPermission('vouchers.manage');
     if (!auth.ok) return auth.response;
-    const res = await query(
-      `SELECT v.id, v.code, v.title, v.description, v.discount_type, v.discount_value,
-              v.max_discount_amount, v.min_order_amount, v.usage_limit_total,
-              v.usage_limit_per_user, v.used_count, v.channel,
-              v.is_first_order_only, v.is_public,
-              v.starts_at, v.expires_at, v.is_active, v.created_at
-       FROM vouchers v
-       WHERE v.deleted_at IS NULL
-       ORDER BY v.created_at DESC`
-    );
+    const [res, branchesRes] = await Promise.all([
+      query(
+        `SELECT v.id, v.code, v.title, v.description, v.discount_type, v.discount_value,
+                v.max_discount_amount, v.min_order_amount, v.usage_limit_total,
+                v.usage_limit_per_user, v.used_count, v.channel, v.branch_id,
+                b.name AS branch_name, v.is_first_order_only, v.is_public,
+                v.starts_at, v.expires_at, v.is_active, v.created_at
+         FROM vouchers v
+         LEFT JOIN branches b ON b.id = v.branch_id
+         WHERE v.deleted_at IS NULL
+         ORDER BY v.created_at DESC`
+      ),
+      query(
+        `SELECT id, code, name
+         FROM branches
+         WHERE deleted_at IS NULL AND is_active = TRUE
+         ORDER BY is_main DESC, name ASC`
+      ),
+    ]);
     return NextResponse.json({
       ok: true,
       data: res.rows,
+      meta: { branches: branchesRes.rows },
     });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
@@ -115,11 +131,11 @@ export async function POST(request) {
     const res = await query(
       `INSERT INTO vouchers (
          code, title, description, discount_type, discount_value, max_discount_amount,
-         min_order_amount, usage_limit_total, usage_limit_per_user, channel,
+         min_order_amount, usage_limit_total, usage_limit_per_user, channel, branch_id,
          is_first_order_only, is_public, starts_at, expires_at, is_active,
          created_by, created_by_type
        )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'admin')
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'admin')
        RETURNING *`,
       [
         code,
@@ -132,6 +148,7 @@ export async function POST(request) {
         d.usage_limit_total,
         d.usage_limit_per_user,
         d.channel,
+        d.branch_id,
         d.is_first_order_only,
         d.is_public,
         startsAt,
@@ -144,6 +161,7 @@ export async function POST(request) {
     const created = res.rows[0];
     await logAdminActivity({
       account: auth.admin,
+      branchId: created.branch_id,
       module: 'vouchers',
       action: 'create',
       entityType: 'voucher',
@@ -159,7 +177,7 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: 'Voucher code already exists.' }, { status: 409 });
     }
     if (err?.code === '22P02' || err?.code === '23503') {
-      return NextResponse.json({ ok: false, error: 'Invalid voucher reference.' }, { status: 400 });
+      return NextResponse.json({ ok: false, error: 'Invalid branch reference.' }, { status: 400 });
     }
     console.error('[api/admin/vouchers:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });

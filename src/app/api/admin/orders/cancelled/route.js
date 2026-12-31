@@ -9,6 +9,7 @@ export async function GET(request) {
 
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
+    const branchId = (searchParams.get('branch_id') || '').trim();
     const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
     const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
     const offset = (page - 1) * limit;
@@ -20,16 +21,18 @@ export async function GET(request) {
       const i = params.length;
       clauses.push(`(o.order_number ILIKE $${i} OR COALESCE(o.invoice_number,'') ILIKE $${i} OR COALESCE(o.customer_name_snapshot,'') ILIKE $${i} OR COALESCE(o.customer_phone_snapshot,'') ILIKE $${i})`);
     }
+    if (branchId) { params.push(branchId); clauses.push(`o.branch_id = $${params.length}`); }
 
     const whereSql = clauses.join(' AND ');
     const [countRes, rowsRes] = await Promise.all([
       query(`SELECT COUNT(*)::int AS total FROM orders o LEFT JOIN order_statuses os ON os.id = o.status_id WHERE ${whereSql}`, params),
       query(
-        `SELECT o.id, o.order_number, o.invoice_number, o.channel,
+        `SELECT o.id, o.order_number, o.invoice_number, o.channel, o.branch_id, b.name AS branch_name,
                 o.customer_id, o.user_id, o.customer_name_snapshot, o.customer_phone_snapshot,
                 os.code AS status_code, os.name AS status_name, os.color AS status_color,
                 o.total_amount, o.paid_amount, o.payment_status, o.cancellation_reason, o.cancelled_at, o.placed_at
          FROM orders o
+         LEFT JOIN branches b ON b.id = o.branch_id
          LEFT JOIN order_statuses os ON os.id = o.status_id
          WHERE ${whereSql}
          ORDER BY COALESCE(o.cancelled_at, o.placed_at) DESC

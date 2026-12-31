@@ -169,6 +169,10 @@ export async function POST(request) {
       const confirmedStatusId = statusRes.rows[0]?.id;
       if (!confirmedStatusId) throw new Error('Order status "confirmed" not seeded.');
 
+      const branchId = account.branch_id;
+      if (!branchId) throw new Error('Branch assignment is required to create parcel orders.');
+
+
       const merged = new Map();
       for (const item of input.items) {
         const prev = merged.get(item.variant_id);
@@ -194,8 +198,8 @@ export async function POST(request) {
         if (!v) throw new Error(`Variant not found: ${item.variant_id}`);
 
         const stRes = await client.query(
-          `SELECT id, quantity, reserved_quantity FROM product_variant_stocks WHERE variant_id = $1 FOR UPDATE`,
-          [item.variant_id]
+          `SELECT id, quantity, reserved_quantity FROM product_variant_stocks WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
+          [branchId, item.variant_id]
         );
         const st = stRes.rows[0];
         const available = st ? Number(st.quantity) - Number(st.reserved_quantity) : 0;
@@ -256,16 +260,16 @@ export async function POST(request) {
 
       const oRes = await client.query(
         `INSERT INTO orders (
-           order_number, invoice_number, channel, user_id, customer_id, status_id, sold_by, sold_by_type,
+           order_number, invoice_number, branch_id, channel, user_id, customer_id, status_id, sold_by, sold_by_type,
            customer_name_snapshot, customer_phone_snapshot, customer_email_snapshot, shipping_address_snapshot,
            subtotal, discount_amount, shipping_charge, total_amount, paid_amount, change_amount,
            payment_method, payment_status, stock_state, delivery_method,
            customer_note, internal_note, placed_at, confirmed_at
          )
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'staff',$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16,0,$17,$18,'reserved','courier',$19,$20,NOW(),NOW())
-         RETURNING id, order_number, invoice_number, channel, subtotal, discount_amount, shipping_charge, total_amount, paid_amount, due_amount, payment_method, payment_status, stock_state, delivery_method, shipping_address_snapshot`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'staff',$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17,0,$18,$19,'reserved','courier',$20,$21,NOW(),NOW())
+         RETURNING id, order_number, invoice_number, branch_id, channel, subtotal, discount_amount, shipping_charge, total_amount, paid_amount, due_amount, payment_method, payment_status, stock_state, delivery_method, shipping_address_snapshot`,
         [
-          orderNumber, orderNumber, input.channel, customer.user_id || null, customer.id, confirmedStatusId, account.id,
+          orderNumber, orderNumber, branchId, input.channel, customer.user_id || null, customer.id, confirmedStatusId, account.id,
           customer.name, customer.phone, customer.email || null, JSON.stringify(shippingSnapshot),
           subtotal, totalDiscount, shippingCharge, totalAmount, appliedPaid,
           orderPaymentMethod, paymentStatus,
@@ -285,9 +289,9 @@ export async function POST(request) {
           [pi.reserved_after, pi.stock_id]
         );
         await client.query(
-          `INSERT INTO stock_movements (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
-           VALUES ($1,'reservation',$2,$3,$4,$5,'order',$6,$7,$8,'staff')`,
-          [pi.id, -pi.quantity, pi.qty_before - pi.reserved_before, pi.qty_before - pi.reserved_after, pi.cost_price, order.id, `Parcel reserve ${order.order_number}`, account.id]
+          `INSERT INTO stock_movements (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+           VALUES ($1,$2,'reservation',$3,$4,$5,$6,'order',$7,$8,$9,'staff')`,
+          [branchId, pi.id, -pi.quantity, pi.qty_before - pi.reserved_before, pi.qty_before - pi.reserved_after, pi.cost_price, order.id, `Parcel reserve ${order.order_number}`, account.id]
         );
       }
 
@@ -297,17 +301,17 @@ export async function POST(request) {
           : (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0];
         if (!balance) throw new Error('No active central balance account found.');
         const payRes = await client.query(
-          `INSERT INTO payments (payment_number, order_id, balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
-           VALUES ($1,$2,$3,$4,$5,'inflow','order',$6,$7,'completed',$8,'staff') RETURNING id`,
-          [makeCode('PAY'), order.id, balance.id, customer.user_id || null, customer.id, orderPaymentMethod, appliedPaid, account.id]
+          `INSERT INTO payments (payment_number, order_id, branch_id, balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
+           VALUES ($1,$2,$3,$4,$5,$6,'inflow','order',$7,$8,'completed',$9,'staff') RETURNING id`,
+          [makeCode('PAY'), order.id, branchId, balance.id, customer.user_id || null, customer.id, orderPaymentMethod, appliedPaid, account.id]
         );
         const before = Number(balance.current_balance);
         const after = Number((before + appliedPaid).toFixed(2));
         await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
         await client.query(
-          `INSERT INTO transactions (transaction_number, order_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-           VALUES ($1,$2,$3,$4,'order_payment','credit',$5,$6,$7,$8,$9,'staff')`,
-          [makeCode('TXN'), order.id, balance.id, payRes.rows[0].id, appliedPaid, before, after, `Parcel sale advance ${order.order_number}`, account.id]
+          `INSERT INTO transactions (transaction_number, order_id, branch_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+           VALUES ($1,$2,$3,$4,$5,'order_payment','credit',$6,$7,$8,$9,$10,'staff')`,
+          [makeCode('TXN'), order.id, branchId, balance.id, payRes.rows[0].id, appliedPaid, before, after, `Parcel sale advance ${order.order_number}`, account.id]
         );
         if (paymentStatus === 'paid') {
           await recordOrderProfit(client, order, { id: account.id, type: 'staff' });

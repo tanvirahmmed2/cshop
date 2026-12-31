@@ -11,14 +11,14 @@ export default function ExpensesForm() {
   const [form, setForm] = useState({
     title: '',
     category: 'management',
-    balance_id: '',
+    branch_balance_id: '',
     payment_method: 'cash',
     expense_date: '',
     paid_amount: '',
     description: '',
   });
   const [items, setItems] = useState([{ item_name: '', amount: '' }]);
-  const [balances, setBalances] = useState([]);
+  const [branchBalances, setBranchBalances] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -28,8 +28,7 @@ export default function ExpensesForm() {
       .then((r) => r.json())
       .then((j) => {
         if (!active || !j?.ok) return;
-        const list = Array.isArray(j.meta?.balances) ? j.meta.balances : [];
-        setBalances(list);
+        setBranchBalances(Array.isArray(j.meta?.branch_balances) ? j.meta.branch_balances : []);
       })
       .catch(() => {});
     return () => { active = false; };
@@ -37,9 +36,9 @@ export default function ExpensesForm() {
 
   const validItems = items.filter((it) => it.item_name.trim() && Number(it.amount) > 0);
   const totalAmount = Number(items.reduce((sum, it) => sum + (Number(it.amount) > 0 ? Number(it.amount) : 0), 0).toFixed(2));
-  const selectedBalance = form.balance_id
-    ? balances.find((b) => b.id === form.balance_id)
-    : balances.find((b) => b.is_default) || balances[0];
+  const selectedBalance = form.branch_balance_id
+    ? branchBalances.find((bb) => bb.id === form.branch_balance_id)
+    : branchBalances[0];
   const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
   const effectivePaid = form.paid_amount !== '' ? Math.min(Number(form.paid_amount || 0), totalAmount) : totalAmount;
   const insufficientBalance = effectivePaid > 0 && effectivePaid > availableBalance;
@@ -64,8 +63,14 @@ export default function ExpensesForm() {
       toast.error(msg);
       return;
     }
+    if (!selectedBalance) {
+      const msg = 'No active branch balance account found for your branch.';
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
     if (insufficientBalance) {
-      const msg = `Insufficient balance. Available: ${fmtMoney(availableBalance)}.`;
+      const msg = `Insufficient branch balance. Available: ${fmtMoney(availableBalance)}.`;
       setError(msg);
       toast.error(msg);
       return;
@@ -78,7 +83,7 @@ export default function ExpensesForm() {
         items: validItems.map((it) => ({ item_name: it.item_name.trim(), amount: Number(it.amount) })),
         amount: totalAmount,
         paid_amount: form.paid_amount !== '' ? Number(form.paid_amount) : undefined,
-        balance_id: form.balance_id || null,
+        branch_balance_id: form.branch_balance_id || selectedBalance?.id || null,
       };
       const res = await fetch('/api/manager/expenses', {
         method: 'POST',
@@ -107,7 +112,7 @@ export default function ExpensesForm() {
       {error ? <div className="panel-alert-error">{error}</div> : null}
 
       <div className="flex items-center justify-between text-xs text-[var(--fg-muted)] border-b border-[var(--border)] pb-2">
-        <span>Allowed cash balance</span>
+        <span>Branch balance available</span>
         <span className="font-medium text-[var(--fg)]">{fmtMoney(availableBalance)}</span>
       </div>
 
@@ -132,9 +137,10 @@ export default function ExpensesForm() {
           </select>
         </div>
         <div className="space-y-1">
-          <label className="panel-label">Account (Manager allowed only)</label>
-          <select value={form.balance_id} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
-            {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
+          <label className="panel-label">Branch balance (Manager only)</label>
+          <select value={form.branch_balance_id} onChange={(e) => setForm({ ...form, branch_balance_id: e.target.value })} className="input-style">
+            {branchBalances.length === 0 ? <option value="">No branch balance available</option> : null}
+            {branchBalances.map((bb) => <option key={bb.id} value={bb.id}>{bb.branch_name} · {bb.currency} ({fmtMoney(bb.current_balance)})</option>)}
           </select>
         </div>
       </div>
@@ -177,7 +183,7 @@ export default function ExpensesForm() {
         <div className="space-y-1">
           <label className="panel-label">Paid now (blank = full)</label>
           <input type="number" min="0" max={totalAmount || undefined} step="0.01" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} placeholder={String(totalAmount || 0)} className="input-style" />
-          {insufficientBalance ? <p className="text-[11px] text-rose-600">Insufficient balance ({fmtMoney(availableBalance)} available).</p> : null}
+          {insufficientBalance ? <p className="text-[11px] text-rose-600">Insufficient branch balance ({fmtMoney(availableBalance)} available).</p> : null}
         </div>
         <div className="space-y-1">
           <label className="panel-label">Payment method</label>
@@ -194,7 +200,7 @@ export default function ExpensesForm() {
         </div>
       </div>
 
-      <button type="submit" disabled={saving || insufficientBalance || totalAmount <= 0} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">
+      <button type="submit" disabled={saving || insufficientBalance || !selectedBalance || totalAmount <= 0} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">
         {saving ? 'Saving...' : `Save Expense (${fmtMoney(totalAmount)})`}
       </button>
     </form>

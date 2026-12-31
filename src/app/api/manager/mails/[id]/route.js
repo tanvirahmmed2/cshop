@@ -8,9 +8,9 @@ export async function GET(_request, { params }) {
     if (!auth.ok) return auth.response;
     const { id } = await params;
     const res = await query(
-      `SELECT id, direction, from_email, to_emails, subject, body_html, body_text, status, is_read, sent_at, created_at
-       FROM mails WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
-      [id]
+      `SELECT id, branch_id, direction, from_email, to_emails, subject, body_html, body_text, status, is_read, sent_at, created_at
+       FROM mails WHERE id = $1 AND deleted_at IS NULL AND (branch_id = $2 OR (sent_by = $3 AND sent_by_type = 'manager')) LIMIT 1`,
+      [id, auth.manager.branch_id || null, auth.manager.id]
     );
     if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Mail not found.' }, { status: 404 });
     return NextResponse.json({ ok: true, data: res.rows[0] });

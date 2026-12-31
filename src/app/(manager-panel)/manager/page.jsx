@@ -59,21 +59,24 @@ export default function ManagerDashboardPage() {
     loadDashboard(true);
   }, [loadDashboard]);
 
+  const branchId = data?.profile?.branch_id || null;
   useEffect(() => {
+    if (!branchId) return;
     const url = process.env.NEXT_PUBLIC_SOCKET_URL || undefined;
     const socket = io(url, { path: '/socket.io', transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
       setLiveStatus('live');
-      socket.emit('stock:subscribe', { scope: 'all' });
+      socket.emit('stock:subscribe', { branchId });
     });
     socket.on('disconnect', () => setLiveStatus('offline'));
     socket.on('connect_error', () => setLiveStatus('offline'));
     socket.on('stock:updated', (payload) => {
+      if (payload?.branchId && payload.branchId !== branchId) return;
       setLastLiveEvent(payload?.updatedAt ? new Date(payload.updatedAt).toLocaleTimeString() : new Date().toLocaleTimeString());
       loadDashboard(false);
     });
     return () => { socket.disconnect(); };
-  }, [loadDashboard]);
+  }, [branchId, loadDashboard]);
 
   const calendarCells = useMemo(() => {
     const firstDay = new Date(viewYear, viewMonth, 1).getDay();
@@ -129,6 +132,9 @@ export default function ManagerDashboardPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="panel-badge">
+                Branch: {profile?.branch_name || 'Unassigned'}
+              </span>
               <span>
                 {today.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
               </span>
@@ -141,13 +147,13 @@ export default function ManagerDashboardPage() {
               {getGreeting(today.getHours())}, {profile?.full_name || 'Manager'}
             </h1>
             <p className="text-sm text-[var(--fg-muted)]">
-              Sales vs purchase performance, top-selling products, and stock-out alerts.
+              Branch sales vs purchase performance, top-selling products, and stock-out alerts for your branch.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/manager/sale" className="magic-btn-primary">New POS Sale</Link>
             <Link href="/manager/purchases" className="magic-btn-secondary">Purchases</Link>
-            <Link href="/manager/reports" className="magic-btn-secondary">Reports</Link>
+            <Link href="/manager/reports" className="magic-btn-secondary">Branch Reports</Link>
           </div>
         </div>
       </div>
@@ -164,7 +170,7 @@ export default function ManagerDashboardPage() {
           <div className="bg-[var(--secondary-dark)] text-white px-5 py-4 flex items-center justify-between">
             <div>
               <p className="text-[11px] font-medium opacity-85">MONIHARI</p>
-              <h2 className="text-base font-medium">Manager ID Card</h2>
+              <h2 className="text-base font-medium">Branch Manager ID Card</h2>
             </div>
             <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-medium">
               {profile?.role_name || 'Manager'}
@@ -177,7 +183,7 @@ export default function ManagerDashboardPage() {
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="text-lg font-medium text-[var(--fg)] truncate">{profile?.full_name || '—'}</p>
-                <p className="text-sm text-[var(--fg-muted)] truncate">{profile?.designation || 'Store Manager'}</p>
+                <p className="text-sm text-[var(--fg-muted)] truncate">{profile?.designation || 'Branch Manager'}</p>
                 <div className="pt-1 flex flex-wrap gap-2">
                   <span className="panel-badge">{profile?.status || 'active'}</span>
                   <span className="font-mono">{profile?.employee_code || `MGR-${String(profile?.id || '').slice(0, 6).toUpperCase()}`}</span>
@@ -187,8 +193,8 @@ export default function ManagerDashboardPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-[var(--border)] text-sm">
               <div className="min-w-0">
-                <p className="text-[11px] text-[var(--fg-subtle)]">Role</p>
-                <p className="font-medium text-[var(--fg)] truncate">{profile?.role_name || 'Manager'}</p>
+                <p className="text-[11px] text-[var(--fg-subtle)]">Assigned Branch</p>
+                <p className="font-medium text-[var(--fg)] truncate">{profile?.branch_name || '—'}{profile?.branch_code ? ` (${profile.branch_code})` : ''}</p>
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] text-[var(--fg-subtle)]">Phone</p>
@@ -259,12 +265,12 @@ export default function ManagerDashboardPage() {
         </section>
       </div>
 
-      {/* Sale & Purchase Analysis */}
+      {/* Branch Sale & Purchase Analysis */}
       <section className="magic-card p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="panel-section-title">Sale &amp; Purchase Analysis</h2>
-            <p className="text-xs text-[var(--fg-muted)]">Monthly snapshot and 7-day comparison.</p>
+            <h2 className="panel-section-title">Branch Sale &amp; Purchase Analysis</h2>
+            <p className="text-xs text-[var(--fg-muted)]">Monthly snapshot and 7-day comparison for {profile?.branch_name || 'your branch'}.</p>
           </div>
           <div className="flex items-center gap-4 text-xs">
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--secondary)]" /> Sales</span>
@@ -328,7 +334,7 @@ export default function ManagerDashboardPage() {
           <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
             <div>
               <h2 className="panel-section-title">Top Sales</h2>
-              <p className="text-xs text-[var(--fg-muted)]">Best-selling product variants.</p>
+              <p className="text-xs text-[var(--fg-muted)]">Best-selling product variants in your branch.</p>
             </div>
             <Link href="/manager/reports/sales" className="text-xs font-medium text-[var(--secondary-dark)] dark:text-[var(--secondary-light)] hover:underline">
               Sales Report
@@ -336,7 +342,7 @@ export default function ManagerDashboardPage() {
           </div>
           <div className="p-5 space-y-3">
             {topSales.length === 0 ? (
-              <p className="text-sm text-[var(--fg-muted)] py-6 text-center">No sales recorded yet.</p>
+              <p className="text-sm text-[var(--fg-muted)] py-6 text-center">No sales recorded in this branch yet.</p>
             ) : topSales.map((item, idx) => {
               const pct = Math.round((Number(item.total_qty || 0) / maxQty) * 100);
               return (
@@ -388,7 +394,7 @@ export default function ManagerDashboardPage() {
               <tbody className="divide-y divide-[var(--border)]">
                 {stockOutProducts.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-[var(--fg-muted)]">All tracked variants are well stocked.</td>
+                    <td colSpan={4} className="px-4 py-8 text-center text-[var(--fg-muted)]">All tracked branch variants are well stocked.</td>
                   </tr>
                 ) : stockOutProducts.map((item) => {
                   const isOut = Number(item.available_quantity || 0) <= 0;

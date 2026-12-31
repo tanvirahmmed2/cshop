@@ -14,10 +14,10 @@ export async function GET() {
     const auth = await requireAdminPermission('applications.manage');
     if (!auth.ok) return auth.response;
     const res = await query(
-      `SELECT a.id, a.application_number, a.applicant_type, a.applicant_name,
+      `SELECT a.id, a.application_number, b.name AS branch_name, a.applicant_type, a.applicant_name,
               a.applicant_email, a.applicant_phone, a.application_type, a.subject, a.description,
               a.status, a.review_note, a.reviewed_at, a.created_at
-       FROM applications a
+       FROM applications a LEFT JOIN branches b ON b.id = a.branch_id
        WHERE a.deleted_at IS NULL ORDER BY a.created_at DESC`
     );
     return NextResponse.json({ ok: true, data: res.rows });

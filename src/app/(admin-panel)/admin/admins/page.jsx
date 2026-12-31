@@ -93,7 +93,7 @@ export default function AdminAdminsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="panel-title">Admins, Roles & Permissions</h1>
-          <p className="text-sm text-[var(--fg-muted)]">Manage admin accounts, custom roles, and granular permissions.</p>
+          <p className="text-sm text-[var(--fg-muted)]">Manage admin accounts (branch not required), custom roles, and granular permissions.</p>
         </div>
       </div>
 

@@ -19,6 +19,10 @@ export async function getOrderItems(client, orderId) {
   return res.rows;
 }
 
+/**
+ * Reserves stock for a pending COD or PayStation order inside a transaction.
+ * Idempotent: skips if already reserved or deducted.
+ */
 export async function reserveOrderStock(client, order, actor = { id: null, type: 'system' }) {
   if (order.stock_state === 'reserved' || order.stock_state === 'deducted') return [];
   const items = await getOrderItems(client, order.id);
@@ -27,8 +31,8 @@ export async function reserveOrderStock(client, order, actor = { id: null, type:
   for (const item of items) {
     const stRes = await client.query(
       `SELECT id, quantity, reserved_quantity FROM product_variant_stocks
-       WHERE variant_id = $1 FOR UPDATE`,
-      [item.variant_id]
+       WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
+      [order.branch_id, item.variant_id]
     );
     const st = stRes.rows[0];
     const available = st ? Number(st.quantity) - Number(st.reserved_quantity) : 0;
@@ -46,9 +50,9 @@ export async function reserveOrderStock(client, order, actor = { id: null, type:
     );
     await client.query(
       `INSERT INTO stock_movements
-         (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
-       VALUES ($1,'reservation',$2,$3,$4,$5,'order',$6,$7,$8,$9)`,
-      [item.variant_id, -item.quantity, st.quantity, st.quantity, item.cost_price || 0, order.id, `Reserved for ${order.order_number}`, actor.id || null, actor.type || 'system']
+         (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+       VALUES ($1,$2,'reserve',$3,$4,$5,$6,'order',$7,$8,$9,$10)`,
+      [order.branch_id, item.variant_id, -item.quantity, st.quantity, st.quantity, item.cost_price || 0, order.id, `Reserved for ${order.order_number}`, actor.id || null, actor.type || 'system']
     );
     changed.push(item.variant_id);
   }
@@ -57,6 +61,10 @@ export async function reserveOrderStock(client, order, actor = { id: null, type:
   return changed;
 }
 
+/**
+ * Deducts stock permanently on paid confirmation / COD delivery / POS sale.
+ * Idempotent: handles both 'reserved' -> 'deducted' and 'none' -> 'deducted'.
+ */
 export async function deductOrderStock(client, order, actor = { id: null, type: 'system' }) {
   if (order.stock_state === 'deducted') return [];
   const items = await getOrderItems(client, order.id);
@@ -65,8 +73,8 @@ export async function deductOrderStock(client, order, actor = { id: null, type: 
   for (const item of items) {
     const stRes = await client.query(
       `SELECT id, quantity, reserved_quantity FROM product_variant_stocks
-       WHERE variant_id = $1 FOR UPDATE`,
-      [item.variant_id]
+       WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
+      [order.branch_id, item.variant_id]
     );
     const st = stRes.rows[0];
     if (!st) {
@@ -99,9 +107,9 @@ export async function deductOrderStock(client, order, actor = { id: null, type: 
     );
     await client.query(
       `INSERT INTO stock_movements
-         (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
-       VALUES ($1,'sale_out',$2,$3,$4,$5,'order',$6,$7,$8,$9)`,
-      [item.variant_id, -qty, st.quantity, nextQty, item.cost_price || 0, order.id, `Deducted for ${order.order_number}`, actor.id || null, actor.type || 'system']
+         (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+       VALUES ($1,$2,'sale_out',$3,$4,$5,$6,'order',$7,$8,$9,$10)`,
+      [order.branch_id, item.variant_id, -qty, st.quantity, nextQty, item.cost_price || 0, order.id, `Deducted for ${order.order_number}`, actor.id || null, actor.type || 'system']
     );
     changed.push(item.variant_id);
   }
@@ -110,6 +118,10 @@ export async function deductOrderStock(client, order, actor = { id: null, type: 
   return changed;
 }
 
+/**
+ * Restores stock when an order is returned or cancelled.
+ * Idempotent: never double-restocks an already 'restocked' or 'none' order.
+ */
 export async function restoreOrderStock(client, order, actor = { id: null, type: 'system' }, reason = 'Order return/cancel') {
   if (order.stock_state === 'restocked' || order.stock_state === 'none') return [];
   const items = await getOrderItems(client, order.id);
@@ -118,8 +130,8 @@ export async function restoreOrderStock(client, order, actor = { id: null, type:
   for (const item of items) {
     const stRes = await client.query(
       `SELECT id, quantity, reserved_quantity FROM product_variant_stocks
-       WHERE variant_id = $1 FOR UPDATE`,
-      [item.variant_id]
+       WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
+      [order.branch_id, item.variant_id]
     );
     const st = stRes.rows[0];
     if (!st) continue;
@@ -132,7 +144,7 @@ export async function restoreOrderStock(client, order, actor = { id: null, type:
 
     if (order.stock_state === 'reserved') {
       nextReserved = Math.max(nextReserved - qty, 0);
-      movementType = 'reservation_release';
+      movementType = 'release_reserve';
       qtyChange = 0;
     } else if (order.stock_state === 'deducted') {
       nextQty += qty;
@@ -144,9 +156,9 @@ export async function restoreOrderStock(client, order, actor = { id: null, type:
     );
     await client.query(
       `INSERT INTO stock_movements
-         (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
-       VALUES ($1,$2,$3,$4,$5,$6,'order',$7,$8,$9,$10)`,
-      [item.variant_id, movementType, qtyChange, st.quantity, nextQty, item.cost_price || 0, order.id, `${reason} (${order.order_number})`, actor.id || null, actor.type || 'system']
+         (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'order',$8,$9,$10,$11)`,
+      [order.branch_id, item.variant_id, movementType, qtyChange, st.quantity, nextQty, item.cost_price || 0, order.id, `${reason} (${order.order_number})`, actor.id || null, actor.type || 'system']
     );
     changed.push(item.variant_id);
   }
@@ -155,6 +167,10 @@ export async function restoreOrderStock(client, order, actor = { id: null, type:
   return changed;
 }
 
+/**
+ * Records an order-scoped inflow payment + credit transaction atomically.
+ * Credits active branch_balance if present, else default central balance (never both).
+ */
 export async function recordOrderPayment(client, {
   order,
   amount,
@@ -169,6 +185,7 @@ export async function recordOrderPayment(client, {
   const payAmount = Number(Number(amount || 0).toFixed(2));
   if (payAmount <= 0) return null;
 
+  // Idempotency guard on gateway_reference
   if (gatewayRef) {
     const dup = await client.query(
       `SELECT id FROM payments WHERE order_id = $1 AND gateway_reference = $2 AND reference_type = 'order' LIMIT 1`,
@@ -177,12 +194,17 @@ export async function recordOrderPayment(client, {
     if (dup.rows[0]) return dup.rows[0];
   }
 
-  const balanceRes = await client.query(
-    `SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`
+  const bbRes = await client.query(
+    `SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`,
+    [order.branch_id]
   );
-  const balance = balanceRes.rows[0] || null;
-  if (!balance) {
-    throw new Error('No active central balance account configured.');
+  const bb = bbRes.rows[0] || null;
+  const balance = !bb
+    ? (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null
+    : null;
+
+  if (!bb && !balance) {
+    throw new Error('No active branch or central balance account configured.');
   }
 
   const safeMethod = [
@@ -193,15 +215,17 @@ export async function recordOrderPayment(client, {
 
   const payRes = await client.query(
     `INSERT INTO payments
-       (payment_number, order_id, balance_id, user_id, customer_id,
+       (payment_number, order_id, branch_id, balance_id, branch_balance_id, user_id, customer_id,
         direction, reference_type, payment_method, payment_provider, amount, status,
         gateway_reference, gateway_response, received_or_paid_by, received_or_paid_by_type, paid_at)
-     VALUES ($1,$2,$3,$4,$5,'inflow','order',$6,$7,$8,'completed',$9,$10::jsonb,$11,$12,NOW())
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'inflow','order',$8,$9,$10,'completed',$11,$12::jsonb,$13,$14,NOW())
      RETURNING id, payment_number, amount, status`,
     [
       makeCode('PAY'),
       order.id,
-      balance.id,
+      order.branch_id,
+      balance?.id || null,
+      bb?.id || null,
       order.user_id || null,
       order.customer_id || null,
       safeMethod,
@@ -215,16 +239,29 @@ export async function recordOrderPayment(client, {
   );
   const payment = payRes.rows[0];
 
-  const before = Number(balance.current_balance);
-  const after = Number((before + payAmount).toFixed(2));
-  await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
-  await client.query(
-    `INSERT INTO transactions
-       (transaction_number, order_id, balance_id, payment_id,
-        transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-     VALUES ($1,$2,$3,$4,'order_payment','credit',$5,$6,$7,$8,$9,$10)`,
-    [makeCode('TXN'), order.id, balance.id, payment.id, payAmount, before, after, description || `Order payment ${order.order_number}`, actorId, actorType]
-  );
+  if (bb) {
+    const before = Number(bb.current_balance);
+    const after = Number((before + payAmount).toFixed(2));
+    await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
+    await client.query(
+      `INSERT INTO transactions
+         (transaction_number, order_id, branch_id, branch_balance_id, payment_id,
+          transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+       VALUES ($1,$2,$3,$4,$5,'order_payment','credit',$6,$7,$8,$9,$10,$11)`,
+      [makeCode('TXN'), order.id, order.branch_id, bb.id, payment.id, payAmount, before, after, description || `Order payment ${order.order_number}`, actorId, actorType]
+    );
+  } else {
+    const before = Number(balance.current_balance);
+    const after = Number((before + payAmount).toFixed(2));
+    await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
+    await client.query(
+      `INSERT INTO transactions
+         (transaction_number, order_id, branch_id, balance_id, payment_id,
+          transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+       VALUES ($1,$2,$3,$4,$5,'order_payment','credit',$6,$7,$8,$9,$10,$11)`,
+      [makeCode('TXN'), order.id, order.branch_id, balance.id, payment.id, payAmount, before, after, description || `Order payment ${order.order_number}`, actorId, actorType]
+    );
+  }
 
   // Record undistributed sale profit (NEVER auto-allocates to wallets)
   await recordOrderProfit(client, order, { id: actorId, type: actorType });
@@ -253,11 +290,11 @@ export async function recordOrderProfit(client, order, actor = { id: null, type:
 
   const ins = await client.query(
     `INSERT INTO profits
-       (profit_code, order_id, period_type, period_start, period_end,
+       (profit_code, branch_id, order_id, period_type, period_start, period_end,
         total_revenue, total_cost_of_goods, total_expenses, other_income, tax_amount,
         currency, distribution_status, distributed_amount, retained_amount, notes,
         calculated_by, calculated_by_type, approved_by, approved_by_type, approved_at)
-     VALUES ($1,$2,'order',CURRENT_DATE,CURRENT_DATE,$3,$4,0,0,0,'BDT','undistributed',0,$5,$6,$7,$8,$7,$8,NOW())
+     VALUES ($1,$2,$3,'order',CURRENT_DATE,CURRENT_DATE,$4,$5,0,0,0,'BDT','undistributed',0,$6,$7,$8,$9,$8,$9,NOW())
      ON CONFLICT (order_id) WHERE order_id IS NOT NULL DO NOTHING
      RETURNING id`,
     [
@@ -274,9 +311,13 @@ export async function recordOrderProfit(client, order, actor = { id: null, type:
   return ins.rows[0] || null;
 }
 
+/**
+ * Reverses completed order payments on return/cancellation using order-only refund ledger entries.
+ * Strictly keeps payments/transactions scoped to orders (never mixes other domains).
+ */
 export async function reverseOrderPayment(client, { order, reason = 'Order returned', actorId = null, actorType = 'system' }) {
   const paidRes = await client.query(
-    `SELECT id, balance_id, user_id, customer_id, payment_method, payment_provider, amount
+    `SELECT id, branch_id, balance_id, branch_balance_id, user_id, customer_id, payment_method, payment_provider, amount
      FROM payments
      WHERE order_id = $1 AND reference_type = 'order' AND direction = 'inflow' AND status = 'completed'
      FOR UPDATE`,
@@ -297,15 +338,29 @@ export async function reverseOrderPayment(client, { order, reason = 'Order retur
 
     const refRes = await client.query(
       `INSERT INTO payments
-         (payment_number, order_id, balance_id, user_id, customer_id,
+         (payment_number, order_id, branch_id, balance_id, branch_balance_id, user_id, customer_id,
           direction, reference_type, payment_method, payment_provider, amount, status, notes, received_or_paid_by, received_or_paid_by_type, paid_at)
-       VALUES ($1,$2,$3,$4,$5,'outflow','order_refund',$6,$7,$8,'completed',$9,$10,$11,NOW())
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'outflow','order_refund',$8,$9,$10,'completed',$11,$12,$13,NOW())
        RETURNING id`,
-      [makeCode('RFD'), order.id, p.balance_id, p.user_id, p.customer_id, p.payment_method, p.payment_provider, amt, `${reason} (${order.order_number})`, actorId, actorType]
+      [makeCode('RFD'), order.id, p.branch_id, p.balance_id, p.branch_balance_id, p.user_id, p.customer_id, p.payment_method, p.payment_provider, amt, `${reason} (${order.order_number})`, actorId, actorType]
     );
     const refundPaymentId = refRes.rows[0].id;
 
-    if (p.balance_id) {
+    if (p.branch_balance_id) {
+      const bbRes = await client.query(`SELECT id, current_balance FROM branch_balances WHERE id = $1 FOR UPDATE`, [p.branch_balance_id]);
+      if (bbRes.rows[0]) {
+        const before = Number(bbRes.rows[0].current_balance);
+        const after = Math.max(Number((before - amt).toFixed(2)), 0);
+        await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, p.branch_balance_id]);
+        await client.query(
+          `INSERT INTO transactions
+             (transaction_number, order_id, branch_id, branch_balance_id, payment_id,
+              transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+           VALUES ($1,$2,$3,$4,$5,'order_refund','debit',$6,$7,$8,$9,$10,$11)`,
+          [makeCode('TXN'), order.id, p.branch_id, p.branch_balance_id, refundPaymentId, amt, before, after, `${reason} (${order.order_number})`, actorId, actorType]
+        );
+      }
+    } else if (p.balance_id) {
       const bRes = await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 FOR UPDATE`, [p.balance_id]);
       if (bRes.rows[0]) {
         const before = Number(bRes.rows[0].current_balance);
@@ -313,10 +368,10 @@ export async function reverseOrderPayment(client, { order, reason = 'Order retur
         await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, p.balance_id]);
         await client.query(
           `INSERT INTO transactions
-             (transaction_number, order_id, balance_id, payment_id,
+             (transaction_number, order_id, branch_id, balance_id, payment_id,
               transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-           VALUES ($1,$2,$3,$4,'order_refund','debit',$5,$6,$7,$8,$9,$10)`,
-          [makeCode('TXN'), order.id, p.balance_id, refundPaymentId, amt, before, after, `${reason} (${order.order_number})`, actorId, actorType]
+           VALUES ($1,$2,$3,$4,$5,'order_refund','debit',$6,$7,$8,$9,$10,$11)`,
+          [makeCode('TXN'), order.id, p.branch_id, p.balance_id, refundPaymentId, amt, before, after, `${reason} (${order.order_number})`, actorId, actorType]
         );
       }
     }
@@ -330,7 +385,11 @@ export async function reverseOrderPayment(client, { order, reason = 'Order retur
   return refunds;
 }
 
-export async function syncStockAndPurgeCarts(variantIds = [], source = 'system') {
+/**
+ * Queries live aggregate available_stock for variants, removes out-of-stock rows from cart_items,
+ * and broadcasts a live Socket.IO `stock:updated` event.
+ */
+export async function syncStockAndPurgeCarts(variantIds = [], branchId = null, source = 'system') {
   const uniqueIds = Array.from(new Set((variantIds || []).filter(Boolean)));
   if (uniqueIds.length === 0) return;
 
@@ -358,6 +417,7 @@ export async function syncStockAndPurgeCarts(variantIds = [], source = 'system')
     }
 
     await emitStockUpdate({
+      branchId,
       variantIds: uniqueIds,
       source,
       items,

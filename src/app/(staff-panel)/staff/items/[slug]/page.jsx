@@ -49,7 +49,7 @@ function StaffItemInner({ params }) {
               <th className="px-4 py-3">Sell Price</th>
               <th className="px-4 py-3">Discount</th>
               <th className="px-4 py-3">Final</th>
-              <th className="px-4 py-3">Stock</th>
+              <th className="px-4 py-3">Branch Stock</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)]">
@@ -67,7 +67,7 @@ function StaffItemInner({ params }) {
                   <td className="px-4 py-2.5">৳{Number(v.selling_price || 0).toFixed(2)}</td>
                   <td className="px-4 py-2.5 text-xs">{discLabel}</td>
                   <td className="px-4 py-2.5 font-medium text-[var(--primary)]">৳{finalP.toFixed(2)}</td>
-                  <td className="px-4 py-2.5 font-medium">{v.stock ?? 0}</td>
+                  <td className="px-4 py-2.5 font-medium">{v.branch_stock ?? 0}</td>
                 </tr>
               );
             })}

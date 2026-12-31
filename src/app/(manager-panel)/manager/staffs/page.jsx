@@ -22,14 +22,14 @@ export default function ManagerStaffsPage() {
     const r = await fetch('/api/manager/staffs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) { setError(j.error || 'Could not create staff.'); return; }
-    setNotice('Staff member created.');
+    setNotice('Staff member created in your branch.');
     setForm({ role_id: '', full_name: '', email: '', phone: '', password: '', designation: '', salary: 0 });
     load();
   }
 
   return (
     <div className="space-y-5 w-full">
-      <h1 className="panel-title">Staff</h1>
+      <h1 className="panel-title">Branch Staff</h1>
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
       {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-4 gap-3">

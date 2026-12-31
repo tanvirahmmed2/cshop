@@ -12,9 +12,11 @@ export async function GET(_request, { params }) {
   try {
     const auth = await requireStaffPermission('tickets.manage');
     if (!auth.ok) return auth.response;
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
     const { id } = await params;
     const [tRes, mRes] = await Promise.all([
-      query(`SELECT * FROM tickets WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [id]),
+      query(`SELECT * FROM tickets WHERE id = $1 AND deleted_at IS NULL AND (branch_id = $2 OR branch_id IS NULL) LIMIT 1`, [id, branchId]),
       query(`SELECT id, sender_type, sender_id, message, created_at FROM ticket_messages WHERE ticket_id = $1 ORDER BY created_at ASC`, [id]),
     ]);
     if (!tRes.rows[0]) return NextResponse.json({ ok: false, error: 'Ticket not found.' }, { status: 404 });
@@ -29,12 +31,14 @@ export async function POST(request, { params }) {
   try {
     const auth = await requireStaffPermission('tickets.manage');
     if (!auth.ok) return auth.response;
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
     const { id } = await params;
     const body = await request.json().catch(() => null);
     const parsed = replySchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const saved = await withTransaction(async (client) => {
-      const check = await client.query(`SELECT id FROM tickets WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [id]);
+      const check = await client.query(`SELECT id FROM tickets WHERE id = $1 AND deleted_at IS NULL AND (branch_id = $2 OR branch_id IS NULL) LIMIT 1`, [id, branchId]);
       if (!check.rows[0]) return null;
       const mRes = await client.query(`INSERT INTO ticket_messages (ticket_id, sender_type, sender_id, message) VALUES ($1,'staff',$2,$3) RETURNING *`, [id, auth.staff.id, parsed.data.message]);
       await client.query(`UPDATE tickets SET response = $2, status = COALESCE($3, status), responded_by = $4, responded_by_type = 'staff', responded_at = NOW(), updated_at = NOW() WHERE id = $1`, [id, parsed.data.message, parsed.data.status || null, auth.staff.id]);

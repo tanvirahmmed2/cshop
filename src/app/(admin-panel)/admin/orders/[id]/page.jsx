@@ -69,7 +69,7 @@ function OrderDetailInner({ params }) {
         <div>
           <h1 className="panel-title">Order {order.order_number}</h1>
           <p className="text-sm text-[var(--fg-muted)]">
-            {order.channel} · {order.payment_method || '—'} · Stock: {order.stock_state || 'none'} · {new Date(order.placed_at).toLocaleString()}
+            {order.branch_name || '—'} · {order.channel} · {order.payment_method || '—'} · Stock: {order.stock_state || 'none'} · {new Date(order.placed_at).toLocaleString()}
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -22,7 +22,7 @@ const schema = z.object({
   items: z.array(itemSchema).min(1, 'Add at least one expense item.').optional(),
   amount: z.coerce.number().positive().optional(),
   paid_amount: z.coerce.number().min(0).optional(),
-  balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
+  branch_balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
   payment_method: z.enum(['cash', 'card', 'bank_transfer', 'mobile_banking', 'bkash', 'nagad', 'rocket', 'check', 'other']).default('cash'),
   expense_date: z.string().optional().or(z.literal('')),
 });
@@ -31,13 +31,15 @@ export async function GET(request) {
   try {
     const auth = await requireManagerPermission('expenses.manage');
     if (!auth.ok) return auth.response;
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const category = (new URL(request.url).searchParams.get('category') || '').trim();
-    const clauses = ['e.deleted_at IS NULL'];
-    const params = [];
+    const clauses = ['e.deleted_at IS NULL', 'e.branch_id = $1'];
+    const params = [branchId];
     if (category && VALID_CATEGORIES.includes(category)) { params.push(category); clauses.push(`e.category = $${params.length}`); }
-    const [res, balRes] = await Promise.all([
+    const [res, bbRes] = await Promise.all([
       query(
-        `SELECT e.id, e.expense_number, e.supplier_id, e.category, e.title, e.description,
+        `SELECT e.id, e.expense_number, e.branch_id, e.supplier_id, e.category, e.title, e.description,
                 e.amount, e.paid_amount, e.currency, e.expense_date, e.status, e.created_at,
                 COALESCE(
                   (SELECT json_agg(json_build_object('id', ei.id, 'item_name', ei.item_name, 'amount', ei.amount) ORDER BY ei.created_at ASC)
@@ -47,18 +49,20 @@ export async function GET(request) {
          FROM expenses e WHERE ${clauses.join(' AND ')} ORDER BY e.expense_date DESC, e.created_at DESC LIMIT 100`,
         params
       ),
-      // Managers can ONLY view/use manager-allowed cash account(s)
+      // Managers can ONLY access their branch balance
       query(
-        `SELECT id, code, name, account_type, currency, current_balance, is_default, is_manager_allowed
-         FROM balances
-         WHERE is_active = TRUE AND (is_manager_allowed = TRUE OR (is_default = TRUE AND account_type = 'cash'))
-         ORDER BY is_default DESC, name ASC`
+        `SELECT bb.id, bb.branch_id, b.name AS branch_name, bb.currency, bb.current_balance
+         FROM branch_balances bb
+         LEFT JOIN branches b ON b.id = bb.branch_id
+         WHERE bb.branch_id = $1 AND bb.is_active = TRUE
+         ORDER BY bb.currency ASC`,
+        [branchId]
       ),
     ]);
     return NextResponse.json({
       ok: true,
       data: res.rows,
-      meta: { balances: balRes.rows },
+      meta: { branch_balances: bbRes.rows },
     });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
@@ -71,6 +75,8 @@ export async function POST(request) {
   try {
     const auth = await requireManagerPermission('expenses.manage');
     if (!auth.ok) return auth.response;
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const body = await request.json().catch(() => null);
     const parsed = schema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
@@ -94,38 +100,28 @@ export async function POST(request) {
     const status = paid >= totalAmount ? 'paid' : paid > 0 ? 'partially_paid' : 'approved';
 
     const expense = await withTransaction(async (client) => {
-      // Managers can ONLY spend from manager-allowed balance account(s)
-      let targetBal = null;
+      // Managers can ONLY spend from their own branch's branch_balances account
+      let targetBranchBal = null;
       if (paid > 0) {
-        const balRes = d.balance_id
+        const bbRes = d.branch_balance_id
           ? await client.query(
-              `SELECT id, current_balance, is_manager_allowed, is_default, account_type
-               FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`,
-              [d.balance_id]
+              `SELECT id, current_balance FROM branch_balances WHERE id = $1 AND branch_id = $2 AND is_active = TRUE FOR UPDATE`,
+              [d.branch_balance_id, branchId]
             )
           : await client.query(
-              `SELECT id, current_balance, is_manager_allowed, is_default, account_type
-               FROM balances
-               WHERE is_active = TRUE AND (is_manager_allowed = TRUE OR (is_default = TRUE AND account_type = 'cash'))
-               ORDER BY is_default DESC LIMIT 1 FOR UPDATE`
+              `SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`,
+              [branchId]
             );
-        targetBal = balRes.rows[0] || null;
-        if (!targetBal) {
-          const err = new Error('No manager-allowed cash balance account found.');
+        targetBranchBal = bbRes.rows[0] || null;
+        if (!targetBranchBal) {
+          const err = new Error('No active branch balance account found for your branch.');
           err.status = 403;
           err.code = 'BALANCE_NOT_ALLOWED';
           throw err;
         }
-        const allowed = Boolean(targetBal.is_manager_allowed || (targetBal.is_default && targetBal.account_type === 'cash'));
-        if (!allowed) {
-          const err = new Error('Managers can only make expenses from the allowed cash balance account.');
-          err.status = 403;
-          err.code = 'BALANCE_NOT_ALLOWED';
-          throw err;
-        }
-        const avail = Number(targetBal.current_balance || 0);
+        const avail = Number(targetBranchBal.current_balance || 0);
         if (paid > avail) {
-          const err = new Error(`Insufficient balance. Available: ৳${avail.toFixed(2)}, Required: ৳${paid.toFixed(2)}.`);
+          const err = new Error(`Insufficient branch balance. Available: ৳${avail.toFixed(2)}, Required: ৳${paid.toFixed(2)}.`);
           err.status = 400;
           err.code = 'INSUFFICIENT_BALANCE';
           err.available_balance = avail;
@@ -134,9 +130,9 @@ export async function POST(request) {
       }
 
       const eRes = await client.query(
-        `INSERT INTO expenses (expense_number, supplier_id, category, title, description, amount, paid_amount, expense_date, status, created_by, created_by_type, approved_by, approved_by_type, approved_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,'manager',$10,'manager',NOW()) RETURNING *`,
-        [makeCode('EXP'), d.supplier_id || null, d.category, d.title, d.description || null, totalAmount, paid, d.expense_date || null, status, auth.manager.id]
+        `INSERT INTO expenses (expense_number, branch_id, supplier_id, category, title, description, amount, paid_amount, expense_date, status, created_by, created_by_type, approved_by, approved_by_type, approved_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::date, CURRENT_DATE),$10,$11,'manager',$11,'manager',NOW()) RETURNING *`,
+        [makeCode('EXP'), branchId, d.supplier_id || null, d.category, d.title, d.description || null, totalAmount, paid, d.expense_date || null, status, auth.manager.id]
       );
       const exp = eRes.rows[0];
 
@@ -151,23 +147,23 @@ export async function POST(request) {
 
       if (paid > 0) {
         const payRes = await client.query(
-          `INSERT INTO expense_payments (payment_number, expense_id, balance_id, payment_method, amount, status, paid_by, paid_by_type)
-           VALUES ($1,$2,$3,$4,$5,'completed',$6,'manager') RETURNING id`,
-          [makeCode('EPAY'), exp.id, targetBal.id, d.payment_method, paid, auth.manager.id]
+          `INSERT INTO expense_payments (payment_number, expense_id, branch_id, branch_balance_id, payment_method, amount, status, paid_by, paid_by_type)
+           VALUES ($1,$2,$3,$4,$5,$6,'completed',$7,'manager') RETURNING id`,
+          [makeCode('EPAY'), exp.id, branchId, targetBranchBal.id, d.payment_method, paid, auth.manager.id]
         );
-        const before = Number(targetBal.current_balance);
+        const before = Number(targetBranchBal.current_balance);
         const after = Number((before - paid).toFixed(2));
-        await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetBal.id]);
+        await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetBranchBal.id]);
         await client.query(
-          `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
-           VALUES ($1,$2,$3,$4,'debit',$5,$6,$7,$8,$9::jsonb,$10,'manager')`,
-          [makeCode('ETXN'), exp.id, payRes.rows[0].id, targetBal.id, paid, before, after, exp.title, JSON.stringify({ expense_number: exp.expense_number, category: exp.category, items_count: insertedItems.length }), auth.manager.id]
+          `INSERT INTO expense_transactions (transaction_number, expense_id, expense_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
+           VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10::jsonb,$11,'manager')`,
+          [makeCode('ETXN'), exp.id, payRes.rows[0].id, branchId, targetBranchBal.id, paid, before, after, exp.title, JSON.stringify({ expense_number: exp.expense_number, category: exp.category, items_count: insertedItems.length }), auth.manager.id]
         );
       }
       return { ...exp, items: insertedItems };
     });
 
-    await logManagerActivity({ account: auth.manager, module: 'expenses', action: 'create', entityType: 'expenses', entityId: expense.id, request });
+    await logManagerActivity({ account: auth.manager, branchId, module: 'expenses', action: 'create', entityType: 'expenses', entityId: expense.id, request });
     return NextResponse.json({ ok: true, message: 'Expense recorded.', data: expense }, { status: 201 });
   } catch (err) {
     if (err?.status) {

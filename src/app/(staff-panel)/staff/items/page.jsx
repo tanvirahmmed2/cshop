@@ -531,7 +531,7 @@ export default function StaffItemsPage() {
               <th>Unit</th>
               <th>Variants</th>
               <th>Min price</th>
-              <th>Stock</th>
+              <th>Branch stock</th>
               <th className="text-right">Actions</th>
             </tr>
           </thead>
@@ -569,7 +569,7 @@ export default function StaffItemsPage() {
                       <span>৳{Number(p.min_price || 0).toLocaleString()}</span>
                     )}
                   </td>
-                  <td className="text-xs text-[var(--fg-muted)]">{p.stock ?? 0}</td>
+                  <td className="text-xs text-[var(--fg-muted)]">{p.branch_stock ?? 0}</td>
                   <td className="text-right whitespace-nowrap space-x-3">
                     <button type="button" onClick={() => openEdit(p)} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">
                       Edit

@@ -83,6 +83,7 @@ export default function StaffSteadfastPage() {
         <div className="flex flex-wrap gap-2">
           <Link href="/staff/parcel-sale" className="magic-btn-primary text-xs">+ New Parcel Sale</Link>
           <button type="button" onClick={load} className="magic-btn-secondary text-xs cursor-pointer">Refresh</button>
+
         </div>
       </div>
 

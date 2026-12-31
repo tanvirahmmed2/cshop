@@ -18,10 +18,13 @@ export async function GET() {
   try {
     const auth = await requireManagerPermission('expenses.manage');
     if (!auth.ok) return auth.response;
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const res = await query(
-      `SELECT id, expense_number, category, title, description, amount, paid_amount, currency, expense_date, status, created_at
-       FROM expenses WHERE deleted_at IS NULL AND category = 'management'
-       ORDER BY expense_date DESC, created_at DESC LIMIT 100`
+      `SELECT id, expense_number, branch_id, category, title, description, amount, paid_amount, currency, expense_date, status, created_at
+       FROM expenses WHERE deleted_at IS NULL AND branch_id = $1 AND category = 'management'
+       ORDER BY expense_date DESC, created_at DESC LIMIT 100`,
+      [branchId]
     );
     return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
@@ -34,16 +37,18 @@ export async function POST(request) {
   try {
     const auth = await requireManagerPermission('expenses.manage');
     if (!auth.ok) return auth.response;
+    const branchId = auth.manager.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const body = await request.json().catch(() => null);
     const parsed = schema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const d = parsed.data;
     const res = await query(
-      `INSERT INTO expenses (expense_number, category, title, description, amount, paid_amount, expense_date, status, created_by, created_by_type)
-       VALUES ($1,'management',$2,$3,$4,0,COALESCE($5::date, CURRENT_DATE),'pending',$6,'manager') RETURNING *`,
-      [makeCode('EXP'), d.title, d.description || null, d.amount, d.expense_date || null, auth.manager.id]
+      `INSERT INTO expenses (expense_number, branch_id, category, title, description, amount, paid_amount, expense_date, status, created_by, created_by_type)
+       VALUES ($1,$2,'management',$3,$4,$5,0,COALESCE($6::date, CURRENT_DATE),'pending',$7,'manager') RETURNING *`,
+      [makeCode('EXP'), branchId, d.title, d.description || null, d.amount, d.expense_date || null, auth.manager.id]
     );
-    await logManagerActivity({ account: auth.manager, module: 'expenses', action: 'create', entityType: 'expenses', entityId: res.rows[0].id, request });
+    await logManagerActivity({ account: auth.manager, branchId, module: 'expenses', action: 'create', entityType: 'expenses', entityId: res.rows[0].id, request });
     return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
   } catch {
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });

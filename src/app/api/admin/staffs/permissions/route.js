@@ -18,7 +18,7 @@ export async function GET(request) {
     const staffId = (new URL(request.url).searchParams.get('staff_id') || '').trim();
     const [permsRes, staffRes, assignedRes] = await Promise.all([
       query(`SELECT id, module, action, code, name FROM permissions ORDER BY module ASC, code ASC`),
-      query(`SELECT id, full_name, email, role_id FROM staff WHERE deleted_at IS NULL ORDER BY full_name ASC`),
+      query(`SELECT id, full_name, email, branch_id, role_id FROM staff WHERE deleted_at IS NULL ORDER BY full_name ASC`),
       staffId
         ? query(`SELECT sp.permission_id, sp.effect, p.code FROM staff_permissions sp JOIN permissions p ON p.id = sp.permission_id WHERE sp.staff_id = $1`, [staffId])
         : Promise.resolve({ rows: [] }),

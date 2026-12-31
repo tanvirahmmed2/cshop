@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/Toaster';
 import { printPurchaseSlip } from '@/lib/slips/purchaseSlip';
 
 const EMPTY_FORM = {
+  branch_id: '',
   supplier_id: '',
   status_code: 'received',
   reference_no: '',
@@ -17,6 +18,8 @@ const EMPTY_FORM = {
   tax_amount: '0',
   shipping_cost: '0',
   paid_amount: '',
+  account_target: 'branch',
+  branch_balance_id: '',
   balance_id: '',
   payment_method: 'cash',
   notes: '',
@@ -26,9 +29,11 @@ const fmtMoney = (v) => `৳${Number(v || 0).toLocaleString(undefined, { maximum
 
 export default function AdminNewPurchasePage() {
   const router = useRouter();
+  const [branches, setBranches] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [variants, setVariants] = useState([]);
   const [balances, setBalances] = useState([]);
+  const [branchBalances, setBranchBalances] = useState([]);
 
   const [q, setQ] = useState('');
   const [cart, setCart] = useState([]);
@@ -43,9 +48,15 @@ export default function AdminNewPurchasePage() {
       .then((json) => {
         if (!active) return;
         if (json?.ok) {
+          const branchList = Array.isArray(json.meta?.branches) ? json.meta.branches : [];
+          setBranches(branchList);
           setSuppliers(Array.isArray(json.meta?.suppliers) ? json.meta.suppliers : []);
           setVariants(Array.isArray(json.meta?.variants) ? json.meta.variants : []);
           setBalances(Array.isArray(json.meta?.balances) ? json.meta.balances : []);
+          setBranchBalances(Array.isArray(json.meta?.branch_balances) ? json.meta.branch_balances : []);
+          if (branchList[0]?.id) {
+            setForm((prev) => (prev.branch_id ? prev : { ...prev, branch_id: branchList[0].id }));
+          }
         } else {
           toast.error(json?.error || 'Could not load purchase data.');
         }
@@ -129,9 +140,12 @@ export default function AdminNewPurchasePage() {
   const shippingNum = Number(form.shipping_cost || 0);
   const grandTotal = Math.max(subtotal - discountNum + taxNum + shippingNum, 0);
 
-  const selectedBalance = form.balance_id
-    ? balances.find((b) => b.id === form.balance_id)
-    : balances.find((b) => b.is_default) || balances[0];
+  const branchBalOptions = form.branch_id
+    ? branchBalances.filter((bb) => bb.branch_id === form.branch_id)
+    : branchBalances;
+  const selectedBalance = form.account_target === 'central'
+    ? (form.balance_id ? balances.find((b) => b.id === form.balance_id) : balances.find((b) => b.is_default) || balances[0])
+    : (form.branch_balance_id ? branchBalances.find((bb) => bb.id === form.branch_balance_id) : branchBalOptions[0] || balances.find((b) => b.is_default) || balances[0]);
   const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
 
   const paidInputVal = form.paid_amount === '' ? grandTotal : Number(form.paid_amount || 0);
@@ -142,6 +156,10 @@ export default function AdminNewPurchasePage() {
     e.preventDefault();
     if (cart.length === 0) {
       toast.error('Add at least one product to purchase.');
+      return;
+    }
+    if (!form.branch_id) {
+      toast.error('Please select a branch.');
       return;
     }
     if (!form.supplier_id) {
@@ -165,7 +183,8 @@ export default function AdminNewPurchasePage() {
           tax_amount: taxNum,
           shipping_cost: shippingNum,
           paid_amount: effectivePaid,
-          balance_id: form.balance_id || null,
+          balance_id: form.account_target === 'central' ? (form.balance_id || null) : null,
+          branch_balance_id: form.account_target === 'branch' ? (form.branch_balance_id || null) : null,
           items: cart.map((i) => ({
             variant_id: i.variant_id,
             ordered_quantity: Number(i.quantity),
@@ -248,7 +267,10 @@ export default function AdminNewPurchasePage() {
                   const orig = Number(v.selling_price || 0);
                   const discAmt = Number(v.discount_amount || 0);
                   const finalP = v.final_price !== undefined ? Number(v.final_price) : Math.max(orig - discAmt, 0);
-                  const stock = Number(v.available_stock || 0);
+                  const branchStocks = v.branch_stocks && typeof v.branch_stocks === 'object' ? v.branch_stocks : null;
+                  const stock = form.branch_id && branchStocks
+                    ? Number(branchStocks[form.branch_id] || 0)
+                    : Number(v.available_stock || 0);
                   const inCart = cart.find((c) => c.variant_id === v.variant_id);
                   const isPct = v.discount_type === 'percentage' && Number(v.discount || 0) > 0;
                   return (
@@ -367,17 +389,29 @@ export default function AdminNewPurchasePage() {
             ))}
           </div>
 
-          {/* Supplier / Account Controls */}
+          {/* Supplier / Branch / Account Controls */}
           <div className="space-y-2.5 border-t border-[var(--border)] pt-3">
-            <select
-              required
-              value={form.supplier_id}
-              onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}
-              className="input-style min-w-0 !py-2 text-xs"
-            >
-              <option value="">Supplier *</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.company_name}</option>)}
-            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                required
+                value={form.branch_id}
+                onChange={(e) => setForm({ ...form, branch_id: e.target.value, branch_balance_id: '' })}
+                className="input-style min-w-0 !py-2 text-xs"
+              >
+                <option value="">Branch *</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+
+              <select
+                required
+                value={form.supplier_id}
+                onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}
+                className="input-style min-w-0 !py-2 text-xs"
+              >
+                <option value="">Supplier *</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.company_name}</option>)}
+              </select>
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <select
@@ -405,16 +439,40 @@ export default function AdminNewPurchasePage() {
               </select>
             </div>
 
-            <select
-              value={form.balance_id}
-              onChange={(e) => setForm({ ...form, balance_id: e.target.value })}
-              className="input-style min-w-0 !py-2 text-xs"
-            >
-              <option value="">Default Account</option>
-              {balances.map((b) => (
-                <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>
-              ))}
-            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={form.account_target}
+                onChange={(e) => setForm({ ...form, account_target: e.target.value, branch_balance_id: '', balance_id: '' })}
+                className="input-style min-w-0 !py-2 text-xs"
+              >
+                <option value="branch">Branch Balance</option>
+                <option value="central">Central Account</option>
+              </select>
+
+              {form.account_target === 'branch' ? (
+                <select
+                  value={form.branch_balance_id}
+                  onChange={(e) => setForm({ ...form, branch_balance_id: e.target.value })}
+                  className="input-style min-w-0 !py-2 text-xs"
+                >
+                  <option value="">Auto Balance</option>
+                  {branchBalOptions.map((bb) => (
+                    <option key={bb.id} value={bb.id}>{bb.branch_name} ({fmtMoney(bb.current_balance)})</option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  value={form.balance_id}
+                  onChange={(e) => setForm({ ...form, balance_id: e.target.value })}
+                  className="input-style min-w-0 !py-2 text-xs"
+                >
+                  <option value="">Default Account</option>
+                  {balances.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>
+                  ))}
+                </select>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <input

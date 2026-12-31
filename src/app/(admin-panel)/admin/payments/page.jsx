@@ -65,18 +65,20 @@ export default function AdminPaymentsPage() {
                 <th className="px-4 py-3">Direction</th>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Method</th>
+                <th className="px-4 py-3">Branch</th>
                 <th className="px-4 py-3">Amount</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Date</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {loading ? <tr><td colSpan={7} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr> : rows.map((p) => (
+              {loading ? <tr><td colSpan={8} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr> : rows.map((p) => (
                 <tr key={p.id}>
                   <td className="px-4 py-3 font-mono text-xs">{p.payment_number}</td>
                   <td className="px-4 py-3"><span className={`capitalize ${p.direction === 'inflow' ? 'panel-badge' : ''}`}>{p.direction}</span></td>
                   <td className="px-4 py-3 capitalize text-xs">{p.reference_type}</td>
                   <td className="px-4 py-3 capitalize text-xs">{p.payment_method}</td>
+                  <td className="px-4 py-3 text-xs">{p.branch_name || 'Central'}</td>
                   <td className="px-4 py-3 font-medium">৳{Number(p.amount).toFixed(2)}</td>
                   <td className="px-4 py-3 capitalize text-xs">{p.status}</td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{new Date(p.paid_at).toLocaleString()}</td>

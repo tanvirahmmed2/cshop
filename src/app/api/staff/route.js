@@ -7,14 +7,19 @@ export async function GET() {
     const auth = await requireStaff();
     if (!auth.ok) return auth.response;
     const staff = auth.staff;
+    const branchId = staff.branch_id;
+    if (!branchId) {
+      return NextResponse.json({ ok: false, error: 'Branch assignment is required for staff dashboard.' }, { status: 403 });
+    }
 
     const [profileRes, stockSummaryRes, stockAlertsRes, activityRes] = await Promise.all([
       query(
         `SELECT st.id, st.full_name, st.email, st.phone, st.username, st.designation,
                 st.shift, st.joining_date, st.status, st.last_login_at, st.created_at,
-                r.name AS role_name
+                r.name AS role_name, b.id AS branch_id, b.name AS branch_name, b.code AS branch_code
          FROM staff st
          LEFT JOIN staff_roles r ON r.id = st.role_id
+         LEFT JOIN branches b ON b.id = st.branch_id
          WHERE st.id = $1 AND st.deleted_at IS NULL
          LIMIT 1`,
         [staff.id]
@@ -31,8 +36,10 @@ export async function GET() {
          FROM product_variant_stocks s
          INNER JOIN product_variants pv ON pv.id = s.variant_id
          INNER JOIN products p ON p.id = pv.product_id
-         WHERE pv.deleted_at IS NULL
-           AND p.deleted_at IS NULL`
+         WHERE s.branch_id = $1
+           AND pv.deleted_at IS NULL
+           AND p.deleted_at IS NULL`,
+        [branchId]
       ),
       query(
         `SELECT pv.id AS variant_id, p.slug AS product_slug, p.name AS product_name,
@@ -41,17 +48,21 @@ export async function GET() {
          FROM product_variant_stocks s
          INNER JOIN product_variants pv ON pv.id = s.variant_id
          INNER JOIN products p ON p.id = pv.product_id
-         WHERE pv.deleted_at IS NULL
+         WHERE s.branch_id = $1
+           AND pv.deleted_at IS NULL
            AND p.deleted_at IS NULL
          ORDER BY s.available_quantity ASC, p.name ASC
-         LIMIT 10`
+         LIMIT 10`,
+        [branchId]
       ),
       query(
         `SELECT id, staff_id, actor_name, module, action, entity_type, entity_id, description,
                 ip_address::text AS ip_address, created_at
          FROM staff_activity_logs
+         WHERE branch_id = $1
          ORDER BY created_at DESC
-         LIMIT 15`
+         LIMIT 15`,
+        [branchId]
       ),
     ]);
 
@@ -68,6 +79,9 @@ export async function GET() {
           shift: staff.shift,
           status: staff.status,
           role_name: staff.role_name,
+          branch_id: staff.branch_id,
+          branch_name: staff.branch_name,
+          branch_code: staff.branch_code,
           joining_date: null,
           last_login_at: null,
         },

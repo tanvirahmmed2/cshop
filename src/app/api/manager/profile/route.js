@@ -11,8 +11,8 @@ export async function GET() {
     const auth = await requireManager();
     if (!auth.ok) return auth.response;
     const res = await query(
-      `SELECT m.id, m.full_name, m.email, m.phone, m.designation, m.salary, r.name AS role_name, m.status, m.last_login_at
-       FROM managers m LEFT JOIN manager_roles r ON r.id = m.role_id
+      `SELECT m.id, m.branch_id, b.name AS branch_name, m.full_name, m.email, m.phone, m.designation, m.salary, r.name AS role_name, m.status, m.last_login_at
+       FROM managers m LEFT JOIN branches b ON b.id = m.branch_id LEFT JOIN manager_roles r ON r.id = m.role_id
        WHERE m.id = $1 AND m.deleted_at IS NULL LIMIT 1`,
       [auth.manager.id]
     );

@@ -21,7 +21,7 @@ export default function StaffIssuesPage() {
   }
   return (
     <div className="space-y-5 w-full">
-      <h1 className="panel-title">Issues</h1>
+      <h1 className="panel-title">Branch Issues</h1>
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
       <div className="space-y-3">{rows.map((i) => (
         <div key={i.id} className="magic-card p-4 space-y-2">

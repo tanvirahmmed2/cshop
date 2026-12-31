@@ -17,7 +17,7 @@ export default function ManagerPaymentsPage() {
   return (
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap justify-between items-center gap-3">
-        <h1 className="panel-title">Payments</h1>
+        <h1 className="panel-title">Branch Payments</h1>
         <div className="flex gap-2">
           <span className="panel-badge">Inflow: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span>
           <span>Outflow: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span>

@@ -27,11 +27,12 @@ export async function GET(request) {
     const [countRes, rowsRes, statusesRes] = await Promise.all([
       query(`SELECT COUNT(*)::int AS total FROM orders o LEFT JOIN order_statuses os ON os.id = o.status_id WHERE ${whereSql}`, params),
       query(
-        `SELECT o.id, o.order_number, o.invoice_number, o.channel,
+        `SELECT o.id, o.order_number, o.invoice_number, o.channel, b.name AS branch_name,
                 os.code AS status_code, os.name AS status_name, os.color AS status_color,
                 o.subtotal, o.discount_amount, o.tax_amount, o.shipping_charge, o.total_amount,
                 o.paid_amount, o.due_amount, o.payment_status, o.courier_name, o.tracking_number, o.placed_at
          FROM orders o
+         LEFT JOIN branches b ON b.id = o.branch_id
          LEFT JOIN order_statuses os ON os.id = o.status_id
          WHERE ${whereSql}
          ORDER BY o.placed_at DESC

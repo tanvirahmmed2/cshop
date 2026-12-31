@@ -51,6 +51,7 @@ const Footer = () => {
           <div className="flex flex-col gap-2">
             <h3 className="font-semibold text-[var(--fg)] mb-1">Company</h3>
             <Link href="/about" className="text-[var(--fg-muted)] hover:text-[var(--primary)]">About Us</Link>
+            <Link href="/branches" className="text-[var(--fg-muted)] hover:text-[var(--primary)]">Branches</Link>
             <Link href="/partners" className="text-[var(--fg-muted)] hover:text-[var(--primary)]">Partners</Link>
             <Link href="/privacy-policy" className="text-[var(--fg-muted)] hover:text-[var(--primary)]">Privacy Policy</Link>
             <Link href="/term-conditions" className="text-[var(--fg-muted)] hover:text-[var(--primary)]">Terms & Conditions</Link>

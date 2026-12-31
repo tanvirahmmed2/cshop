@@ -5,6 +5,7 @@ import { normalizePhone } from '@/lib/phone';
 import { hashAdminPassword, logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
 
 const createSchema = z.object({
+  branch_id: z.string().uuid('Branch is required for managers.'),
   role_id: z.string().uuid(),
   full_name: z.string().trim().min(2).max(150),
   email: z.string().trim().email(),
@@ -22,6 +23,7 @@ export async function GET(request) {
 
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || '').trim();
+    const branchId = (searchParams.get('branch_id') || '').trim();
 
     const clauses = ['m.deleted_at IS NULL'];
     const params = [];
@@ -30,18 +32,21 @@ export async function GET(request) {
       const i = params.length;
       clauses.push(`(m.full_name ILIKE $${i} OR m.email ILIKE $${i} OR COALESCE(m.phone,'') ILIKE $${i})`);
     }
+    if (branchId) { params.push(branchId); clauses.push(`m.branch_id = $${params.length}`); }
 
-    const [rowsRes, rolesRes, desigRes] = await Promise.all([
+    const [rowsRes, branchesRes, rolesRes, desigRes] = await Promise.all([
       query(
-        `SELECT m.id, m.role_id, r.name AS role_name,
+        `SELECT m.id, m.branch_id, b.name AS branch_name, m.role_id, r.name AS role_name,
                 m.full_name, m.email, m.phone, m.designation, m.salary,
                 m.status, m.is_active, m.last_login_at, m.created_at
          FROM managers m
+         LEFT JOIN branches b ON b.id = m.branch_id
          LEFT JOIN manager_roles r ON r.id = m.role_id
          WHERE ${clauses.join(' AND ')}
          ORDER BY m.created_at DESC`,
         params
       ),
+      query(`SELECT id, code, name FROM branches WHERE deleted_at IS NULL ORDER BY is_main DESC, name ASC`),
       query(`SELECT id, name, slug FROM manager_roles ORDER BY name ASC`),
       query(`SELECT id, name, base_salary FROM designations WHERE (account_type = 'manager') AND deleted_at IS NULL ORDER BY name ASC`).catch(() => ({ rows: [] })),
     ]);
@@ -49,7 +54,7 @@ export async function GET(request) {
     return NextResponse.json({
       ok: true,
       data: rowsRes.rows,
-      meta: { roles: rolesRes.rows, designations: desigRes.rows },
+      meta: { branches: branchesRes.rows, roles: rolesRes.rows, designations: desigRes.rows },
     });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
@@ -71,15 +76,15 @@ export async function POST(request) {
 
     const created = await withTransaction(async (client) => {
       const res = await client.query(
-        `INSERT INTO managers (role_id, full_name, email, phone, password, designation, salary, status, is_active, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         RETURNING id, role_id, full_name, email, phone, designation, salary, status, is_active, created_at`,
-        [d.role_id, d.full_name, d.email.toLowerCase(), normalizePhone(d.phone), hash, d.designation || null, d.salary, d.status, d.status === 'active', auth.admin.id]
+        `INSERT INTO managers (branch_id, role_id, full_name, email, phone, password, designation, salary, status, is_active, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         RETURNING id, branch_id, role_id, full_name, email, phone, designation, salary, status, is_active, created_at`,
+        [d.branch_id, d.role_id, d.full_name, d.email.toLowerCase(), normalizePhone(d.phone), hash, d.designation || null, d.salary, d.status, d.status === 'active', auth.admin.id]
       );
       return res.rows[0];
     });
 
-    await logAdminActivity({ account: auth.admin, module: 'managers', action: 'create', entityType: 'managers', entityId: created.id, request });
+    await logAdminActivity({ account: auth.admin, branchId: d.branch_id, module: 'managers', action: 'create', entityType: 'managers', entityId: created.id, request });
     return NextResponse.json({ ok: true, message: 'Manager created.', data: created }, { status: 201 });
   } catch (err) {
     if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Email or phone already exists.' }, { status: 409 });

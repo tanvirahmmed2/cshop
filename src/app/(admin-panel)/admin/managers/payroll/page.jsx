@@ -6,7 +6,7 @@ import Link from 'next/link';
 export default function AdminManagerPayrollPage() {
   const [rows, setRows] = useState([]);
   const [managers, setManagers] = useState([]);
-  const [form, setForm] = useState({ manager_id: '', pay_month: new Date().getMonth() + 1, pay_year: new Date().getFullYear(), basic_salary: 0, bonus: 0, deductions: 0, pay_now: true, payment_method: 'bank_transfer' });
+  const [form, setForm] = useState({ manager_id: '', branch_id: '', pay_month: new Date().getMonth() + 1, pay_year: new Date().getFullYear(), basic_salary: 0, bonus: 0, deductions: 0, pay_now: true, payment_method: 'bank_transfer' });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -20,7 +20,7 @@ export default function AdminManagerPayrollPage() {
 
   function onManagerSelect(id) {
     const m = managers.find((x) => x.id === id);
-    setForm((prev) => ({ ...prev, manager_id: id, basic_salary: Number(m?.salary || 0) }));
+    setForm((prev) => ({ ...prev, manager_id: id, branch_id: m?.branch_id || '', basic_salary: Number(m?.salary || 0) }));
   }
 
   async function onSubmit(e) {

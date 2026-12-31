@@ -4,7 +4,7 @@ import { getStaffSession } from '@/lib/middlewares/staff';
 
 export const metadata = {
   title: 'Staff Access',
-  description: 'Staff authentication portal for Monihari store operations.',
+  description: 'Staff authentication portal for Monihari branch operations.',
 };
 export const instant = false;
 

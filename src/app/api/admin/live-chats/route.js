@@ -20,7 +20,7 @@ export async function GET(request) {
     if (chatId) {
       const [chatRes, msgRes] = await Promise.all([
         query(
-          `SELECT id, guest_name, guest_email, guest_phone, ip_address::text AS ip_address,
+          `SELECT id, branch_id, guest_name, guest_email, guest_phone, ip_address::text AS ip_address,
                   user_agent, device_info, status, expires_at, last_message_at, created_at
            FROM live_chats WHERE id = $1 LIMIT 1`,
           [chatId]

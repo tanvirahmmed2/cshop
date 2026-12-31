@@ -8,7 +8,7 @@ export async function GET(_request, { params }) {
     if (!auth.ok) return auth.response;
     const { id } = await params;
     const res = await query(
-      `SELECT id, direction, from_email, to_emails, subject, body_html, body_text,
+      `SELECT id, branch_id, direction, from_email, to_emails, subject, body_html, body_text,
               status, error_message, is_read, sent_by, sent_by_type, sent_at, created_at
        FROM mails WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
       [id]

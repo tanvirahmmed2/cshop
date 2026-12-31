@@ -12,7 +12,8 @@ export async function GET() {
        FROM product_variant_stocks s
        INNER JOIN product_variants pv ON pv.id = s.variant_id
        INNER JOIN products p ON p.id = pv.product_id
-       ORDER BY available_quantity ASC`
+       WHERE s.branch_id = $1 ORDER BY available_quantity ASC`,
+      [auth.manager.branch_id]
     );
     return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {

@@ -40,10 +40,11 @@ export async function GET(request) {
         params
       ),
       query(
-        `SELECT p.id, p.payment_number, p.direction, p.reference_type,
-                p.order_id, p.balance_id, p.payment_method, p.amount, p.currency, p.status,
+        `SELECT p.id, p.payment_number, p.branch_id, b.name AS branch_name, p.direction, p.reference_type,
+                p.order_id, p.branch_balance_id, p.balance_id, p.payment_method, p.amount, p.currency, p.status,
                 p.gateway_reference, p.received_or_paid_by_type, p.paid_at, p.notes, p.created_at
          FROM payments p
+         LEFT JOIN branches b ON b.id = p.branch_id
          ${whereSql}
          ORDER BY p.paid_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

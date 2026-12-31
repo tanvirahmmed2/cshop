@@ -6,6 +6,8 @@ export async function GET(request) {
   try {
     const auth = await requireStaffPermission('orders.view');
     if (!auth.ok) return auth.response;
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || '').trim();
@@ -15,8 +17,8 @@ export async function GET(request) {
     const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
     const offset = (page - 1) * limit;
 
-    const clauses = ['o.deleted_at IS NULL'];
-    const params = [];
+    const clauses = ['o.deleted_at IS NULL', 'o.branch_id = $1'];
+    const params = [branchId];
     if (search) {
       params.push(`%${search}%`);
       const i = params.length;

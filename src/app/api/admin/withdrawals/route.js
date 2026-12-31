@@ -62,13 +62,14 @@ export async function GET(request) {
 
     const [rowsRes, holdersRes, balancesRes, summaryRes] = await Promise.all([
       query(
-        `SELECT w.id, w.withdrawal_number,
+        `SELECT w.id, w.withdrawal_number, w.branch_id, b.name AS branch_name,
                 w.shareholder_id, sh.full_name AS shareholder_name,
                 w.wallet_id, w.wallet_source,
                 w.balance_id, bal.name AS balance_name,
                 w.withdrawal_type, w.amount, w.currency, w.payment_method, w.status,
                 w.reason, w.rejection_reason, w.requested_at, w.approved_at, w.completed_at, w.notes
          FROM withdrawals w
+         LEFT JOIN branches b ON b.id = w.branch_id
          LEFT JOIN shareholders sh ON sh.id = w.shareholder_id
          LEFT JOIN balances bal ON bal.id = w.balance_id
          ${whereSql}

@@ -1,8 +1,8 @@
 export const metadata = {
- title: 'Live Chats | Staff',
- description: 'Respond to anonymous 24-hour customer live chat sessions for your assigned in the Monihari Staff Panel.',
+  title: 'Live Chats | Staff',
+  description: 'Respond to anonymous 24-hour customer live chat sessions for your assigned branch in the Monihari Staff Panel.',
 };
 
 export default function Layout({ children }) {
- return children;
+  return children;
 }

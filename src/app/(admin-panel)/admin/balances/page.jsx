@@ -25,7 +25,7 @@ const labelize = (v) => String(v || '—').replace(/_/g, ' ');
 
 export default function AdminBalancesPage() {
   const [rows, setRows] = useState([]);
-  const [summary, setSummary] = useState({ total_accounts: 0, active_accounts: 0, total_balance: 0, total_opening: 0, wallets: { total_invested: 0, total_profit_earned: 0, total_withdrawn: 0, total_wallet_balance: 0 } });
+  const [summary, setSummary] = useState({ total_accounts: 0, active_accounts: 0, total_balance: 0, total_opening: 0, total_branch_balance: 0, combined_company_balance: 0, wallets: { total_invested: 0, total_profit_earned: 0, total_withdrawn: 0, total_wallet_balance: 0 } });
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -182,14 +182,18 @@ export default function AdminBalancesPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="panel-stat">
-          <p className="panel-stat-label">Active company balance</p>
+          <p className="panel-stat-label">Central active balance</p>
           <p className="panel-stat-value text-[var(--primary)]">{fmtMoney(summary.total_balance)}</p>
         </div>
         <div className="panel-stat">
-          <p className="panel-stat-label">Opening balance total</p>
-          <p className="panel-stat-value">{fmtMoney(summary.total_opening)}</p>
+          <p className="panel-stat-label">Branch active balance</p>
+          <p className="panel-stat-value">{fmtMoney(summary.total_branch_balance)}</p>
+        </div>
+        <div className="panel-stat">
+          <p className="panel-stat-label">Combined company balance</p>
+          <p className="panel-stat-value text-[var(--secondary)]">{fmtMoney(summary.combined_company_balance)}</p>
         </div>
         <div className="panel-stat">
           <p className="panel-stat-label">Shareholder wallets total</p>

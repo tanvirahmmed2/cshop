@@ -150,12 +150,13 @@ export async function logAdminLogin({ accountId = null, identifier, status, fail
     await query(`INSERT INTO admin_login_logs (admin_id, identifier, status, failure_reason, session_id, ip_address, user_agent)
      VALUES ($1, $2, $3, $4, $5, $6, $7)`, [accountId, String(identifier || '').slice(0, 255), status, failureReason, sessionId, ip, userAgent]).catch((err) => console.error('[logAdminLogin]', err.message));
 }
-export async function logAdminActivity({ account, module, action, entityType = null, entityId = null, description = null, oldValues = null, newValues = null, request = null, }) {
+export async function logAdminActivity({ account, branchId = null, module, action, entityType = null, entityId = null, description = null, oldValues = null, newValues = null, request = null, }) {
     const { ip, userAgent } = request ? getAdminRequestMeta(request) : { ip: null, userAgent: null };
-    await query(`INSERT INTO admin_activity_logs (admin_id, actor_name, module, action, entity_type, entity_id, description, old_values, new_values, ip_address, user_agent)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, [
+    await query(`INSERT INTO admin_activity_logs (admin_id, actor_name, branch_id, module, action, entity_type, entity_id, description, old_values, new_values, ip_address, user_agent)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, [
         account?.id || null,
         account?.full_name || null,
+        branchId || null,
         module,
         action,
         entityType,

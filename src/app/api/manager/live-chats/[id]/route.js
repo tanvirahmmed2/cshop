@@ -11,7 +11,7 @@ export async function GET(_request, { params }) {
     if (!auth.ok) return auth.response;
     const { id } = await params;
     const [chatRes, msgRes] = await Promise.all([
-      query(`SELECT id, guest_name, ip_address::text AS ip_address, user_agent, device_info, status, expires_at, last_message_at, created_at FROM live_chats WHERE id = $1 LIMIT 1`, [id]),
+      query(`SELECT id, branch_id, guest_name, ip_address::text AS ip_address, user_agent, device_info, status, expires_at, last_message_at, created_at FROM live_chats WHERE id = $1 LIMIT 1`, [id]),
       query(`SELECT id, chat_id, sender_type, sender_id, message, is_read, created_at FROM live_chat_messages WHERE chat_id = $1 ORDER BY created_at ASC`, [id]),
     ]);
     if (!chatRes.rows[0]) return NextResponse.json({ ok: false, error: 'Live chat not found.' }, { status: 404 });

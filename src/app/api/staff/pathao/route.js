@@ -31,6 +31,8 @@ export async function GET(request) {
   try {
     const auth = await requireStaffPermission('orders.view');
     if (!auth.ok) return auth.response;
+    const branchId = auth.staff.branch_id;
+    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || '').trim();
@@ -39,8 +41,8 @@ export async function GET(request) {
     const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
     const offset = (page - 1) * limit;
 
-    const clauses = [`o.deleted_at IS NULL`, `o.courier_provider = 'pathao'`];
-    const params = [];
+    const clauses = [`o.deleted_at IS NULL`, `o.courier_provider = 'pathao'`, `o.branch_id = $1`];
+    const params = [branchId];
     if (search) {
       params.push(`%${search}%`);
       const i = params.length;
@@ -61,7 +63,8 @@ export async function GET(request) {
                 COALESCE(SUM(CASE WHEN o.payment_status <> 'paid' THEN o.due_amount ELSE 0 END), 0) AS total_cod
          FROM orders o
          LEFT JOIN order_statuses os ON os.id = o.status_id
-         WHERE o.deleted_at IS NULL AND o.courier_provider = 'pathao'`
+         WHERE o.deleted_at IS NULL AND o.courier_provider = 'pathao' AND o.branch_id = $1`,
+        [branchId]
       ),
       query(`SELECT COUNT(*)::int AS total FROM orders o WHERE ${whereSql}`, params),
       query(
@@ -77,7 +80,8 @@ export async function GET(request) {
         [...params, limit, offset]
       ),
       query(
-        `SELECT DISTINCT courier_status FROM orders WHERE deleted_at IS NULL AND courier_provider = 'pathao' AND courier_status IS NOT NULL ORDER BY courier_status ASC`
+        `SELECT DISTINCT courier_status FROM orders WHERE deleted_at IS NULL AND courier_provider = 'pathao' AND branch_id = $1 AND courier_status IS NOT NULL ORDER BY courier_status ASC`,
+        [branchId]
       ),
       query(
         `SELECT o.id, o.order_number, o.customer_name_snapshot, o.customer_phone_snapshot,

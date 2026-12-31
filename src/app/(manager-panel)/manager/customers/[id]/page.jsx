@@ -31,7 +31,7 @@ function ManagerCustomerInner({ params }) {
             <tr><th className="px-4 py-3">Order</th><th className="px-4 py-3">Channel</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Paid</th><th className="px-4 py-3">Date</th></tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)]">
-            {(customer.orders || []).length === 0 ? <tr><td colSpan={6} className="px-4 py-6 text-center text-[var(--fg-muted)]">No orders yet.</td></tr> : (customer.orders || []).map((o) => (<tr key={o.id}><td className="px-4 py-3"><Link href={`/manager/orders/${o.id}`} className="underline">{o.order_number}</Link></td><td className="px-4 py-3">{o.channel}</td><td className="px-4 py-3">{o.status_name}</td><td className="px-4 py-3">৳{Number(o.total_amount).toFixed(2)}</td><td className="px-4 py-3">৳{Number(o.paid_amount).toFixed(2)}</td><td className="px-4 py-3">{new Date(o.placed_at).toLocaleDateString()}</td></tr>))}
+            {(customer.orders || []).length === 0 ? <tr><td colSpan={6} className="px-4 py-6 text-center text-[var(--fg-muted)]">No branch orders yet.</td></tr> : (customer.orders || []).map((o) => (<tr key={o.id}><td className="px-4 py-3"><Link href={`/manager/orders/${o.id}`} className="underline">{o.order_number}</Link></td><td className="px-4 py-3">{o.channel}</td><td className="px-4 py-3">{o.status_name}</td><td className="px-4 py-3">৳{Number(o.total_amount).toFixed(2)}</td><td className="px-4 py-3">৳{Number(o.paid_amount).toFixed(2)}</td><td className="px-4 py-3">{new Date(o.placed_at).toLocaleDateString()}</td></tr>))}
           </tbody>
         </table>
       </div>

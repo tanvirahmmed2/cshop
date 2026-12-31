@@ -18,9 +18,9 @@ export default function StaffMetaChatsHubPage() {
   }, []);
 
   const channels = [
-    { key: 'facebook', name: 'Facebook Chats', desc: 'Messenger conversations.', href: '/staff/meta-chats/facebook' },
-    { key: 'instagram', name: 'Instagram Chats', desc: 'Instagram DM conversations.', href: '/staff/meta-chats/instagram' },
-    { key: 'whatsapp', name: 'WhatsApp Chats', desc: 'WhatsApp Business messages.', href: '/staff/meta-chats/whatsapp' },
+    { key: 'facebook', name: 'Facebook Chats', desc: 'Branch Messenger conversations.', href: '/staff/meta-chats/facebook' },
+    { key: 'instagram', name: 'Instagram Chats', desc: 'Branch Instagram DM conversations.', href: '/staff/meta-chats/instagram' },
+    { key: 'whatsapp', name: 'WhatsApp Chats', desc: 'Branch WhatsApp Business messages.', href: '/staff/meta-chats/whatsapp' },
   ];
 
   return (

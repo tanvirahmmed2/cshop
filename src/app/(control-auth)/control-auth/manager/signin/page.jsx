@@ -8,7 +8,7 @@ export default function ManagerSigninPage() {
       <div className="space-y-1">
         <span className="magic-pill-secondary">{SITE_NAME} Manager</span>
         <h1 className="text-2xl font-semibold text-[var(--fg)] pt-2">Manager Sign In</h1>
-        <p className="text-sm text-[var(--fg-muted)]">Store operations, inventory, staff, and POS oversight.</p>
+        <p className="text-sm text-[var(--fg-muted)]">Branch operations, inventory, staff, and POS oversight.</p>
       </div>
       <ManagerSigninForm />
       <div className="text-xs text-right text-[var(--fg-muted)]">

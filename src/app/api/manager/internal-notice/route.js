@@ -6,12 +6,15 @@ export async function GET() {
   try {
     const auth = await requireManager();
     if (!auth.ok) return auth.response;
+    const branchId = auth.manager.branch_id;
     const res = await query(
-      `SELECT id, title, content, target_audience, priority, is_pinned, expires_at, created_at
+      `SELECT id, title, content, target_audience, target_branch_id, priority, is_pinned, expires_at, created_at
        FROM internal_notices
        WHERE deleted_at IS NULL
          AND target_audience IN ('all', 'manager', 'managers_and_staff')
-       ORDER BY is_pinned DESC, created_at DESC LIMIT 100`
+         AND (target_branch_id IS NULL OR target_branch_id = $1)
+       ORDER BY is_pinned DESC, created_at DESC LIMIT 100`,
+      [branchId || null]
     );
     return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {

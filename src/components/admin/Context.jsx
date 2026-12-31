@@ -9,6 +9,7 @@ export function AdminContextProvider({ children }) {
   const [theme, setTheme] = useState('light');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [admin, setAdmin] = useState(null);
+  const [activeBranchId, setActiveBranchId] = useState(null);
   const [permissions, setPermissions] = useState([]);
 
   const hasPermission = useCallback(
@@ -21,10 +22,11 @@ export function AdminContextProvider({ children }) {
       theme, setTheme,
       sidebarOpen, setSidebarOpen,
       admin, setAdmin,
+      activeBranchId, setActiveBranchId,
       permissions, setPermissions,
       hasPermission,
     }),
-    [theme, sidebarOpen, admin, permissions, hasPermission]
+    [theme, sidebarOpen, admin, activeBranchId, permissions, hasPermission]
   );
 
   return <AdminContext.Provider value={value}>{children}</AdminContext.Provider>;

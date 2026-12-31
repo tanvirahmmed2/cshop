@@ -19,10 +19,11 @@ export async function GET(request) {
     const params = [];
     if (status) { params.push(status); clauses.push(`t.status = $${params.length}`); }
     const res = await query(
-      `SELECT t.id, t.ticket_number, t.user_id, u.full_name AS user_name,
+      `SELECT t.id, t.ticket_number, t.branch_id, b.name AS branch_name, t.user_id, u.full_name AS user_name,
               t.category, t.subject, t.priority, t.status, t.response, t.responded_by, t.responded_by_type,
               t.responded_at, t.resolved_at, t.created_at
        FROM tickets t
+       LEFT JOIN branches b ON b.id = t.branch_id
        LEFT JOIN users u ON u.id = t.user_id
        WHERE ${clauses.join(' AND ')}
        ORDER BY t.created_at DESC LIMIT 100`,
