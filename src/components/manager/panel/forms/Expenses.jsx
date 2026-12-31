@@ -9,10 +9,15 @@ const fmtMoney = (v) => `৳${Number(v || 0).toLocaleString(undefined, { maximum
 export default function ExpensesForm() {
   const router = useRouter();
   const [form, setForm] = useState({
+    title: '',
     category: 'management',
     balance_id: '',
     payment_method: 'cash',
+    expense_date: '',
+    paid_amount: '',
+    description: '',
   });
+  const [items, setItems] = useState([{ item_name: '', amount: '' }]);
   const [balances, setBalances] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -23,23 +28,42 @@ export default function ExpensesForm() {
       .then((r) => r.json())
       .then((j) => {
         if (!active || !j?.ok) return;
-        setBalances(Array.isArray(j.meta?.balances) ? j.meta.balances : []);
+        const list = Array.isArray(j.meta?.balances) ? j.meta.balances : [];
+        setBalances(list);
       })
       .catch(() => {});
     return () => { active = false; };
   }, []);
 
+  const validItems = items.filter((it) => it.item_name.trim() && Number(it.amount) > 0);
+  const totalAmount = Number(items.reduce((sum, it) => sum + (Number(it.amount) > 0 ? Number(it.amount) : 0), 0).toFixed(2));
   const selectedBalance = form.balance_id
     ? balances.find((b) => b.id === form.balance_id)
     : balances.find((b) => b.is_default) || balances[0];
   const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
-  const effectivePaid = form.paid_amount !== undefined && form.paid_amount !== ''
-    ? Math.min(Number(form.paid_amount || 0), Number(form.amount || 0))
-    : Number(form.amount || 0);
+  const effectivePaid = form.paid_amount !== '' ? Math.min(Number(form.paid_amount || 0), totalAmount) : totalAmount;
   const insufficientBalance = effectivePaid > 0 && effectivePaid > availableBalance;
+
+  function addItemRow() {
+    setItems((prev) => [...prev, { item_name: '', amount: '' }]);
+  }
+
+  function updateItem(idx, key, val) {
+    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [key]: val } : it)));
+  }
+
+  function removeItem(idx) {
+    setItems((prev) => (prev.length <= 1 ? [{ item_name: '', amount: '' }] : prev.filter((_, i) => i !== idx)));
+  }
 
   async function onSubmit(e) {
     e.preventDefault();
+    if (validItems.length === 0) {
+      const msg = 'Add at least one expense item with name and amount.';
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
     if (insufficientBalance) {
       const msg = `Insufficient balance. Available: ${fmtMoney(availableBalance)}.`;
       setError(msg);
@@ -51,8 +75,9 @@ export default function ExpensesForm() {
     try {
       const payload = {
         ...form,
-        amount: Number(form.amount),
-        paid_amount: form.paid_amount !== undefined && form.paid_amount !== '' ? Number(form.paid_amount) : undefined,
+        items: validItems.map((it) => ({ item_name: it.item_name.trim(), amount: Number(it.amount) })),
+        amount: totalAmount,
+        paid_amount: form.paid_amount !== '' ? Number(form.paid_amount) : undefined,
         balance_id: form.balance_id || null,
       };
       const res = await fetch('/api/manager/expenses', {
@@ -62,12 +87,12 @@ export default function ExpensesForm() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
-        const msg = json.error || 'Could not save record.';
+        const msg = json.error || 'Could not save expense.';
         setError(msg);
         toast.error(msg);
         return;
       }
-      toast.success('Expense created.');
+      toast.success('Expense recorded.');
       router.push('/manager/expenses');
       router.refresh();
     } catch {
@@ -82,18 +107,18 @@ export default function ExpensesForm() {
       {error ? <div className="panel-alert-error">{error}</div> : null}
 
       <div className="flex items-center justify-between text-xs text-[var(--fg-muted)] border-b border-[var(--border)] pb-2">
-        <span>Selected account balance</span>
+        <span>Allowed cash balance</span>
         <span className="font-medium text-[var(--fg)]">{fmtMoney(availableBalance)}</span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1 sm:col-span-2">
-          <label className="panel-label">Title *</label>
-          <input type="text" required value={form.title || ''} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style" />
+          <label className="panel-label">Expense title *</label>
+          <input type="text" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Daily shop expenses" className="input-style" />
         </div>
         <div className="space-y-1">
           <label className="panel-label">Category</label>
-          <select value={form.category || 'management'} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style">
+          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style">
             <option value="general">General</option>
             <option value="management">Management</option>
             <option value="salary">Salary</option>
@@ -107,34 +132,70 @@ export default function ExpensesForm() {
           </select>
         </div>
         <div className="space-y-1">
+          <label className="panel-label">Account (Manager allowed only)</label>
+          <select value={form.balance_id} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
+            {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div className="space-y-2 border border-[var(--border)] rounded-md p-3">
+        <div className="flex items-center justify-between">
+          <label className="panel-label !mb-0">Expense items (non-product)</label>
+          <button type="button" onClick={addItemRow} className="magic-btn-secondary !py-1 !px-2.5 text-xs cursor-pointer">+ Add Item</button>
+        </div>
+        {items.map((it, idx) => (
+          <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+            <input
+              type="text"
+              required
+              value={it.item_name}
+              onChange={(e) => updateItem(idx, 'item_name', e.target.value)}
+              placeholder="Item name"
+              className="input-style col-span-7 !py-1.5 text-sm"
+            />
+            <input
+              type="number"
+              required
+              min="0.01"
+              step="0.01"
+              value={it.amount}
+              onChange={(e) => updateItem(idx, 'amount', e.target.value)}
+              placeholder="Amount (৳)"
+              className="input-style col-span-4 !py-1.5 text-sm"
+            />
+            <button type="button" onClick={() => removeItem(idx)} className="col-span-1 text-center text-rose-600 hover:opacity-80 cursor-pointer" aria-label="Remove item">×</button>
+          </div>
+        ))}
+        <div className="flex justify-between pt-2 border-t border-[var(--border)] text-sm font-medium">
+          <span>Calculated Total</span>
+          <span className="text-[var(--primary)]">{fmtMoney(totalAmount)}</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="space-y-1">
+          <label className="panel-label">Paid now (blank = full)</label>
+          <input type="number" min="0" max={totalAmount || undefined} step="0.01" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} placeholder={String(totalAmount || 0)} className="input-style" />
+          {insufficientBalance ? <p className="text-[11px] text-rose-600">Insufficient balance ({fmtMoney(availableBalance)} available).</p> : null}
+        </div>
+        <div className="space-y-1">
           <label className="panel-label">Payment method</label>
-          <select value={form.payment_method || 'cash'} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} className="input-style">
+          <select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} className="input-style">
             <option value="cash">Cash</option>
             <option value="bank_transfer">Bank Transfer</option>
             <option value="bkash">bKash</option>
             <option value="nagad">Nagad</option>
           </select>
         </div>
-        <div className="space-y-1 sm:col-span-2">
-          <label className="panel-label">Account</label>
-          <select value={form.balance_id || ''} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
-            <option value="">Default account</option>
-            {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
-          </select>
-        </div>
         <div className="space-y-1">
-          <label className="panel-label">Amount (৳) *</label>
-          <input type="number" required min="0.01" step="0.01" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style" />
-        </div>
-        <div className="space-y-1">
-          <label className="panel-label">Paid now (blank = full)</label>
-          <input type="number" min="0" step="0.01" value={form.paid_amount ?? ''} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} className="input-style" />
-          {insufficientBalance ? <p className="text-[11px] text-rose-600">Insufficient balance ({fmtMoney(availableBalance)} available).</p> : null}
+          <label className="panel-label">Date</label>
+          <input type="date" value={form.expense_date} onChange={(e) => setForm({ ...form, expense_date: e.target.value })} className="input-style" />
         </div>
       </div>
 
-      <button type="submit" disabled={saving || insufficientBalance} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">
-        {saving ? 'Saving...' : 'Save'}
+      <button type="submit" disabled={saving || insufficientBalance || totalAmount <= 0} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">
+        {saving ? 'Saving...' : `Save Expense (${fmtMoney(totalAmount)})`}
       </button>
     </form>
   );

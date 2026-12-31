@@ -226,7 +226,52 @@ export async function recordOrderPayment(client, {
     [makeCode('TXN'), order.id, balance.id, payment.id, payAmount, before, after, description || `Order payment ${order.order_number}`, actorId, actorType]
   );
 
+  // Record undistributed sale profit (NEVER auto-allocates to wallets)
+  await recordOrderProfit(client, order, { id: actorId, type: actorType });
+
   return payment;
+}
+
+export async function recordOrderProfit(client, order, actor = { id: null, type: 'system' }) {
+  if (!order?.id) return null;
+  const dup = await client.query(`SELECT id FROM profits WHERE order_id = $1 LIMIT 1`, [order.id]);
+  if (dup.rows[0]) return dup.rows[0];
+
+  const itemsRes = await client.query(
+    `SELECT COALESCE(SUM(oi.line_total), 0)::numeric(16,2) AS sale_total,
+            COALESCE(SUM(oi.quantity * COALESCE(pv.cost_price, 0)), 0)::numeric(16,2) AS purchase_total
+     FROM order_items oi
+     LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+     WHERE oi.order_id = $1`,
+    [order.id]
+  );
+  const saleTotal = Number(itemsRes.rows[0]?.sale_total || 0);
+  const purchaseTotal = Number(itemsRes.rows[0]?.purchase_total || 0);
+  const netProfit = Number((saleTotal - purchaseTotal).toFixed(2));
+  const retained = Math.max(netProfit, 0);
+  const safeActorType = ['admin', 'manager', 'staff', 'system'].includes(actor?.type) ? actor.type : 'system';
+
+  const ins = await client.query(
+    `INSERT INTO profits
+       (profit_code, order_id, period_type, period_start, period_end,
+        total_revenue, total_cost_of_goods, total_expenses, other_income, tax_amount,
+        currency, distribution_status, distributed_amount, retained_amount, notes,
+        calculated_by, calculated_by_type, approved_by, approved_by_type, approved_at)
+     VALUES ($1,$2,'order',CURRENT_DATE,CURRENT_DATE,$3,$4,0,0,0,'BDT','undistributed',0,$5,$6,$7,$8,$7,$8,NOW())
+     ON CONFLICT (order_id) WHERE order_id IS NOT NULL DO NOTHING
+     RETURNING id`,
+    [
+      makeCode('PRF'),
+      order.id,
+      saleTotal,
+      purchaseTotal,
+      retained,
+      `Sale profit for ${order.order_number || order.id}`,
+      actor?.id || null,
+      safeActorType,
+    ]
+  );
+  return ins.rows[0] || null;
 }
 
 export async function reverseOrderPayment(client, { order, reason = 'Order returned', actorId = null, actorType = 'system' }) {

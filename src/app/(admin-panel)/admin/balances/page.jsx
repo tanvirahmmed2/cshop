@@ -16,6 +16,7 @@ const EMPTY_FORM = {
   current_balance: '0',
   is_default: false,
   is_active: true,
+  is_manager_allowed: false,
   notes: '',
 };
 
@@ -83,6 +84,7 @@ export default function AdminBalancesPage() {
       current_balance: String(row.current_balance ?? 0),
       is_default: Boolean(row.is_default),
       is_active: row.is_active !== false,
+      is_manager_allowed: Boolean(row.is_manager_allowed),
       notes: row.notes || '',
     });
     setFormOpen(true);
@@ -111,6 +113,7 @@ export default function AdminBalancesPage() {
             current_balance: Number(form.current_balance || 0),
             is_default: form.is_default,
             is_active: form.is_active,
+            is_manager_allowed: form.is_manager_allowed,
             notes: form.notes,
           }
         : {
@@ -125,6 +128,7 @@ export default function AdminBalancesPage() {
             opening_balance: Number(form.opening_balance || 0),
             is_default: form.is_default,
             is_active: form.is_active,
+            is_manager_allowed: form.is_manager_allowed,
             notes: form.notes,
           };
       const res = await fetch('/api/admin/balances', {
@@ -269,6 +273,10 @@ export default function AdminBalancesPage() {
                 <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
                 <span>Active</span>
               </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={form.is_manager_allowed} onChange={(e) => setForm({ ...form, is_manager_allowed: e.target.checked })} />
+                <span>Allow Manager Expenses</span>
+              </label>
             </div>
             <div className="flex gap-2">
               <button type="button" onClick={closeForm} className="magic-btn-secondary cursor-pointer">Cancel</button>
@@ -326,6 +334,7 @@ export default function AdminBalancesPage() {
                     <div className="font-medium flex items-center gap-2">
                       <span>{r.name}</span>
                       {r.is_default ? <span className="panel-badge">Default</span> : null}
+                      {r.is_manager_allowed ? <span className="text-[10px] rounded border border-[var(--border)] px-1.5 py-0.5 text-[var(--fg-muted)]">Manager Expense</span> : null}
                     </div>
                     <div className="text-xs text-[var(--fg-subtle)]">{r.code} · {r.currency}</div>
                   </td>

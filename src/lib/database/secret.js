@@ -54,3 +54,18 @@ export const META_PAGE_ACCESS_TOKEN = process.env.META_PAGE_ACCESS_TOKEN || '';
 export const META_WHATSAPP_TOKEN = process.env.META_WHATSAPP_TOKEN || '';
 export const META_WHATSAPP_PHONE_ID = process.env.META_WHATSAPP_PHONE_ID || '';
 export const META_INSTAGRAM_ACCESS_TOKEN = process.env.META_INSTAGRAM_ACCESS_TOKEN || '';
+
+// Pathao Courier Logistics API
+export const PATHAO_BASE_URL = (process.env.PATHAO_BASE_URL || 'https://api-hermes.pathao.com').replace(/\/+$/, '');
+export const PATHAO_CLIENT_ID = (process.env.PATHAO_CLIENT_ID || '').trim();
+export const PATHAO_CLIENT_SECRET = (process.env.PATHAO_CLIENT_SECRET || '').trim();
+export const PATHAO_USERNAME = (process.env.PATHAO_USERNAME || '').trim();
+export const PATHAO_PASSWORD = (process.env.PATHAO_PASSWORD || '').trim();
+export const PATHAO_STORE_ID = (process.env.PATHAO_STORE_ID || '').trim();
+export const PATHAO_WEBHOOK_SECRET = (process.env.PATHAO_WEBHOOK_SECRET || '').trim();
+
+// Steadfast Courier Logistics API
+export const STEADFAST_BASE_URL = (process.env.STEADFAST_BASE_URL || 'https://portal.packzy.com/api/v1').replace(/\/+$/, '');
+export const STEADFAST_API_KEY = (process.env.STEADFAST_API_KEY || '').trim();
+export const STEADFAST_SECRET_KEY = (process.env.STEADFAST_SECRET_KEY || '').trim();
+export const STEADFAST_WEBHOOK_TOKEN = (process.env.STEADFAST_WEBHOOK_TOKEN || '').trim();

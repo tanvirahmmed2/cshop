@@ -207,87 +207,20 @@ export async function POST(request) {
           [makeCode('TXN'), order.id, balance.id, payRes.rows[0].id, appliedPaid, before, after, `POS sale ${order.order_number}`, account.id]
         );
       }
-      // Calculate order profit and distribute to shareholder wallets by share %
+      // Record sale profit (sale price - purchase price) as UNDISTRIBUTED.
+      // Profits are NEVER auto-distributed; admin allocates manually in /admin/profit-allocations.
       const orderRevenue = Math.max(Number((subtotal - totalDiscount).toFixed(2)), 0);
       const orderCogs = Number(prepared.reduce((s, pi) => s + Number(pi.cost_price || 0) * Number(pi.quantity || 0), 0).toFixed(2));
       const orderNetProfit = Number((orderRevenue - orderCogs).toFixed(2));
-      if (orderNetProfit > 0) {
-        const prfRes = await client.query(
-          `INSERT INTO profits
-             (profit_code, order_id, period_type, period_start, period_end,
-              total_revenue, total_cost_of_goods, total_expenses, other_income, tax_amount,
-              currency, distribution_status, distributed_amount, retained_amount, notes, calculated_by, calculated_by_type, approved_by, approved_by_type, approved_at)
-           VALUES ($1,$2,'order',CURRENT_DATE,CURRENT_DATE,$3,$4,0,0,0,'BDT','undistributed',0,$5,$6,$7,'manager',$7,'manager',NOW())
-           RETURNING id`,
-          [makeCode('PRF'), order.id, orderRevenue, orderCogs, orderNetProfit, `Order profit ${order.order_number}`, account.id]
-        );
-        const profitId = prfRes.rows[0].id;
-        const shRes = await client.query(
-          `WITH sh_pct AS (
-             SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS pct
-             FROM shares GROUP BY shareholder_id
-           )
-           SELECT sh.id, p.pct
-           FROM shareholders sh
-           INNER JOIN sh_pct p ON p.shareholder_id = sh.id
-           WHERE sh.deleted_at IS NULL AND sh.status = 'active' AND p.pct > 0
-           ORDER BY p.pct DESC, sh.id ASC`
-        );
-        if (shRes.rowCount > 0) {
-          const totalPct = shRes.rows.reduce((s, r) => s + Number(r.pct), 0);
-          const targetDist = Number(((orderNetProfit * Math.min(totalPct, 100)) / 100).toFixed(2));
-          let running = 0;
-          for (let i = 0; i < shRes.rows.length; i += 1) {
-            const sh = shRes.rows[i];
-            const pct = Number(sh.pct);
-            const isLast = i === shRes.rows.length - 1;
-            const shareAmt = isLast
-              ? Math.max(Number((targetDist - running).toFixed(2)), 0)
-              : Number(((orderNetProfit * pct) / 100).toFixed(2));
-            running = Number((running + shareAmt).toFixed(2));
-            if (shareAmt <= 0) continue;
-
-            await client.query(
-              `INSERT INTO profit_allocations (profit_id, shareholder_id, ownership_percentage, allocated_amount, status)
-               VALUES ($1,$2,$3,$4,'credited')
-               ON CONFLICT (profit_id, shareholder_id) DO NOTHING`,
-              [profitId, sh.id, pct, shareAmt]
-            );
-            await client.query(
-              `INSERT INTO shareholder_wallets (shareholder_id) VALUES ($1) ON CONFLICT (shareholder_id) DO NOTHING`,
-              [sh.id]
-            );
-            const wRes = await client.query(
-              `SELECT id, current_balance FROM shareholder_wallets WHERE shareholder_id = $1 FOR UPDATE`,
-              [sh.id]
-            );
-            const wallet = wRes.rows[0];
-            const wBefore = Number(wallet.current_balance);
-            const wAfter = Number((wBefore + shareAmt).toFixed(2));
-            await client.query(
-              `UPDATE shareholder_wallets SET total_profit_earned = total_profit_earned + $1, updated_at = NOW() WHERE id = $2`,
-              [shareAmt, wallet.id]
-            );
-            await client.query(
-              `INSERT INTO shareholder_wallet_transactions
-                 (transaction_number, wallet_id, shareholder_id, source_type, source_id, direction, amount, balance_before, balance_after, currency, description, metadata, created_by, created_by_type)
-               VALUES ($1,$2,$3,'order_profit',$4,'credit',$5,$6,$7,'BDT',$8,$9::jsonb,$10,'manager')`,
-              [
-                makeCode('WTXN'), wallet.id, sh.id, order.id, shareAmt, wBefore, wAfter,
-                `Profit (${pct.toFixed(2)}%) from order ${order.order_number}`,
-                JSON.stringify({ order_number: order.order_number, profit_id: profitId, share_percentage: pct }),
-                account.id,
-              ]
-            );
-          }
-          const retained = Math.max(Number((orderNetProfit - running).toFixed(2)), 0);
-          const distStatus = running >= orderNetProfit - 0.01 ? 'distributed' : running > 0 ? 'partially_distributed' : 'undistributed';
-          await client.query(
-            `UPDATE profits SET distributed_amount = $1, retained_amount = $2, distribution_status = $3, updated_at = NOW() WHERE id = $4`,
-            [running, retained, distStatus, profitId]
-          );
-        }
-      }
+      await client.query(
+        `INSERT INTO profits
+           (profit_code, order_id, period_type, period_start, period_end,
+            total_revenue, total_cost_of_goods, total_expenses, other_income, tax_amount,
+            currency, distribution_status, distributed_amount, retained_amount, notes, calculated_by, calculated_by_type, approved_by, approved_by_type, approved_at)
+         VALUES ($1,$2,'order',CURRENT_DATE,CURRENT_DATE,$3,$4,0,0,0,'BDT','undistributed',0,$5,$6,$7,'manager',$7,'manager',NOW())
+         ON CONFLICT (order_id) WHERE order_id IS NOT NULL DO NOTHING`,
+        [makeCode('PRF'), order.id, orderRevenue, orderCogs, Math.max(orderNetProfit, 0), `Order profit ${order.order_number}`, account.id]
+      );
 
       return {
         ...order,

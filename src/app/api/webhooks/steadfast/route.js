@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import { withTransaction } from '@/lib/database/db';
 import { deductOrderStock, recordOrderPayment, restoreOrderStock, reverseOrderPayment, syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
+import { verifySteadfastWebhook } from '@/lib/couriers/steadfast';
 
 export async function POST(request) {
   try {
+    const auth = verifySteadfastWebhook(request);
+    if (!auth.ok) {
+      return NextResponse.json({ ok: false, error: 'Invalid Steadfast webhook token.' }, { status: 401 });
+    }
     const body = await request.json().catch(() => ({}));
     const consignmentId = String(body?.consignment_id || '').trim();
     const invoice = String(body?.invoice || '').trim();

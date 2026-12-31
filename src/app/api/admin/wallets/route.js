@@ -44,8 +44,9 @@ export async function GET(request) {
          )
          SELECT w.id, w.shareholder_id, sh.shareholder_code, sh.full_name AS shareholder_name, sh.status,
                 COALESCE(p.ownership_percentage, 0)::numeric(7,4) AS ownership_percentage,
-                w.currency, w.total_invested, w.total_profit_earned, w.total_withdrawn,
-                w.available_profit, w.current_balance, w.updated_at
+                w.currency, w.total_invested, w.total_invested_withdrawn, w.available_investment,
+                w.total_profit_earned, w.total_profit_withdrawn, w.available_profit,
+                w.total_withdrawn, w.current_balance, w.updated_at
          FROM shareholder_wallets w
          INNER JOIN shareholders sh ON sh.id = w.shareholder_id
          LEFT JOIN sh_pct p ON p.shareholder_id = sh.id
@@ -67,6 +68,7 @@ export async function GET(request) {
       query(
         `SELECT COUNT(*)::int AS wallet_count,
                 COALESCE(SUM(total_invested), 0)::numeric(16,2) AS total_invested,
+                COALESCE(SUM(available_investment), 0)::numeric(16,2) AS total_available_investment,
                 COALESCE(SUM(total_profit_earned), 0)::numeric(16,2) AS total_profit_earned,
                 COALESCE(SUM(total_withdrawn), 0)::numeric(16,2) AS total_withdrawn,
                 COALESCE(SUM(available_profit), 0)::numeric(16,2) AS total_available_profit,

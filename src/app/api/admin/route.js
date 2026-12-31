@@ -8,7 +8,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
     const admin = auth.admin;
 
-    const [profileRes, statsRes, latestOrdersRes, latestPaymentsRes] = await Promise.all([
+    const [profileRes, statsRes] = await Promise.all([
       query(
         `SELECT a.id, a.full_name, a.email, a.phone, a.designation,
                 a.is_super_admin, a.status, a.last_login_at, a.created_at,
@@ -21,30 +21,16 @@ export async function GET() {
       ),
       query(
         `SELECT
-           (SELECT COUNT(*)::int FROM orders WHERE deleted_at IS NULL) AS total_orders,
+           (SELECT COUNT(*)::int FROM product_variants pv INNER JOIN products p ON p.id = pv.product_id WHERE pv.deleted_at IS NULL AND p.deleted_at IS NULL) AS total_items,
+           (SELECT COUNT(*)::int FROM products WHERE deleted_at IS NULL) AS total_products,
            (SELECT COUNT(*)::int FROM orders o LEFT JOIN order_statuses os ON os.id = o.status_id WHERE o.deleted_at IS NULL AND os.code IN ('pending','confirmed','processing','packed')) AS pending_orders,
-           (SELECT COALESCE(SUM(total_amount), 0)::numeric(16,2) FROM orders WHERE deleted_at IS NULL AND placed_at::date = CURRENT_DATE) AS today_sales,
-           (SELECT COALESCE(SUM(total_amount), 0)::numeric(16,2) FROM orders WHERE deleted_at IS NULL) AS total_sales,
-           (SELECT COALESCE(SUM(amount), 0)::numeric(16,2) FROM payments WHERE direction = 'inflow' AND status = 'completed') AS total_inflow`
-      ),
-      query(
-        `SELECT o.id, o.order_number, o.channel, o.customer_name_snapshot, o.customer_phone_snapshot,
-                os.name AS status_name, os.code AS status_code, os.color AS status_color,
-                o.total_amount, o.paid_amount, o.due_amount, o.payment_status, o.placed_at
-         FROM orders o
-         LEFT JOIN order_statuses os ON os.id = o.status_id
-         WHERE o.deleted_at IS NULL
-         ORDER BY o.placed_at DESC
-         LIMIT 10`
-      ),
-      query(
-        `SELECT p.id, p.payment_number, p.direction, p.reference_type, p.payment_method,
-                p.amount, p.currency, p.status, p.paid_at,
-                o.order_number
-         FROM payments p
-         LEFT JOIN orders o ON o.id = p.order_id
-         ORDER BY p.paid_at DESC
-         LIMIT 10`
+           (SELECT COALESCE(SUM(o.total_amount), 0)::numeric(16,2) FROM orders o LEFT JOIN order_statuses os ON os.id = o.status_id WHERE o.deleted_at IS NULL AND os.code NOT IN ('cancelled','returned','refunded') AND o.placed_at::date = CURRENT_DATE) AS today_sale,
+           (SELECT COALESCE(SUM(current_balance), 0)::numeric(16,2) FROM balances WHERE is_active = TRUE) AS total_cash_balance,
+           (SELECT COALESCE(SUM(GREATEST(s.quantity, 0) * COALESCE(pv.cost_price, 0)), 0)::numeric(16,2)
+            FROM product_variant_stocks s
+            INNER JOIN product_variants pv ON pv.id = s.variant_id
+            INNER JOIN products p ON p.id = pv.product_id
+            WHERE pv.deleted_at IS NULL AND p.deleted_at IS NULL) AS total_stock_price`
       ),
     ]);
 
@@ -65,14 +51,13 @@ export async function GET() {
           created_at: null,
         },
         stats: statsRes.rows[0] || {
-          total_orders: 0,
+          total_items: 0,
+          total_products: 0,
           pending_orders: 0,
-          today_sales: 0,
-          total_sales: 0,
-          total_inflow: 0,
+          today_sale: 0,
+          total_cash_balance: 0,
+          total_stock_price: 0,
         },
-        latestOrders: latestOrdersRes.rows,
-        latestPayments: latestPaymentsRes.rows,
       },
     });
   } catch (err) {

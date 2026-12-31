@@ -8,14 +8,16 @@ function makeCode(prefix) {
 }
 
 const createSchema = z.object({
-  shareholder_id: z.string().uuid().nullable().optional().or(z.literal('')),
-  balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
-  withdrawal_type: z.enum(['profit_share', 'dividend', 'owner_draw', 'capital_return', 'refund', 'other']).default('profit_share'),
-  amount: z.coerce.number().positive(),
+  shareholder_id: z.string().uuid('Select a shareholder.'),
+  wallet_id: z.string().uuid('Select the shareholder wallet.'),
+  wallet_source: z.enum(['investment', 'profit']),
+  balance_id: z.string().uuid('Select a balance account.'),
+  amount: z.coerce.number().positive('Withdrawal amount must be greater than zero.'),
   currency: z.string().trim().min(3).max(10).default('BDT'),
   payment_method: z.string().trim().max(30).optional().or(z.literal('')),
   reason: z.string().trim().max(1000).optional().or(z.literal('')),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  complete_now: z.boolean().optional().default(true),
 });
 
 const patchSchema = z.object({
@@ -32,7 +34,7 @@ export async function GET(request) {
     const sp = new URL(request.url).searchParams;
     const search = (sp.get('search') || '').trim();
     const status = (sp.get('status') || '').trim();
-    const wType = (sp.get('withdrawal_type') || '').trim();
+    const sourceFilter = (sp.get('wallet_source') || '').trim();
 
     const clauses = [];
     const params = [];
@@ -45,16 +47,24 @@ export async function GET(request) {
       params.push(status);
       clauses.push(`w.status = $${params.length}`);
     }
-    if (wType) {
-      params.push(wType);
-      clauses.push(`w.withdrawal_type = $${params.length}`);
+    if (sourceFilter && ['investment', 'profit'].includes(sourceFilter)) {
+      params.push(sourceFilter);
+      clauses.push(`w.wallet_source = $${params.length}`);
     }
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+
+    // Ensure every active shareholder has a wallet row before returning dropdown options
+    await query(
+      `INSERT INTO shareholder_wallets (shareholder_id)
+       SELECT id FROM shareholders WHERE deleted_at IS NULL
+       ON CONFLICT (shareholder_id) DO NOTHING`
+    );
 
     const [rowsRes, holdersRes, balancesRes, summaryRes] = await Promise.all([
       query(
         `SELECT w.id, w.withdrawal_number,
                 w.shareholder_id, sh.full_name AS shareholder_name,
+                w.wallet_id, w.wallet_source,
                 w.balance_id, bal.name AS balance_name,
                 w.withdrawal_type, w.amount, w.currency, w.payment_method, w.status,
                 w.reason, w.rejection_reason, w.requested_at, w.approved_at, w.completed_at, w.notes
@@ -68,12 +78,17 @@ export async function GET(request) {
       ),
       query(
         `SELECT sh.id, sh.shareholder_code, sh.full_name,
+                wl.id AS wallet_id,
+                COALESCE(wl.total_invested, 0)::numeric(16,2) AS total_invested,
+                COALESCE(wl.total_invested_withdrawn, 0)::numeric(16,2) AS total_invested_withdrawn,
+                COALESCE(wl.available_investment, 0)::numeric(16,2) AS available_investment,
                 COALESCE(wl.total_profit_earned, 0)::numeric(16,2) AS total_profit_earned,
+                COALESCE(wl.total_profit_withdrawn, 0)::numeric(16,2) AS total_profit_withdrawn,
+                COALESCE(wl.available_profit, 0)::numeric(16,2) AS available_profit,
                 COALESCE(wl.total_withdrawn, 0)::numeric(16,2) AS total_withdrawn,
-                GREATEST(COALESCE(wl.available_profit, 0), 0)::numeric(16,2) AS available_profit,
                 COALESCE(wl.current_balance, 0)::numeric(16,2) AS wallet_balance
          FROM shareholders sh
-         LEFT JOIN shareholder_wallets wl ON wl.shareholder_id = sh.id
+         INNER JOIN shareholder_wallets wl ON wl.shareholder_id = sh.id
          WHERE sh.deleted_at IS NULL
          ORDER BY sh.full_name ASC`
       ),
@@ -114,53 +129,122 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input.' }, { status: 422 });
     }
     const d = parsed.data;
+    const withdrawalType = d.wallet_source === 'investment' ? 'capital_return' : 'profit_share';
 
-    let balanceId = null;
-    if (d.balance_id) {
-      balanceId = d.balance_id;
-    } else {
-      const defRes = await query(`SELECT id FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1`);
-      balanceId = defRes.rows[0]?.id || null;
-    }
-
-    if (!balanceId) {
-      return NextResponse.json({ ok: false, error: 'A target central balance account is required.' }, { status: 422 });
-    }
-
-    if (d.shareholder_id) {
-      const wRes = await query(`SELECT available_profit, current_balance FROM shareholder_wallets WHERE shareholder_id = $1 LIMIT 1`, [d.shareholder_id]);
-      const availProfit = Math.max(Number(wRes.rows[0]?.available_profit || 0), 0);
-      const walletBal = Math.max(Number(wRes.rows[0]?.current_balance || 0), 0);
-      if (['profit_share', 'dividend'].includes(d.withdrawal_type) && d.amount > availProfit) {
-        return NextResponse.json({ ok: false, code: 'INSUFFICIENT_PROFIT', available_profit: availProfit, error: `Insufficient shareholder wallet profit. Available: ৳${availProfit.toFixed(2)}.` }, { status: 400 });
+    const created = await withTransaction(async (client) => {
+      // Lock wallet and verify ownership + bucket balance
+      const wRes = await client.query(
+        `SELECT * FROM shareholder_wallets WHERE id = $1 AND shareholder_id = $2 FOR UPDATE`,
+        [d.wallet_id, d.shareholder_id]
+      );
+      const wallet = wRes.rows[0];
+      if (!wallet) {
+        const err = new Error('Selected wallet does not belong to this shareholder.');
+        err.status = 404;
+        throw err;
       }
-      if (d.amount > walletBal) {
-        return NextResponse.json({ ok: false, code: 'INSUFFICIENT_WALLET_BALANCE', error: `Insufficient shareholder wallet balance. Available: ৳${walletBal.toFixed(2)}.` }, { status: 400 });
+
+      const bucketAvail = d.wallet_source === 'investment'
+        ? Number(wallet.available_investment ?? (Number(wallet.total_invested) - Number(wallet.total_invested_withdrawn)))
+        : Number(wallet.available_profit ?? (Number(wallet.total_profit_earned) - Number(wallet.total_profit_withdrawn)));
+
+      if (d.amount > bucketAvail + 0.009) {
+        const err = new Error(`Insufficient wallet ${d.wallet_source} balance. Available: ৳${Math.max(bucketAvail, 0).toFixed(2)}.`);
+        err.status = 400;
+        err.code = 'INSUFFICIENT_WALLET_BALANCE';
+        throw err;
       }
-    }
 
-    const balRes = await query(`SELECT current_balance FROM balances WHERE id = $1 LIMIT 1`, [balanceId]);
-    if (!balRes.rows[0]) return NextResponse.json({ ok: false, error: 'Target balance account not found.' }, { status: 404 });
-    const availBal = Number(balRes.rows[0].current_balance || 0);
-    if (d.amount > availBal) {
-      return NextResponse.json({ ok: false, code: 'INSUFFICIENT_BALANCE', available_balance: availBal, error: `Insufficient balance. Available: ৳${availBal.toFixed(2)}.` }, { status: 400 });
-    }
+      // Lock company balance account
+      const bRes = await client.query(
+        `SELECT id, current_balance FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`,
+        [d.balance_id]
+      );
+      const balance = bRes.rows[0];
+      if (!balance) {
+        const err = new Error('Selected balance account not found or inactive.');
+        err.status = 404;
+        throw err;
+      }
+      const availBal = Number(balance.current_balance || 0);
+      if (d.amount > availBal + 0.009) {
+        const err = new Error(`Insufficient company balance. Available: ৳${availBal.toFixed(2)}.`);
+        err.status = 400;
+        err.code = 'INSUFFICIENT_BALANCE';
+        throw err;
+      }
 
-    const res = await query(
-      `INSERT INTO withdrawals
-         (withdrawal_number, shareholder_id, balance_id, requested_by, requested_by_type,
-          withdrawal_type, amount, currency, payment_method, status, reason, notes)
-       VALUES ($1,$2,$3,$4,'admin',$5,$6,$7,$8,'pending',$9,$10)
-       RETURNING *`,
-      [
-        makeCode('WDR'), d.shareholder_id || null, balanceId,
-        auth.admin.id, d.withdrawal_type, d.amount, d.currency.toUpperCase(), d.payment_method || null,
-        d.reason || null, d.notes || null,
-      ]
-    );
-    await logAdminActivity({ account: auth.admin, module: 'withdrawals', action: 'create', entityType: 'withdrawals', entityId: res.rows[0].id, request });
-    return NextResponse.json({ ok: true, message: 'Withdrawal request created.', data: res.rows[0] }, { status: 201 });
+      const status = d.complete_now ? 'completed' : 'pending';
+      const wdrRes = await client.query(
+        `INSERT INTO withdrawals
+           (withdrawal_number, shareholder_id, wallet_id, wallet_source, balance_id, requested_by, requested_by_type,
+            withdrawal_type, amount, currency, payment_method, status, reason, notes,
+            approved_by, approved_by_type, approved_at, completed_at)
+         VALUES ($1,$2,$3,$4,$5,$6,'admin',$7,$8,$9,$10,$11,$12,$13,
+                 CASE WHEN $11 = 'completed' THEN $6 ELSE NULL END,
+                 CASE WHEN $11 = 'completed' THEN 'admin' ELSE NULL END,
+                 CASE WHEN $11 = 'completed' THEN NOW() ELSE NULL END,
+                 CASE WHEN $11 = 'completed' THEN NOW() ELSE NULL END)
+         RETURNING *`,
+        [
+          makeCode('WDR'), d.shareholder_id, d.wallet_id, d.wallet_source, d.balance_id,
+          auth.admin.id, withdrawalType, d.amount, d.currency.toUpperCase(), d.payment_method || null, status,
+          d.reason || null, d.notes || null,
+        ]
+      );
+      const withdrawal = wdrRes.rows[0];
+
+      if (d.complete_now) {
+        await client.query(`UPDATE balances SET current_balance = current_balance - $1, updated_at = NOW() WHERE id = $2`, [d.amount, d.balance_id]);
+
+        const wBefore = Number(wallet.current_balance);
+        const wAfter = Number((wBefore - d.amount).toFixed(2));
+        if (d.wallet_source === 'investment') {
+          await client.query(
+            `UPDATE shareholder_wallets
+             SET total_invested_withdrawn = total_invested_withdrawn + $1,
+                 total_withdrawn = total_withdrawn + $1,
+                 updated_at = NOW()
+             WHERE id = $2`,
+            [d.amount, d.wallet_id]
+          );
+        } else {
+          await client.query(
+            `UPDATE shareholder_wallets
+             SET total_profit_withdrawn = total_profit_withdrawn + $1,
+                 total_withdrawn = total_withdrawn + $1,
+                 updated_at = NOW()
+             WHERE id = $2`,
+            [d.amount, d.wallet_id]
+          );
+        }
+
+        await client.query(
+          `INSERT INTO shareholder_wallet_transactions
+             (transaction_number, wallet_id, shareholder_id, source_type, source_id, direction, amount, balance_before, balance_after, currency, description, metadata, created_by, created_by_type)
+           VALUES ($1,$2,$3,'withdrawal',$4,'debit',$5,$6,$7,$8,$9,$10::jsonb,$11,'admin')`,
+          [
+            makeCode('WTXN'), d.wallet_id, d.shareholder_id, withdrawal.id, d.amount, wBefore, wAfter,
+            d.currency.toUpperCase(), `Withdrawal (${d.wallet_source}) ${withdrawal.withdrawal_number}`,
+            JSON.stringify({ withdrawal_number: withdrawal.withdrawal_number, wallet_source: d.wallet_source, balance_id: d.balance_id }),
+            auth.admin.id,
+          ]
+        );
+      }
+
+      return withdrawal;
+    });
+
+    await logAdminActivity({ account: auth.admin, module: 'withdrawals', action: d.complete_now ? 'complete' : 'create', entityType: 'withdrawals', entityId: created.id, request });
+    return NextResponse.json({
+      ok: true,
+      message: d.complete_now ? `Withdrawal completed from wallet (${d.wallet_source}) and company balance.` : 'Withdrawal request created.',
+      data: created,
+    }, { status: 201 });
   } catch (err) {
+    if (err?.status) {
+      return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
+    }
     console.error('[api/admin/withdrawals:POST]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
   }
@@ -186,58 +270,67 @@ export async function PATCH(request) {
       const amt = Number(cur.amount);
 
       if (d.status === 'completed' && cur.status !== 'completed') {
+        const source = cur.wallet_source || (cur.withdrawal_type === 'capital_return' ? 'investment' : 'profit');
         let lockedWallet = null;
-        if (cur.shareholder_id) {
-          await client.query(`INSERT INTO shareholder_wallets (shareholder_id) VALUES ($1) ON CONFLICT (shareholder_id) DO NOTHING`, [cur.shareholder_id]);
-          const wRes = await client.query(`SELECT id, available_profit, current_balance FROM shareholder_wallets WHERE shareholder_id = $1 FOR UPDATE`, [cur.shareholder_id]);
+        if (cur.wallet_id || cur.shareholder_id) {
+          const wRes = cur.wallet_id
+            ? await client.query(`SELECT * FROM shareholder_wallets WHERE id = $1 FOR UPDATE`, [cur.wallet_id])
+            : await client.query(`SELECT * FROM shareholder_wallets WHERE shareholder_id = $1 FOR UPDATE`, [cur.shareholder_id]);
           lockedWallet = wRes.rows[0];
-          const availProfit = Math.max(Number(lockedWallet.available_profit || 0), 0);
-          const walletBal = Math.max(Number(lockedWallet.current_balance || 0), 0);
-          if (['profit_share', 'dividend'].includes(cur.withdrawal_type) && amt > availProfit) {
-            const err = new Error(`Insufficient shareholder wallet profit. Available: ৳${availProfit.toFixed(2)}.`);
-            err.status = 400;
-            err.code = 'INSUFFICIENT_PROFIT';
-            err.available_profit = availProfit;
+          if (!lockedWallet) {
+            const err = new Error('Shareholder wallet not found.');
+            err.status = 404;
             throw err;
           }
-          if (amt > walletBal) {
-            const err = new Error(`Insufficient shareholder wallet balance. Available: ৳${walletBal.toFixed(2)}.`);
+          const bucketAvail = source === 'investment'
+            ? Number(lockedWallet.available_investment)
+            : Number(lockedWallet.available_profit);
+          if (amt > bucketAvail + 0.009) {
+            const err = new Error(`Insufficient wallet ${source} balance. Available: ৳${Math.max(bucketAvail, 0).toFixed(2)}.`);
             err.status = 400;
             err.code = 'INSUFFICIENT_WALLET_BALANCE';
             throw err;
           }
         }
 
-        if (cur.balance_id) {
-          const bRes = await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 FOR UPDATE`, [cur.balance_id]);
-          if (!bRes.rows[0]) { const err = new Error('Target central balance missing.'); err.status = 400; throw err; }
-          const avail = Number(bRes.rows[0].current_balance);
-          if (amt > avail) {
-            const err = new Error(`Insufficient central balance. Available: ৳${avail.toFixed(2)}.`);
-            err.status = 400;
-            err.code = 'INSUFFICIENT_BALANCE';
-            err.available_balance = avail;
-            throw err;
-          }
-          await client.query(`UPDATE balances SET current_balance = current_balance - $1, updated_at = NOW() WHERE id = $2`, [amt, cur.balance_id]);
-        } else {
+        if (!cur.balance_id) {
           const err = new Error('Withdrawal has no target balance account.');
           err.status = 400;
           throw err;
         }
+        const bRes = await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 FOR UPDATE`, [cur.balance_id]);
+        if (!bRes.rows[0]) { const err = new Error('Target balance account missing.'); err.status = 400; throw err; }
+        const avail = Number(bRes.rows[0].current_balance);
+        if (amt > avail + 0.009) {
+          const err = new Error(`Insufficient company balance. Available: ৳${avail.toFixed(2)}.`);
+          err.status = 400;
+          err.code = 'INSUFFICIENT_BALANCE';
+          throw err;
+        }
+        await client.query(`UPDATE balances SET current_balance = current_balance - $1, updated_at = NOW() WHERE id = $2`, [amt, cur.balance_id]);
 
         if (lockedWallet) {
           const wBefore = Number(lockedWallet.current_balance);
           const wAfter = Number((wBefore - amt).toFixed(2));
-          await client.query(`UPDATE shareholder_wallets SET total_withdrawn = total_withdrawn + $1, updated_at = NOW() WHERE id = $2`, [amt, lockedWallet.id]);
+          if (source === 'investment') {
+            await client.query(
+              `UPDATE shareholder_wallets SET total_invested_withdrawn = total_invested_withdrawn + $1, total_withdrawn = total_withdrawn + $1, updated_at = NOW() WHERE id = $2`,
+              [amt, lockedWallet.id]
+            );
+          } else {
+            await client.query(
+              `UPDATE shareholder_wallets SET total_profit_withdrawn = total_profit_withdrawn + $1, total_withdrawn = total_withdrawn + $1, updated_at = NOW() WHERE id = $2`,
+              [amt, lockedWallet.id]
+            );
+          }
           await client.query(
             `INSERT INTO shareholder_wallet_transactions
                (transaction_number, wallet_id, shareholder_id, source_type, source_id, direction, amount, balance_before, balance_after, currency, description, metadata, created_by, created_by_type)
              VALUES ($1,$2,$3,'withdrawal',$4,'debit',$5,$6,$7,$8,$9,$10::jsonb,$11,'admin')`,
             [
               makeCode('WTXN'), lockedWallet.id, cur.shareholder_id, cur.id, amt, wBefore, wAfter,
-              cur.currency || 'BDT', `Withdrawal ${cur.withdrawal_number}`,
-              JSON.stringify({ withdrawal_number: cur.withdrawal_number, withdrawal_type: cur.withdrawal_type }),
+              cur.currency || 'BDT', `Withdrawal (${source}) ${cur.withdrawal_number}`,
+              JSON.stringify({ withdrawal_number: cur.withdrawal_number, wallet_source: source }),
               auth.admin.id,
             ]
           );
@@ -264,10 +357,7 @@ export async function PATCH(request) {
     return NextResponse.json({ ok: true, message: `Withdrawal marked as ${d.status}.`, data: updated });
   } catch (err) {
     if (err?.status) {
-      return NextResponse.json(
-        { ok: false, code: err.code, available_balance: err.available_balance, available_profit: err.available_profit, error: err.message },
-        { status: err.status }
-      );
+      return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
     }
     console.error('[api/admin/withdrawals:PATCH]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });

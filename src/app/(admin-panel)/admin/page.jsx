@@ -2,19 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { io } from 'socket.io-client';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
-
-function getGreeting(hour) {
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
 
 function getInitials(name) {
   return String(name || 'AD')
@@ -33,54 +26,40 @@ export default function AdminDashboardPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [liveStatus, setLiveStatus] = useState('connecting');
-  const [lastLiveEvent, setLastLiveEvent] = useState('');
 
   const today = useMemo(() => new Date(), []);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [selectedDay, setSelectedDay] = useState(today.getDate());
 
-  const loadDashboard = useCallback(async (showSpinner = false) => {
-    if (showSpinner) setLoading(true);
+  const loadDashboard = useCallback(async () => {
     try {
       const r = await fetch('/api/admin');
       const j = await r.json();
-      if (j?.ok) { setData(j.data); setError(''); }
-      else setError(j?.error || 'Failed to load dashboard.');
+      if (j?.ok) {
+        setData(j.data);
+        setError('');
+      } else {
+        setError(j?.error || 'Failed to load dashboard.');
+      }
     } catch {
       setError('Failed to load dashboard data.');
     } finally {
-      if (showSpinner) setLoading(false);
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadDashboard(true);
-  }, [loadDashboard]);
-
-  useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SOCKET_URL || undefined;
-    const socket = io(url, { path: '/socket.io', transports: ['websocket', 'polling'] });
-    socket.on('connect', () => {
-      setLiveStatus('live');
-      socket.emit('stock:subscribe', { scope: 'all' });
-    });
-    socket.on('disconnect', () => setLiveStatus('offline'));
-    socket.on('connect_error', () => setLiveStatus('offline'));
-    socket.on('stock:updated', (payload) => {
-      setLastLiveEvent(payload?.updatedAt ? new Date(payload.updatedAt).toLocaleTimeString() : new Date().toLocaleTimeString());
-      loadDashboard(false);
-    });
-    return () => { socket.disconnect(); };
+    const t = setTimeout(loadDashboard, 0);
+    return () => clearTimeout(t);
   }, [loadDashboard]);
 
   const calendarCells = useMemo(() => {
     const firstDay = new Date(viewYear, viewMonth, 1).getDay();
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const cells = [];
-    for (let i = 0; i < firstDay; i++) cells.push(null);
-    for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+    for (let i = 0; i < firstDay; i += 1) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
     return cells;
   }, [viewYear, viewMonth]);
 
@@ -104,8 +83,6 @@ export default function AdminDashboardPage() {
 
   const profile = data?.profile;
   const stats = data?.stats || {};
-  const latestOrders = data?.latestOrders || [];
-  const latestPayments = data?.latestPayments || [];
   const isCurrentMonth = viewYear === today.getFullYear() && viewMonth === today.getMonth();
   const selectedDateLabel = new Date(viewYear, viewMonth, selectedDay).toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
@@ -121,68 +98,63 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="w-full space-y-6">
-      {/* Welcome Banner */}
-      <div className="magic-card p-6 bg-[var(--surface)] relative overflow-hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span>
-                {today.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
-              </span>
-              <span className={`${liveStatus === 'live' ? 'panel-badge' : ''}`}>
-                <span className={`h-2 w-2 rounded-full ${liveStatus === 'live' ? 'bg-emerald-500 animate-pulse' : 'bg-[var(--fg-subtle)]'}`} />
-                {liveStatus === 'live' ? `Live Stock${lastLiveEvent ? ` · ${lastLiveEvent}` : ''}` : 'Offline'}
-              </span>
-            </div>
-            <h1 className="panel-title">
-              {getGreeting(today.getHours())}, {profile?.full_name || 'Administrator'}
-            </h1>
-            <p className="text-sm text-[var(--fg-muted)]">
-              Welcome back to the Monihari Admin Command Center. Monitor orders, payments, and store operations.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/admin/sale" className="magic-btn-primary">New POS Sale</Link>
-            <Link href="/admin/orders" className="magic-btn-secondary">View Orders</Link>
-            <Link href="/admin/reports" className="magic-btn-secondary">Reports</Link>
-          </div>
-        </div>
-      </div>
-
       {error ? (
         <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800 dark:text-rose-200">
           {error}
         </div>
       ) : null}
 
-      {/* Quick KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="panel-card">
-          <p className="text-xs font-medium text-[var(--fg-subtle)]">Today&apos;s Sales</p>
-          <p className="mt-1.5 text-xl font-medium text-[var(--fg)]">{fmtMoney(stats.today_sales)}</p>
-        </div>
-        <div className="panel-card">
-          <p className="text-xs font-medium text-[var(--fg-subtle)]">Total Sales</p>
-          <p className="mt-1.5 text-xl font-medium text-[var(--fg)]">{fmtMoney(stats.total_sales)}</p>
-        </div>
-        <div className="panel-card">
-          <p className="text-xs font-medium text-[var(--fg-subtle)]">Payments Inflow</p>
-          <p className="mt-1.5 text-xl font-medium text-[var(--secondary-dark)] dark:text-[var(--secondary-light)]">{fmtMoney(stats.total_inflow)}</p>
-        </div>
-        <div className="panel-card">
-          <p className="text-xs font-medium text-[var(--fg-subtle)]">Pending Orders</p>
-          <p className="mt-1.5 text-xl font-medium text-[var(--primary)] dark:text-[var(--primary-light)]">{stats.pending_orders || 0}</p>
-        </div>
-      </div>
-
-      {/* Admin ID Card + Calendar */}
+      {/* Calendar & Admin Info */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Digital Admin ID Card */}
+        <section className="xl:col-span-7 magic-card p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="panel-section-title">Calendar</h2>
+              <p className="text-xs text-[var(--fg-muted)]">{selectedDateLabel}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={prevMonth} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer">Prev</button>
+              <span className="px-3 text-sm font-medium text-[var(--fg)] min-w-[140px] text-center">
+                {MONTHS[viewMonth]} {viewYear}
+              </span>
+              <button type="button" onClick={nextMonth} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer">Next</button>
+              <button type="button" onClick={goToday} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer ml-1">Today</button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {WEEKDAYS.map((day) => (
+              <div key={day} className="py-1.5 text-[11px] font-medium text-[var(--fg-subtle)]">{day}</div>
+            ))}
+            {calendarCells.map((day, idx) => {
+              if (!day) return <div key={`empty-${idx}`} className="h-10" />;
+              const isToday = isCurrentMonth && day === today.getDate();
+              const isSelected = day === selectedDay;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setSelectedDay(day)}
+                  className={`h-10 rounded-md text-sm font-medium transition-colors cursor-pointer border ${
+                    isSelected
+                      ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                      : isToday
+                        ? 'bg-[var(--primary-soft)] text-[var(--primary)] border-[var(--primary-border)]'
+                        : 'border-transparent text-[var(--fg)] hover:bg-[var(--surface-hover)]'
+                  }`}
+                >
+                  {day}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         <section className="xl:col-span-5 magic-card overflow-hidden flex flex-col">
           <div className="bg-[var(--primary)] text-white px-5 py-4 flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-medium opacity-85">MONIHARI</p>
-              <h2 className="text-base font-medium">Administrator ID Card</h2>
+              <p className="text-[11px] font-medium opacity-85">ADMIN INFO</p>
+              <h2 className="text-base font-medium">{profile?.full_name || 'Administrator'}</h2>
             </div>
             <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-medium">
               {profile?.is_super_admin ? 'Super Admin' : (profile?.role_name || 'Admin')}
@@ -190,15 +162,14 @@ export default function AdminDashboardPage() {
           </div>
           <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
             <div className="flex items-start gap-4">
-              <div className="h-14 w-14 shrink-0 rounded-lg border border-[var(--primary-border)] bg-[var(--primary-soft)] flex items-center justify-center text-lg font-medium text-[var(--primary)] dark:text-[var(--primary-light)] select-none">
+              <div className="h-14 w-14 shrink-0 rounded-lg border border-[var(--primary-border)] bg-[var(--primary-soft)] flex items-center justify-center text-lg font-medium text-[var(--primary)] select-none">
                 {getInitials(profile?.full_name)}
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-lg font-medium text-[var(--fg)] truncate">{profile?.full_name || '—'}</p>
-                <p className="text-sm text-[var(--fg-muted)] truncate">{profile?.designation || profile?.role_name || 'System Administrator'}</p>
+                <p className="text-base font-medium text-[var(--fg)] truncate">{profile?.full_name || '—'}</p>
+                <p className="text-sm text-[var(--fg-muted)] truncate">{profile?.designation || profile?.role_name || 'Administrator'}</p>
                 <div className="pt-1 flex flex-wrap gap-2">
-                  <span className="panel-badge">{profile?.status || 'active'}</span>
-                  <span className="font-mono">{profile?.employee_code || `ADM-${String(profile?.id || '').slice(0, 6).toUpperCase()}`}</span>
+                  <span className="panel-badge capitalize">{profile?.status || 'active'}</span>
                 </div>
               </div>
             </div>
@@ -212,14 +183,6 @@ export default function AdminDashboardPage() {
                 <p className="text-[11px] text-[var(--fg-subtle)]">Phone</p>
                 <p className="font-medium text-[var(--fg)] truncate">{profile?.phone || '—'}</p>
               </div>
-              <div className="min-w-0">
-                <p className="text-[11px] text-[var(--fg-subtle)]">Username</p>
-                <p className="font-medium text-[var(--fg)] truncate">{profile?.username || '—'}</p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] text-[var(--fg-subtle)]">Scope</p>
-                <p className="font-medium text-[var(--fg)]">Global Admin</p>
-              </div>
               <div className="sm:col-span-2 min-w-0">
                 <p className="text-[11px] text-[var(--fg-subtle)]">Last Login</p>
                 <p className="font-medium text-[var(--fg)]">
@@ -229,168 +192,41 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="pt-3 border-t border-dashed border-[var(--border)] flex items-center justify-between text-xs text-[var(--fg-subtle)]">
-              <span className="font-mono truncate">ID: {profile?.id || '—'}</span>
-              <Link href="/admin/profile" className="font-medium text-[var(--primary)] dark:text-[var(--primary-light)] hover:underline shrink-0">
-                Edit Profile
+              <span className="font-mono truncate">ID: {String(profile?.id || '—').slice(0, 12)}</span>
+              <Link href="/admin/profile" className="font-medium text-[var(--primary)] hover:underline shrink-0">
+                Profile
               </Link>
             </div>
           </div>
         </section>
-
-        {/* Interactive Calendar */}
-        <section className="xl:col-span-7 magic-card p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="panel-section-title">Calendar</h2>
-              <p className="text-xs text-[var(--fg-muted)]">{selectedDateLabel}</p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button type="button" onClick={prevMonth} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer" aria-label="Previous month">Prev</button>
-              <span className="px-3 text-sm font-medium text-[var(--fg)] min-w-[140px] text-center">
-                {MONTHS[viewMonth]} {viewYear}
-              </span>
-              <button type="button" onClick={nextMonth} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer" aria-label="Next month">Next</button>
-              <button type="button" onClick={goToday} className="magic-btn-secondary py-1.5 px-2.5 text-xs cursor-pointer ml-1">Today</button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-7 gap-1 text-center">
-            {WEEKDAYS.map((day) => (
-              <div key={day} className="py-1.5 text-[11px] font-medium text-[var(--fg-subtle)]">
-                {day}
-              </div>
-            ))}
-            {calendarCells.map((day, idx) => {
-              if (!day) return <div key={`empty-${idx}`} className="h-10" />;
-              const isToday = isCurrentMonth && day === today.getDate();
-              const isSelected = day === selectedDay;
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  onClick={() => setSelectedDay(day)}
-                  className={`h-10 rounded-md text-sm font-medium transition-colors cursor-pointer border ${
- isSelected
- ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
- : isToday
- ? 'bg-[var(--primary-soft)] text-[var(--primary)] dark:text-[var(--primary-light)] border-[var(--primary-border)] font-medium'
- : 'border-transparent text-[var(--fg)] hover:bg-[var(--surface-hover)]'
- }`}
-                >
-                  {day}
-                </button>
-              );
-            })}
-          </div>
-        </section>
       </div>
 
-      {/* Latest Orders & Latest Payments */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        {/* Latest Orders */}
-        <section className="magic-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
-            <div>
-              <h2 className="panel-section-title">Latest Orders</h2>
-              <p className="text-xs text-[var(--fg-muted)]">Most recent online and POS orders.</p>
-            </div>
-            <Link href="/admin/orders" className="text-xs font-medium text-[var(--primary)] dark:text-[var(--primary-light)] hover:underline">
-              View All
-            </Link>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="panel-table">
-              <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
-                <tr>
-                  <th className="px-4 py-2.5">Order</th>
-                  <th className="px-4 py-2.5">Customer</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {latestOrders.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-[var(--fg-muted)]">No orders recorded yet.</td>
-                  </tr>
-                ) : latestOrders.map((o) => (
-                  <tr key={o.id} className="hover:bg-[var(--surface-hover)]/50">
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <Link href={`/admin/orders/${o.id}`} className="font-medium text-[var(--fg)] hover:underline">
-                        {o.order_number}
-                      </Link>
-                      <p className="text-[11px] text-[var(--fg-subtle)]">{new Date(o.placed_at).toLocaleDateString()} · {o.channel}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-[var(--fg)] truncate max-w-[160px]">{o.customer_name_snapshot || 'Walk-in'}</p>
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span>{o.status_name || o.payment_status}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <p className="font-medium text-[var(--fg)]">{fmtMoney(o.total_amount)}</p>
-                      <p className="text-[11px] text-[var(--fg-subtle)]">{o.payment_status}</p>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {/* Latest Payments */}
-        <section className="magic-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
-            <div>
-              <h2 className="panel-section-title">Latest Payments</h2>
-              <p className="text-xs text-[var(--fg-muted)]">Recent inflow and outflow transactions.</p>
-            </div>
-            <Link href="/admin/payments" className="text-xs font-medium text-[var(--primary)] dark:text-[var(--primary-light)] hover:underline">
-              View All
-            </Link>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="panel-table">
-              <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
-                <tr>
-                  <th className="px-4 py-2.5">Payment</th>
-                  <th className="px-4 py-2.5">Method / Ref</th>
-                  <th className="px-4 py-2.5">Type</th>
-                  <th className="px-4 py-2.5 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {latestPayments.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-[var(--fg-muted)]">No payments recorded yet.</td>
-                  </tr>
-                ) : latestPayments.map((p) => (
-                  <tr key={p.id} className="hover:bg-[var(--surface-hover)]/50">
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <p className="font-medium text-[var(--fg)] font-mono text-xs">{p.payment_number}</p>
-                      <p className="text-[11px] text-[var(--fg-subtle)]">{new Date(p.paid_at).toLocaleDateString()}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-[var(--fg)] capitalize">{String(p.payment_method || '').replace(/_/g, ' ')}</p>
-                      <p className="text-[11px] text-[var(--fg-subtle)]">{p.order_number || p.reference_type}</p>
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={`${p.direction === 'inflow' ? 'panel-badge' : ''}`}>
-                        {p.direction}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <p className={`font-medium ${p.direction === 'inflow' ? 'text-[var(--secondary-dark)] dark:text-[var(--secondary-light)]' : 'text-[var(--primary)] dark:text-[var(--primary-light)]'}`}>
-                        {p.direction === 'inflow' ? '+' : '-'}{fmtMoney(p.amount)}
-                      </p>
-                      <p className="text-[11px] text-[var(--fg-subtle)]">{p.status}</p>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      {/* 6 Requested Summary Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="panel-card">
+          <p className="text-xs font-medium text-[var(--fg-subtle)]">Total Item</p>
+          <p className="mt-1.5 text-2xl font-medium tabular-nums text-[var(--fg)]">{Number(stats.total_items || 0).toLocaleString()}</p>
+        </div>
+        <div className="panel-card">
+          <p className="text-xs font-medium text-[var(--fg-subtle)]">Total Product</p>
+          <p className="mt-1.5 text-2xl font-medium tabular-nums text-[var(--fg)]">{Number(stats.total_products || 0).toLocaleString()}</p>
+        </div>
+        <div className="panel-card">
+          <p className="text-xs font-medium text-[var(--fg-subtle)]">Pending Order</p>
+          <p className="mt-1.5 text-2xl font-medium tabular-nums text-[var(--primary)]">{Number(stats.pending_orders || 0).toLocaleString()}</p>
+        </div>
+        <div className="panel-card">
+          <p className="text-xs font-medium text-[var(--fg-subtle)]">Today Sale</p>
+          <p className="mt-1.5 text-2xl font-medium tabular-nums text-[var(--fg)]">{fmtMoney(stats.today_sale)}</p>
+        </div>
+        <div className="panel-card">
+          <p className="text-xs font-medium text-[var(--fg-subtle)]">Total Cash Balance</p>
+          <p className="mt-1.5 text-2xl font-medium tabular-nums text-[var(--secondary)]">{fmtMoney(stats.total_cash_balance)}</p>
+        </div>
+        <div className="panel-card">
+          <p className="text-xs font-medium text-[var(--fg-subtle)]">Total Stock Items Price</p>
+          <p className="mt-1.5 text-2xl font-medium tabular-nums text-[var(--fg)]">{fmtMoney(stats.total_stock_price)}</p>
+        </div>
       </div>
     </div>
   );

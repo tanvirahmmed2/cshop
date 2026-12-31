@@ -1,6 +1,28 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/database/db';
-import { requireAdminPermission } from '@/lib/middlewares/admin';
+import { z } from 'zod';
+import { query, withTransaction } from '@/lib/database/db';
+import { logAdminActivity, requireAdminPermission } from '@/lib/middlewares/admin';
+import { normalizePhone } from '@/lib/phone';
+import {
+  createSteadfastOrder,
+  getSteadfastBalance,
+  getSteadfastPublicStatus,
+  getSteadfastStatusByConsignment,
+  getSteadfastStatusByInvoice,
+  isSteadfastConfigured,
+} from '@/lib/couriers/steadfast';
+import {
+  deductOrderStock,
+  recordOrderPayment,
+  restoreOrderStock,
+  reverseOrderPayment,
+  syncStockAndPurgeCarts,
+} from '@/lib/orders/lifecycle';
+
+const postSchema = z.object({
+  action: z.enum(['sync', 'dispatch']),
+  order_id: z.string().uuid(),
+});
 
 export async function GET(request) {
   try {
@@ -27,7 +49,7 @@ export async function GET(request) {
     }
     const whereSql = clauses.join(' AND ');
 
-    const [statsRes, countRes, rowsRes, statusesRes] = await Promise.all([
+    const [statsRes, countRes, rowsRes, statusesRes, pendingRes] = await Promise.all([
       query(
         `SELECT COUNT(*)::int AS total,
                 COUNT(*) FILTER (WHERE os.code = 'completed')::int AS delivered,
@@ -40,8 +62,8 @@ export async function GET(request) {
       ),
       query(`SELECT COUNT(*)::int AS total FROM orders o WHERE ${whereSql}`, params),
       query(
-        `SELECT o.id, o.order_number, o.customer_name_snapshot, o.customer_phone_snapshot,
-                o.courier_consignment_id, o.courier_tracking_code, o.courier_status,
+        `SELECT o.id, o.order_number, o.channel, o.customer_name_snapshot, o.customer_phone_snapshot,
+                o.shipping_address_snapshot, o.courier_consignment_id, o.courier_tracking_code, o.courier_status,
                 o.total_amount, o.paid_amount, o.due_amount, o.payment_status,
                 os.code AS status_code, os.name AS status_name, o.shipped_at, o.delivered_at, o.placed_at
          FROM orders o
@@ -54,7 +76,30 @@ export async function GET(request) {
       query(
         `SELECT DISTINCT courier_status FROM orders WHERE deleted_at IS NULL AND courier_provider = 'steadfast' AND courier_status IS NOT NULL ORDER BY courier_status ASC`
       ),
+      query(
+        `SELECT o.id, o.order_number, o.customer_name_snapshot, o.customer_phone_snapshot,
+                o.shipping_address_snapshot, o.total_amount, o.paid_amount, o.due_amount, o.payment_status,
+                os.code AS status_code, o.placed_at
+         FROM orders o
+         LEFT JOIN order_statuses os ON os.id = o.status_id
+         WHERE o.deleted_at IS NULL
+           AND o.delivery_method = 'courier'
+           AND o.courier_consignment_id IS NULL
+           AND os.code NOT IN ('completed','cancelled','returned','refunded')
+         ORDER BY o.placed_at DESC
+         LIMIT 50`
+      ),
     ]);
+
+    let courierBalance = null;
+    if (isSteadfastConfigured()) {
+      try {
+        const b = await getSteadfastBalance();
+        if (b?.current_balance !== undefined) courierBalance = Number(b.current_balance);
+      } catch {
+        courierBalance = null;
+      }
+    }
 
     const total = countRes.rows[0]?.total || 0;
     return NextResponse.json({
@@ -67,11 +112,157 @@ export async function GET(request) {
         totalPages: Math.max(Math.ceil(total / limit), 1),
         stats: statsRes.rows[0] || { total: 0, delivered: 0, returned: 0, in_transit: 0, total_cod: 0 },
         statuses: statusesRes.rows.map((r) => r.courier_status),
+        pending_orders: pendingRes.rows,
+        courier_balance: courierBalance,
+        config: getSteadfastPublicStatus(),
       },
     });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
     console.error('[api/admin/steadfast:GET]', err.message);
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });
+  }
+}
+
+export async function POST(request) {
+  try {
+    const auth = await requireAdminPermission('orders.manage');
+    if (!auth.ok) return auth.response;
+    const body = await request.json().catch(() => null);
+    const parsed = postSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' }, { status: 422 });
+    }
+    const d = parsed.data;
+    const actor = { id: auth.admin.id, type: 'admin' };
+
+    if (d.action === 'dispatch') {
+      const oRes = await query(
+        `SELECT o.*, os.code AS status_code FROM orders o INNER JOIN order_statuses os ON os.id = o.status_id WHERE o.id = $1 AND o.deleted_at IS NULL LIMIT 1`,
+        [d.order_id]
+      );
+      const order = oRes.rows[0];
+      if (!order) return NextResponse.json({ ok: false, error: 'Order not found.' }, { status: 404 });
+      if (order.courier_consignment_id) {
+        return NextResponse.json({ ok: false, error: `Already dispatched (${order.courier_provider}: ${order.courier_consignment_id}).` }, { status: 409 });
+      }
+      const addr = order.shipping_address_snapshot || {};
+      const recipientAddress = [addr.address_line_1, addr.address_line_2, addr.state, addr.city].filter(Boolean).join(', ') || 'Bangladesh';
+      const codAmount = order.payment_status === 'paid' ? 0 : Math.max(Number(order.total_amount) - Number(order.paid_amount || 0), 0);
+
+      const dispatch = await createSteadfastOrder({
+        invoice: order.order_number,
+        recipientName: addr.recipient_name || order.customer_name_snapshot || 'Customer',
+        recipientPhone: normalizePhone(addr.phone || order.customer_phone_snapshot) || '',
+        recipientAddress,
+        codAmount,
+        note: order.customer_note || '',
+      });
+
+      const updated = await withTransaction(async (client) => {
+        const shipSt = await client.query(`SELECT id FROM order_statuses WHERE code = 'shipped' LIMIT 1`);
+        const r = await client.query(
+          `UPDATE orders
+           SET status_id = COALESCE($1, status_id),
+               delivery_method = 'courier',
+               courier_provider = 'steadfast',
+               courier_name = 'Steadfast',
+               courier_consignment_id = $2,
+               courier_tracking_code = $3,
+               tracking_number = $3,
+               courier_status = $4,
+               courier_response = $5::jsonb,
+               shipped_at = NOW(),
+               confirmed_at = COALESCE(confirmed_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $6
+           RETURNING id, order_number, courier_provider, courier_consignment_id, courier_tracking_code, courier_status`,
+          [shipSt.rows[0]?.id || null, dispatch.consignment_id, dispatch.tracking_code, dispatch.status, JSON.stringify(dispatch.raw), d.order_id]
+        );
+        if (shipSt.rows[0]) {
+          await client.query(
+            `INSERT INTO order_status_history (order_id, from_status_id, to_status_id, changed_by, changed_by_type, note)
+             VALUES ($1,$2,$3,$4,'admin',$5)`,
+            [d.order_id, order.status_id, shipSt.rows[0].id, actor.id, `Dispatched to Steadfast (${dispatch.consignment_id})`]
+          );
+        }
+        return r.rows[0];
+      });
+
+      await logAdminActivity({ account: auth.admin, module: 'steadfast', action: 'dispatch', entityType: 'orders', entityId: d.order_id, description: `Dispatched ${order.order_number} to Steadfast (${dispatch.consignment_id})`, request });
+      return NextResponse.json({ ok: true, message: `Dispatched ${order.order_number} to Steadfast.`, data: updated });
+    }
+
+    // action === 'sync'
+    const existingRes = await query(
+      `SELECT id, order_number, courier_consignment_id FROM orders WHERE id = $1 AND courier_provider = 'steadfast' AND deleted_at IS NULL LIMIT 1`,
+      [d.order_id]
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) return NextResponse.json({ ok: false, error: 'Steadfast order not found.' }, { status: 404 });
+
+    const info = existing.courier_consignment_id
+      ? await getSteadfastStatusByConsignment(existing.courier_consignment_id)
+      : await getSteadfastStatusByInvoice(existing.order_number);
+    const liveStatus = String(info?.delivery_status || info?.status || '').trim().toLowerCase();
+    let changedVariants = [];
+
+    const synced = await withTransaction(async (client) => {
+      const oRes = await client.query(
+        `SELECT o.*, os.code AS status_code FROM orders o INNER JOIN order_statuses os ON os.id = o.status_id WHERE o.id = $1 FOR UPDATE OF o`,
+        [d.order_id]
+      );
+      const order = oRes.rows[0];
+      await client.query(
+        `UPDATE orders SET courier_status = COALESCE(NULLIF($1,''), courier_status), courier_response = $2::jsonb, updated_at = NOW() WHERE id = $3`,
+        [liveStatus, JSON.stringify(info || {}), d.order_id]
+      );
+
+      if ((liveStatus === 'delivered' || liveStatus === 'partial_delivered') && order.status_code !== 'completed') {
+        const compSt = await client.query(`SELECT id FROM order_statuses WHERE code = 'completed' LIMIT 1`);
+        changedVariants = await deductOrderStock(client, order, actor);
+        if (order.payment_status !== 'paid') {
+          const due = Math.max(Number(order.total_amount) - Number(order.paid_amount || 0), 0);
+          if (due > 0) {
+            await recordOrderPayment(client, {
+              order,
+              amount: due,
+              paymentMethod: order.payment_method || 'cod',
+              provider: 'steadfast',
+              gatewayRef: `steadfast-sync-${order.courier_consignment_id || order.id}`,
+              gatewayResponse: info,
+              actorId: actor.id,
+              actorType: 'admin',
+              description: `Steadfast delivered ${order.order_number}`,
+            });
+          }
+        }
+        await client.query(
+          `UPDATE orders SET status_id = COALESCE($1, status_id), payment_status = 'paid', paid_amount = total_amount, delivered_at = COALESCE(delivered_at, NOW()), completed_at = COALESCE(completed_at, NOW()), updated_at = NOW() WHERE id = $2`,
+          [compSt.rows[0]?.id || null, d.order_id]
+        );
+      } else if ((liveStatus.includes('cancel') || liveStatus.includes('return')) && order.stock_state !== 'restocked') {
+        const retSt = await client.query(`SELECT id FROM order_statuses WHERE code = 'returned' LIMIT 1`);
+        await reverseOrderPayment(client, { order, reason: `Steadfast ${liveStatus}`, actorId: actor.id, actorType: 'admin' });
+        changedVariants = await restoreOrderStock(client, order, actor, `Steadfast ${liveStatus}`);
+        await client.query(
+          `UPDATE orders SET status_id = COALESCE($1, status_id), returned_at = COALESCE(returned_at, NOW()), updated_at = NOW() WHERE id = $2`,
+          [retSt.rows[0]?.id || null, d.order_id]
+        );
+      }
+
+      return { id: order.id, order_number: order.order_number, courier_status: liveStatus || order.courier_status };
+    });
+
+    if (changedVariants.length > 0) {
+      await syncStockAndPurgeCarts(changedVariants, 'admin:steadfast:sync');
+    }
+
+    await logAdminActivity({ account: auth.admin, module: 'steadfast', action: 'sync', entityType: 'orders', entityId: d.order_id, description: `Synced ${existing.order_number}: ${liveStatus || 'unchanged'}`, request });
+    return NextResponse.json({ ok: true, message: `Steadfast status synced (${liveStatus || 'unchanged'}).`, data: synced });
+  } catch (err) {
+    if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });
+    console.error('[api/admin/steadfast:POST]', err.message);
+    return NextResponse.json({ ok: false, error: err.message || 'Internal server error.' }, { status: 500 });
   }
 }

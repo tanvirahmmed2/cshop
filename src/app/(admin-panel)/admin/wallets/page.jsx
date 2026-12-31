@@ -108,19 +108,18 @@ export default function AdminWalletsPage() {
             <tr>
               <th>Shareholder</th>
               <th>Share %</th>
-              <th>Invested</th>
-              <th>Profit Earned</th>
+              <th>Invested (Avail)</th>
+              <th>Profit Earned (Avail)</th>
               <th>Withdrawn</th>
-              <th>Available Profit</th>
               <th>Wallet Balance</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={8} className="panel-empty"><span className="loader loader-sm" /></td></tr>
+              <tr><td colSpan={7} className="panel-empty"><span className="loader loader-sm" /></td></tr>
             ) : wallets.length === 0 ? (
-              <tr><td colSpan={8} className="panel-empty">No shareholder wallets found.</td></tr>
+              <tr><td colSpan={7} className="panel-empty">No shareholder wallets found.</td></tr>
             ) : (
               wallets.map((w) => (
                 <tr key={w.id}>
@@ -135,10 +134,15 @@ export default function AdminWalletsPage() {
                     </button>
                   </td>
                   <td>{Number(w.ownership_percentage || 0).toFixed(2)}%</td>
-                  <td>{fmtMoney(w.total_invested)}</td>
-                  <td className="text-[var(--secondary)]">{fmtMoney(w.total_profit_earned)}</td>
+                  <td>
+                    <div>{fmtMoney(w.total_invested)}</div>
+                    <div className="text-[11px] text-[var(--fg-subtle)]">Avail: {fmtMoney(w.available_investment ?? w.total_invested)}</div>
+                  </td>
+                  <td className="text-[var(--secondary)]">
+                    <div>{fmtMoney(w.total_profit_earned)}</div>
+                    <div className="text-[11px] text-[var(--fg-subtle)]">Avail: {fmtMoney(w.available_profit)}</div>
+                  </td>
                   <td>{fmtMoney(w.total_withdrawn)}</td>
-                  <td>{fmtMoney(w.available_profit)}</td>
                   <td className="font-medium text-[var(--primary)]">{fmtMoney(w.current_balance)}</td>
                   <td><span className="panel-badge capitalize">{w.status}</span></td>
                 </tr>

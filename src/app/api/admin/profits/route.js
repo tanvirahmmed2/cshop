@@ -47,7 +47,7 @@ export async function GET(request) {
     if (search) {
       params.push(`%${search}%`);
       const i = params.length;
-      clauses.push(`(p.profit_code ILIKE $${i} OR COALESCE(p.notes, '') ILIKE $${i})`);
+      clauses.push(`(p.profit_code ILIKE $${i} OR COALESCE(o.order_number, '') ILIKE $${i} OR COALESCE(p.notes, '') ILIKE $${i})`);
     }
     if (status) {
       params.push(status);
@@ -61,15 +61,17 @@ export async function GET(request) {
 
     const [rowsRes, holdersRes, summaryRes] = await Promise.all([
       query(
-        `SELECT p.id, p.profit_code, p.order_id,
+        `SELECT p.id, p.profit_code, p.order_id, o.order_number, o.channel,
                 p.period_type, p.period_start, p.period_end,
                 p.total_revenue, p.total_cost_of_goods, p.gross_profit,
                 p.total_expenses, p.other_income, p.tax_amount, p.net_profit,
                 p.currency, p.distribution_status, p.distributed_amount, p.retained_amount,
+                GREATEST(p.net_profit - p.distributed_amount, 0)::numeric(16,2) AS remaining_amount,
                 p.notes, p.created_at
          FROM profits p
+         LEFT JOIN orders o ON o.id = p.order_id
          ${whereSql}
-         ORDER BY p.period_start DESC NULLS LAST, p.created_at DESC
+         ORDER BY p.created_at DESC
          LIMIT 200`,
         params
       ),

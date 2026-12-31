@@ -1449,6 +1449,7 @@ CREATE TABLE IF NOT EXISTS balances (
     current_balance     NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (current_balance >= 0),
     is_default          BOOLEAN NOT NULL DEFAULT FALSE,
     is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+    is_manager_allowed  BOOLEAN NOT NULL DEFAULT FALSE,
     notes               TEXT,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -1652,6 +1653,18 @@ CREATE INDEX IF NOT EXISTS idx_expenses_supplier ON expenses (supplier_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses (category, expense_date DESC);
 CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses (status, expense_date DESC) WHERE deleted_at IS NULL;
 
+-- Non-product itemized expense lines (e.g. Tea, Utility, Stationery, Transport)
+CREATE TABLE IF NOT EXISTS expenses_items (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    expense_id          UUID NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    item_name           VARCHAR(200) NOT NULL,
+    amount              NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_items_expense ON expenses_items (expense_id);
+
 CREATE TABLE IF NOT EXISTS expense_payments (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     payment_number      VARCHAR(60) NOT NULL UNIQUE,
@@ -1760,15 +1773,22 @@ CREATE TABLE IF NOT EXISTS shareholder_wallets (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     shareholder_id      UUID NOT NULL UNIQUE REFERENCES shareholders(id) ON DELETE RESTRICT,
     currency            VARCHAR(10) NOT NULL DEFAULT 'BDT',
-    total_invested      NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_invested >= 0),
-    total_profit_earned NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_profit_earned >= 0),
-    total_withdrawn     NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_withdrawn >= 0),
-    available_profit    NUMERIC(16, 2) GENERATED ALWAYS AS (total_profit_earned - total_withdrawn) STORED,
-    current_balance     NUMERIC(16, 2) GENERATED ALWAYS AS (total_invested + total_profit_earned - total_withdrawn) STORED,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    total_invested           NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_invested >= 0),
+    total_invested_withdrawn NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_invested_withdrawn >= 0),
+    total_profit_earned      NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_profit_earned >= 0),
+    total_profit_withdrawn   NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_profit_withdrawn >= 0),
+    total_withdrawn          NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (total_withdrawn >= 0),
+    available_investment     NUMERIC(16, 2) GENERATED ALWAYS AS (total_invested - total_invested_withdrawn) STORED,
+    available_profit         NUMERIC(16, 2) GENERATED ALWAYS AS (total_profit_earned - total_profit_withdrawn) STORED,
+    current_balance          NUMERIC(16, 2) GENERATED ALWAYS AS ((total_invested - total_invested_withdrawn) + (total_profit_earned - total_profit_withdrawn)) STORED,
+    created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_shareholder_wallets_non_negative CHECK (
         total_invested + total_profit_earned >= total_withdrawn
+    ),
+    CONSTRAINT chk_shareholder_wallets_buckets CHECK (
+        total_invested >= total_invested_withdrawn
+        AND total_profit_earned >= total_profit_withdrawn
     )
 );
 
@@ -1863,6 +1883,9 @@ CREATE TABLE IF NOT EXISTS withdrawals (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     withdrawal_number       VARCHAR(60) NOT NULL UNIQUE,
     shareholder_id          UUID REFERENCES shareholders(id) ON DELETE RESTRICT,
+    wallet_id               UUID REFERENCES shareholder_wallets(id) ON DELETE RESTRICT,
+    wallet_source           VARCHAR(20)
+                                CHECK (wallet_source IS NULL OR wallet_source IN ('investment', 'profit')),
     balance_id              UUID REFERENCES balances(id) ON DELETE SET NULL,
     requested_by            UUID,
     requested_by_type       VARCHAR(20)

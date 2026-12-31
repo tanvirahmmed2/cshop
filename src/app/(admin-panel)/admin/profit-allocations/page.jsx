@@ -5,11 +5,11 @@ import { useSearchParams } from 'next/navigation';
 import { toast } from '@/components/ui/Toaster';
 
 const EMPTY_FORM = {
-  mode: 'manual',
   profit_id: '',
   shareholder_id: '',
   ownership_percentage: '',
   allocated_amount: '',
+  credit_now: true,
 };
 
 const fmtMoney = (v) => `৳${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
@@ -29,8 +29,8 @@ function ProfitAllocationsInner() {
   const [profitFilter, setProfitFilter] = useState(initialProfitId);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [formOpen, setFormOpen] = useState(Boolean(initialProfitId));
+  const [form, setForm] = useState({ ...EMPTY_FORM, profit_id: initialProfitId });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,9 +57,8 @@ function ProfitAllocationsInner() {
   }, [search, statusFilter, profitFilter]);
 
   useEffect(() => {
-    let active = true;
-    const t = setTimeout(() => { if (active) load(); }, 0);
-    return () => { active = false; clearTimeout(t); };
+    const t = setTimeout(load, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   function openCreate() {
@@ -72,37 +71,55 @@ function ProfitAllocationsInner() {
     setFormOpen(false);
   }
 
+  const selectedProfit = profits.find((p) => p.id === form.profit_id) || null;
+  const remainingProfit = selectedProfit ? Number(selectedProfit.remaining_amount ?? Math.max(Number(selectedProfit.net_profit || 0) - Number(selectedProfit.distributed_amount || 0), 0)) : 0;
+  const exceedsRemaining = Boolean(selectedProfit && Number(form.allocated_amount || 0) > remainingProfit + 0.009);
+
   function selectShareholder(shareholderId) {
     const sh = shareholders.find((s) => s.id === shareholderId);
-    const pr = profits.find((p) => p.id === form.profit_id);
     const pct = sh ? Number(sh.ownership_percentage || 0) : 0;
-    const net = pr ? Number(pr.net_profit || 0) : 0;
-    const amt = pct > 0 && net > 0 ? ((net * pct) / 100).toFixed(2) : form.allocated_amount;
+    const baseNet = selectedProfit ? Number(selectedProfit.net_profit || 0) : 0;
+    const suggested = pct > 0 && baseNet > 0 ? Math.min(Number(((baseNet * pct) / 100).toFixed(2)), remainingProfit) : '';
     setForm({
       ...form,
       shareholder_id: shareholderId,
       ownership_percentage: sh ? String(pct) : '',
-      allocated_amount: amt,
+      allocated_amount: suggested !== '' ? String(suggested) : '',
+    });
+  }
+
+  function selectProfit(profitId) {
+    const pr = profits.find((p) => p.id === profitId);
+    const sh = shareholders.find((s) => s.id === form.shareholder_id);
+    const pct = sh ? Number(sh.ownership_percentage || 0) : Number(form.ownership_percentage || 0);
+    const rem = pr ? Number(pr.remaining_amount ?? Math.max(Number(pr.net_profit || 0) - Number(pr.distributed_amount || 0), 0)) : 0;
+    const baseNet = pr ? Number(pr.net_profit || 0) : 0;
+    const suggested = pct > 0 && baseNet > 0 ? Math.min(Number(((baseNet * pct) / 100).toFixed(2)), rem) : '';
+    setForm({
+      ...form,
+      profit_id: profitId,
+      allocated_amount: suggested !== '' ? String(suggested) : '',
     });
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (exceedsRemaining) {
+      toast.error(`Amount exceeds remaining unallocated profit (${fmtMoney(remainingProfit)}).`);
+      return;
+    }
     setSaving(true);
     try {
-      const payload = form.mode === 'auto'
-        ? { mode: 'auto', profit_id: form.profit_id }
-        : {
-            mode: 'manual',
-            profit_id: form.profit_id,
-            shareholder_id: form.shareholder_id,
-            ownership_percentage: Number(form.ownership_percentage || 0),
-            allocated_amount: Number(form.allocated_amount || 0),
-          };
       const res = await fetch('/api/admin/profit-allocations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          profit_id: form.profit_id,
+          shareholder_id: form.shareholder_id,
+          ownership_percentage: Number(form.ownership_percentage || 0),
+          allocated_amount: Number(form.allocated_amount || 0),
+          credit_now: Boolean(form.credit_now),
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
@@ -143,7 +160,7 @@ function ProfitAllocationsInner() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Profit Allocations</h1>
-          <p className="panel-subtitle">Distribute net profits to shareholders and track credited equity payouts.</p>
+          <p className="panel-subtitle">Manually allocate undistributed sale profits to shareholders based on their share %.</p>
         </div>
         <button type="button" onClick={formOpen ? closeForm : openCreate} className="magic-btn-primary cursor-pointer">
           {formOpen ? 'Close' : '+ Allocate Profit'}
@@ -164,81 +181,76 @@ function ProfitAllocationsInner() {
           <p className="panel-stat-value">{fmtMoney(summary.pending_total)}</p>
         </div>
         <div className="panel-stat">
-          <p className="panel-stat-label">Credited</p>
+          <p className="panel-stat-label">Credited to wallets</p>
           <p className="panel-stat-value text-[var(--primary)]">{fmtMoney(summary.credited_total)}</p>
         </div>
       </div>
 
       {formOpen ? (
         <form onSubmit={handleSubmit} className="panel-card space-y-4">
-          <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-            <h2 className="text-sm font-medium">Create allocation</h2>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setForm({ ...form, mode: 'manual' })} className={`text-xs cursor-pointer ${form.mode === 'manual' ? 'magic-btn-primary !py-1 !px-2.5' : 'magic-btn-secondary !py-1 !px-2.5'}`}>
-                Single shareholder
-              </button>
-              <button type="button" onClick={() => setForm({ ...form, mode: 'auto' })} className={`text-xs cursor-pointer ${form.mode === 'auto' ? 'magic-btn-primary !py-1 !px-2.5' : 'magic-btn-secondary !py-1 !px-2.5'}`}>
-                Auto by ownership %
-              </button>
-            </div>
+          <div className="border-b border-[var(--border)] pb-3 flex items-center justify-between">
+            <h2 className="text-sm font-medium">Manual Profit Allocation</h2>
+            {selectedProfit ? (
+              <span className="text-xs text-[var(--fg-muted)]">
+                Remaining: <strong className="text-[var(--primary)]">{fmtMoney(remainingProfit)}</strong>
+              </span>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className={form.mode === 'auto' ? 'sm:col-span-2 lg:col-span-4' : ''}>
-              <label className="panel-label">Profit entry *</label>
-              <select required value={form.profit_id} onChange={(e) => setForm({ ...form, profit_id: e.target.value })} className="input-style">
-                <option value="">Select profit period</option>
+            <div>
+              <label className="panel-label">Sale profit entry *</label>
+              <select required value={form.profit_id} onChange={(e) => selectProfit(e.target.value)} className="input-style">
+                <option value="">Select profit record</option>
                 {profits.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.profit_code} · {labelize(p.period_type)} · Net {fmtMoney(p.net_profit)}
+                    {p.order_number || p.profit_code} · Profit {fmtMoney(p.net_profit)} (Left {fmtMoney(p.remaining_amount)})
                   </option>
                 ))}
               </select>
             </div>
-
-            {form.mode === 'manual' ? (
-              <>
-                <div>
-                  <label className="panel-label">Shareholder *</label>
-                  <select required value={form.shareholder_id} onChange={(e) => selectShareholder(e.target.value)} className="input-style">
-                    <option value="">Select shareholder</option>
-                    {shareholders.map((s) => (
-                      <option key={s.id} value={s.id}>{s.full_name} ({Number(s.ownership_percentage || 0).toFixed(2)}%)</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="panel-label">Ownership % *</label>
-                  <input required type="number" step="0.01" min="0" max="100" value={form.ownership_percentage} onChange={(e) => setForm({ ...form, ownership_percentage: e.target.value })} className="input-style" />
-                </div>
-                <div>
-                  <label className="panel-label">Allocated amount (৳) *</label>
-                  <input required type="number" step="0.01" min="0" value={form.allocated_amount} onChange={(e) => setForm({ ...form, allocated_amount: e.target.value })} className="input-style" />
-                </div>
-              </>
-            ) : (
-              <p className="sm:col-span-2 lg:col-span-4 text-xs text-[var(--fg-muted)]">
-                Automatically creates pending allocations for every active shareholder with ownership % greater than 0, proportional to the selected profit entry&apos;s net profit.
-              </p>
-            )}
+            <div>
+              <label className="panel-label">Shareholder *</label>
+              <select required value={form.shareholder_id} onChange={(e) => selectShareholder(e.target.value)} className="input-style">
+                <option value="">Select shareholder</option>
+                {shareholders.map((s) => (
+                  <option key={s.id} value={s.id}>{s.full_name} ({Number(s.ownership_percentage || 0).toFixed(2)}%)</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="panel-label">Share % *</label>
+              <input required type="number" step="0.01" min="0" max="100" value={form.ownership_percentage} onChange={(e) => setForm({ ...form, ownership_percentage: e.target.value })} className="input-style" />
+            </div>
+            <div>
+              <label className="panel-label">Allocated amount (৳) *</label>
+              <input required type="number" step="0.01" min="0.01" value={form.allocated_amount} onChange={(e) => setForm({ ...form, allocated_amount: e.target.value })} className="input-style" />
+              {exceedsRemaining ? <p className="text-[11px] text-rose-600 mt-1">Exceeds remaining profit ({fmtMoney(remainingProfit)}).</p> : null}
+            </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
-            <button type="button" onClick={closeForm} className="magic-btn-secondary cursor-pointer">Cancel</button>
-            <button type="submit" disabled={saving} className="magic-btn-primary cursor-pointer disabled:opacity-60">
-              {saving ? 'Saving...' : form.mode === 'auto' ? 'Distribute profit' : 'Save allocation'}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border)]">
+            <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+              <input type="checkbox" checked={form.credit_now} onChange={(e) => setForm({ ...form, credit_now: e.target.checked })} />
+              <span>Credit shareholder wallet immediately</span>
+            </label>
+            <div className="flex gap-2">
+              <button type="button" onClick={closeForm} className="magic-btn-secondary cursor-pointer">Cancel</button>
+              <button type="submit" disabled={saving || exceedsRemaining} className="magic-btn-primary cursor-pointer disabled:opacity-60">
+                {saving ? 'Saving...' : form.credit_now ? 'Allocate & Credit Wallet' : 'Save Pending Allocation'}
+              </button>
+            </div>
           </div>
         </form>
       ) : null}
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search profit code or shareholder..." className="input-style sm:max-w-xs" />
-          <select value={profitFilter} onChange={(e) => setProfitFilter(e.target.value)} className="input-style sm:w-52">
-            <option value="">All profit periods</option>
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order #, profit code, shareholder..." className="input-style sm:max-w-xs" />
+          <select value={profitFilter} onChange={(e) => setProfitFilter(e.target.value)} className="input-style sm:w-56">
+            <option value="">All profit records</option>
             {profits.map((p) => (
-              <option key={p.id} value={p.id}>{p.profit_code} ({fmtMoney(p.net_profit)})</option>
+              <option key={p.id} value={p.id}>{p.order_number || p.profit_code} ({fmtMoney(p.net_profit)})</option>
             ))}
           </select>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input-style sm:w-40">
@@ -256,9 +268,9 @@ function ProfitAllocationsInner() {
         <table className="panel-table">
           <thead>
             <tr>
-              <th>Profit</th>
+              <th>Order / Profit</th>
               <th>Shareholder</th>
-              <th>Ownership</th>
+              <th>Share %</th>
               <th>Allocated</th>
               <th>Date</th>
               <th>Status</th>
@@ -274,8 +286,8 @@ function ProfitAllocationsInner() {
               rows.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <div className="font-medium">{r.profit_code || '—'}</div>
-                    <div className="text-xs text-[var(--fg-subtle)]">Net {fmtMoney(r.net_profit)}</div>
+                    <div className="font-medium font-mono text-xs">{r.order_number || r.profit_code || '—'}</div>
+                    <div className="text-[11px] text-[var(--fg-subtle)]">Profit {fmtMoney(r.net_profit)}</div>
                   </td>
                   <td>
                     <div>{r.shareholder_name || '—'}</div>
@@ -283,7 +295,7 @@ function ProfitAllocationsInner() {
                   </td>
                   <td>{Number(r.ownership_percentage || 0).toFixed(2)}%</td>
                   <td className="font-medium text-[var(--primary)]">{fmtMoney(r.allocated_amount)}</td>
-                  <td className="whitespace-nowrap">{fmtDate(r.allocated_at)}</td>
+                  <td className="whitespace-nowrap text-xs">{fmtDate(r.allocated_at)}</td>
                   <td><span className="panel-badge capitalize">{labelize(r.status)}</span></td>
                   <td className="whitespace-nowrap">
                     {r.status === 'pending' ? (
@@ -291,8 +303,6 @@ function ProfitAllocationsInner() {
                         <button type="button" onClick={() => updateStatus(r.id, 'credited')} className="text-xs text-[var(--secondary)] hover:underline cursor-pointer">Credit</button>
                         <button type="button" onClick={() => updateStatus(r.id, 'reinvested')} className="text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] underline cursor-pointer">Reinvest</button>
                       </div>
-                    ) : r.status === 'credited' ? (
-                      <button type="button" onClick={() => updateStatus(r.id, 'withdrawn')} className="text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] underline cursor-pointer">Mark Withdrawn</button>
                     ) : (
                       <span className="text-xs text-[var(--fg-subtle)]">—</span>
                     )}

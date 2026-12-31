@@ -15,6 +15,7 @@ const createSchema = z.object({
   opening_balance: z.coerce.number().default(0),
   is_default: z.boolean().default(false),
   is_active: z.boolean().default(true),
+  is_manager_allowed: z.boolean().default(false),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
 });
 
@@ -30,6 +31,7 @@ const patchSchema = z.object({
   current_balance: z.coerce.number().optional(),
   is_default: z.boolean().optional(),
   is_active: z.boolean().optional(),
+  is_manager_allowed: z.boolean().optional(),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
 });
 
@@ -61,7 +63,7 @@ export async function GET(request) {
     const [rowsRes, summaryRes, walletSumRes] = await Promise.all([
       query(
         `SELECT id, code, name, account_type, currency, account_holder_name, account_number,
-                bank_name, routing_number, opening_balance, current_balance, is_default, is_active,
+                bank_name, routing_number, opening_balance, current_balance, is_default, is_active, is_manager_allowed,
                 notes, created_at, updated_at
          FROM balances
          ${whereSql}
@@ -122,8 +124,8 @@ export async function POST(request) {
       }
       const res = await client.query(
         `INSERT INTO balances
-           (code, name, account_type, currency, account_holder_name, account_number, bank_name, routing_number, opening_balance, current_balance, is_default, is_active, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12)
+           (code, name, account_type, currency, account_holder_name, account_number, bank_name, routing_number, opening_balance, current_balance, is_default, is_active, is_manager_allowed, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12,$13)
          RETURNING *`,
         [
           d.code.toUpperCase(),
@@ -137,6 +139,7 @@ export async function POST(request) {
           d.opening_balance,
           d.is_default,
           d.is_active,
+          d.is_manager_allowed,
           d.notes || null,
         ]
       );
@@ -191,6 +194,7 @@ export async function PATCH(request) {
       if (d.current_balance !== undefined) push('current_balance', d.current_balance);
       if (d.is_default !== undefined) push('is_default', d.is_default);
       if (d.is_active !== undefined) push('is_active', d.is_active);
+      if (d.is_manager_allowed !== undefined) push('is_manager_allowed', d.is_manager_allowed);
       if (d.notes !== undefined) push('notes', d.notes || null);
 
       vals.push(d.id);

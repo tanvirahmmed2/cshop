@@ -1,13 +1,30 @@
 import { NextResponse } from 'next/server';
 import { withTransaction } from '@/lib/database/db';
 import { deductOrderStock, recordOrderPayment, restoreOrderStock, reverseOrderPayment, syncStockAndPurgeCarts } from '@/lib/orders/lifecycle';
+import { getPathaoConfig, verifyPathaoWebhook } from '@/lib/couriers/pathao';
 
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
+    const event = String(body?.event || body?.order_status || '').toLowerCase();
+
+    // Pathao webhook integration verification ping
+    if (event === 'webhook_integration') {
+      const cfg = getPathaoConfig();
+      const headers = new Headers();
+      if (cfg.webhookSecret) {
+        headers.set('X-Pathao-Merchant-Webhook-Integration-Secret', cfg.webhookSecret);
+      }
+      return NextResponse.json({ ok: true, message: 'Webhook verified.' }, { status: 202, headers });
+    }
+
+    const auth = verifyPathaoWebhook(request);
+    if (!auth.ok) {
+      return NextResponse.json({ ok: false, error: 'Invalid Pathao webhook signature.' }, { status: 401 });
+    }
+
     const consignmentId = String(body?.consignment_id || '').trim();
     const merchantOrderId = String(body?.merchant_order_id || '').trim();
-    const event = String(body?.event || body?.order_status || '').toLowerCase();
 
     if (!consignmentId && !merchantOrderId) {
       return NextResponse.json({ ok: false, error: 'consignment_id or merchant_order_id required.' }, { status: 400 });
