@@ -8,7 +8,7 @@ export default function AdminSigninPage() {
       <div className="space-y-1">
         <span>{SITE_NAME} Admin</span>
         <h1 className="text-2xl font-semibold text-[var(--fg)] pt-2">Admin Sign In</h1>
-        <p className="text-sm text-[var(--fg-muted)]">Manage branches, catalog, finance, and system security.</p>
+        <p className="text-sm text-[var(--fg-muted)]">Manage catalog, orders, finance, and system security.</p>
       </div>
       <AdminSigninForm />
       <div className="text-xs text-right text-[var(--fg-muted)]">

@@ -35,12 +35,11 @@ export async function GET(request) {
     const [countRes, rowsRes] = await Promise.all([
       query(`SELECT COUNT(*)::int AS total FROM contacts c WHERE ${whereSql}`, params),
       query(
-        `SELECT c.id, c.request_code, c.branch_id, b.name AS branch_name, c.contact_type,
+        `SELECT c.id, c.request_code, c.contact_type,
                 c.full_name, c.email, c.phone, c.subject, c.message, c.status,
                 c.reply_text, c.replied_by, c.replied_by_type, c.replied_at, c.ip_address::text AS ip_address,
                 c.created_at, c.updated_at
          FROM contacts c
-         LEFT JOIN branches b ON b.id = c.branch_id
          WHERE ${whereSql}
          ORDER BY c.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

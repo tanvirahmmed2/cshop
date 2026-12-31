@@ -7,13 +7,11 @@ export async function GET() {
     const auth = await requireStaff();
     if (!auth.ok) return auth.response;
     const res = await query(
-      `SELECT id, title, content, target_audience, target_branch_id, priority, is_pinned, expires_at, created_at
+      `SELECT id, title, content, target_audience, priority, is_pinned, expires_at, created_at
        FROM internal_notices
        WHERE deleted_at IS NULL
          AND target_audience IN ('all', 'staff', 'managers_and_staff')
-         AND (target_branch_id IS NULL OR target_branch_id = $1)
-       ORDER BY is_pinned DESC, created_at DESC LIMIT 100`,
-      [auth.staff.branch_id || null]
+       ORDER BY is_pinned DESC, created_at DESC LIMIT 100`
     );
     return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {

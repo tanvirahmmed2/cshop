@@ -4,8 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 export default function AdminInternalNoticePage() {
   const [rows, setRows] = useState([]);
-  const [branches, setBranches] = useState([]);
-  const [form, setForm] = useState({ title: '', content: '', target_audience: 'all', target_branch_id: '', priority: 'normal', is_pinned: false });
+  const [form, setForm] = useState({ title: '', content: '', target_audience: 'all', priority: 'normal', is_pinned: false });
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -13,7 +12,7 @@ export default function AdminInternalNoticePage() {
     try {
       const res = await fetch('/api/admin/internal-notice');
       const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) { setRows(json.data || []); setBranches(json.meta?.branches || []); }
+      if (res.ok && json.ok) setRows(json.data || []);
     } finally { setLoading(false); }
   }, []);
 
@@ -23,16 +22,16 @@ export default function AdminInternalNoticePage() {
     e.preventDefault();
     const res = await fetch('/api/admin/internal-notice', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...form, target_branch_id: form.target_branch_id || null }),
+      body: JSON.stringify(form),
     });
-    if (res.ok) { setForm({ title: '', content: '', target_audience: 'all', target_branch_id: '', priority: 'normal', is_pinned: false }); load(); }
+    if (res.ok) { setForm({ title: '', content: '', target_audience: 'all', priority: 'normal', is_pinned: false }); load(); }
   }
 
   return (
     <div className="space-y-5 w-full">
       <h1 className="panel-title">Internal Notices</h1>
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <input required placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
           <select value={form.target_audience} onChange={(e) => setForm({ ...form, target_audience: e.target.value })} className="input-style min-w-0">
             <option value="all">All Teams</option>
@@ -40,10 +39,6 @@ export default function AdminInternalNoticePage() {
             <option value="manager">Managers</option>
             <option value="staff">Staff</option>
             <option value="managers_and_staff">Managers & Staff</option>
-          </select>
-          <select value={form.target_branch_id} onChange={(e) => setForm({ ...form, target_branch_id: e.target.value })} className="input-style min-w-0">
-            <option value="">All Branches</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </div>
         <textarea required rows={3} placeholder="Notice content *" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />

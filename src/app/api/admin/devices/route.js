@@ -19,10 +19,10 @@ export async function GET(request) {
     if (ownerType) { params.push(ownerType); clauses.push(`d.owner_type = $${params.length}`); }
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const res = await query(
-      `SELECT d.id, d.owner_id, d.owner_type, d.branch_id, b.name AS branch_name, d.device_fingerprint,
+      `SELECT d.id, d.owner_id, d.owner_type, d.device_fingerprint,
               d.device_name, d.device_type, d.browser, d.os, d.last_ip::text AS last_ip,
               d.is_trusted, d.is_blocked, d.last_seen_at, d.created_at
-       FROM devices d LEFT JOIN branches b ON b.id = d.branch_id
+       FROM devices d
        ${whereSql}
        ORDER BY d.last_seen_at DESC LIMIT 100`,
       params

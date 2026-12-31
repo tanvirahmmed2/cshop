@@ -119,9 +119,6 @@ export default function ManagerNavbar({ manager, modules = [] }) {
           <BiMenu />
         </button>
         <span className="text-sm font-medium text-[var(--fg)]">Manager</span>
-        {manager?.branch_name ? (
-          <span className="hidden md:inline text-xs text-[var(--fg-subtle)]">{manager.branch_name}</span>
-        ) : null}
       </div>
 
       <div ref={wrapRef} className="relative hidden sm:block flex-1 max-w-sm">

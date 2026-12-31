@@ -1,6 +1,6 @@
 export const metadata = {
   title: 'Manager Password Recovery',
-  description: 'Recover access to your Monihari branch manager account.',
+  description: 'Recover access to your Monihari manager account.',
 };
 
 export default function Layout({ children }) {

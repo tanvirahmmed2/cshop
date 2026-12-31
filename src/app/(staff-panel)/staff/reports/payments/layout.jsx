@@ -1,8 +1,8 @@
 export const metadata = {
-  title: 'Payments | Staff',
-  description: 'Inspect payment records, methods, and settlement statuses for your assigned branch.',
+ title: 'Payments | Staff',
+ description: 'Inspect payment records, methods, and settlement statuses.',
 };
 
 export default function Layout({ children }) {
-  return children;
+ return children;
 }

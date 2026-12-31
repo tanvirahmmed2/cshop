@@ -29,15 +29,11 @@ export async function GET(_request, { params }) {
   try {
     const auth = await requireStaffPermission('orders.view');
     if (!auth.ok) return auth.response;
-    const branchId = auth.staff.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
     const { id } = await params;
 
     const [orderRes, itemsRes, paymentsRes, statusesRes] = await Promise.all([
       query(
-        `SELECT o.id, o.order_number, o.channel, b.name AS branch_name,
-                b.phone AS branch_phone, b.email AS branch_email,
-                NULLIF(CONCAT_WS(', ', NULLIF(b.address_line_1, ''), NULLIF(b.address_line_2, ''), NULLIF(b.city, ''), NULLIF(b.state, '')), '') AS branch_address,
+        `SELECT o.id, o.order_number, o.channel,
                 o.customer_name_snapshot, o.customer_phone_snapshot,
                 o.shipping_address_snapshot, os.code AS status_code, os.name AS status_name,
                 o.subtotal, o.discount_amount, o.tax_amount, o.shipping_charge,
@@ -45,10 +41,9 @@ export async function GET(_request, { params }) {
                 o.courier_provider, o.courier_name, o.courier_consignment_id, o.courier_tracking_code, o.courier_status,
                 o.placed_at, o.shipped_at, o.delivered_at, o.completed_at, o.returned_at
          FROM orders o
-         LEFT JOIN branches b ON b.id = o.branch_id
          LEFT JOIN order_statuses os ON os.id = o.status_id
-         WHERE o.id = $1 AND o.branch_id = $2 AND o.deleted_at IS NULL LIMIT 1`,
-        [id, branchId]
+         WHERE o.id = $1 AND o.deleted_at IS NULL LIMIT 1`,
+        [id]
       ),
       query(
         `SELECT oi.id, p.name AS product_name_snapshot, pv.name AS variant_name_snapshot, pv.barcode,
@@ -62,7 +57,7 @@ export async function GET(_request, { params }) {
       query(`SELECT id, payment_number, payment_method, amount, direction, reference_type, status, paid_at FROM payments WHERE order_id = $1 ORDER BY paid_at DESC`, [id]),
       query(`SELECT id, code, name FROM order_statuses ORDER BY sort_order ASC`),
     ]);
-    if (!orderRes.rows[0]) return NextResponse.json({ ok: false, error: 'Order not found in your branch.' }, { status: 404 });
+    if (!orderRes.rows[0]) return NextResponse.json({ ok: false, error: 'Order not found.' }, { status: 404 });
     return NextResponse.json({ ok: true, data: { ...orderRes.rows[0], items: itemsRes.rows, payments: paymentsRes.rows }, meta: { statuses: statusesRes.rows } });
   } catch (err) {
     if (err?.digest === 'HANGING_PROMISE_REJECTION' || String(err?.digest || '').startsWith('NEXT_')) throw err;
@@ -74,8 +69,6 @@ export async function PATCH(request, { params }) {
   try {
     const auth = await requireStaffPermission('orders.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.staff.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
     const { id } = await params;
     const body = await request.json().catch(() => null);
     const parsed = patchSchema.safeParse(body);
@@ -87,11 +80,11 @@ export async function PATCH(request, { params }) {
       if (!d.courier) return NextResponse.json({ ok: false, error: 'Courier provider required.' }, { status: 422 });
       const oRes = await query(
         `SELECT o.*, (SELECT COALESCE(SUM(oi.quantity), 1)::int FROM order_items oi WHERE oi.order_id = o.id) AS total_qty
-         FROM orders o WHERE o.id = $1 AND o.branch_id = $2 AND o.deleted_at IS NULL LIMIT 1`,
-        [id, branchId]
+         FROM orders o WHERE o.id = $1 AND o.deleted_at IS NULL LIMIT 1`,
+        [id]
       );
       const order = oRes.rows[0];
-      if (!order) return NextResponse.json({ ok: false, error: 'Order not found in your branch.' }, { status: 404 });
+      if (!order) return NextResponse.json({ ok: false, error: 'Order not found.' }, { status: 404 });
       if (order.courier_consignment_id) return NextResponse.json({ ok: false, error: `Already dispatched to ${order.courier_provider}.` }, { status: 409 });
 
       const addr = order.shipping_address_snapshot || {};
@@ -130,7 +123,7 @@ export async function PATCH(request, { params }) {
         );
         return r.rows[0];
       });
-      await logStaffActivity({ account: auth.staff, branchId, module: 'orders', action: 'dispatch', entityType: 'orders', entityId: id, request });
+      await logStaffActivity({ account: auth.staff, module: 'orders', action: 'dispatch', entityType: 'orders', entityId: id, request });
       return NextResponse.json({ ok: true, message: `Dispatched to ${dispatch.provider}.`, data: updated });
     }
 
@@ -148,7 +141,7 @@ export async function PATCH(request, { params }) {
               : 'update';
 
     const updated = await withTransaction(async (client) => {
-      const exRes = await client.query(`SELECT * FROM orders WHERE id = $1 AND branch_id = $2 AND deleted_at IS NULL FOR UPDATE`, [id, branchId]);
+      const exRes = await client.query(`SELECT * FROM orders WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id]);
       const order = exRes.rows[0];
       if (!order) return null;
 
@@ -198,9 +191,9 @@ export async function PATCH(request, { params }) {
       return r.rows[0];
     });
 
-    if (!updated) return NextResponse.json({ ok: false, error: 'Order not found in your branch.' }, { status: 404 });
-    if (changedVariants.length > 0) await syncStockAndPurgeCarts(changedVariants, branchId, `staff:order:${effectiveAction}`);
-    await logStaffActivity({ account: auth.staff, branchId, module: 'orders', action: effectiveAction, entityType: 'orders', entityId: id, request });
+    if (!updated) return NextResponse.json({ ok: false, error: 'Order not found.' }, { status: 404 });
+    if (changedVariants.length > 0) await syncStockAndPurgeCarts(changedVariants, `staff:order:${effectiveAction}`);
+    await logStaffActivity({ account: auth.staff, module: 'orders', action: effectiveAction, entityType: 'orders', entityId: id, request });
     return NextResponse.json({ ok: true, message: 'Order updated.', data: updated });
   } catch (err) {
     if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });

@@ -220,7 +220,6 @@ export default function AdminExchangesPage() {
                 <div>
                   <span className="font-mono font-medium">{order.order_number}</span>
                   <span className="text-[var(--fg-muted)]"> · {order.customer_name_snapshot || 'Walk-in'} ({order.customer_phone_snapshot || '—'})</span>
-                  {order.branch_name ? <span className="text-xs text-[var(--fg-subtle)]"> · {order.branch_name}</span> : null}
                 </div>
                 <span className={order.within_window ? 'panel-badge' : 'text-xs text-rose-600 font-medium'}>
                   {order.within_window

@@ -19,8 +19,6 @@ export async function GET(request) {
   try {
     const auth = await requireStaffPermission('meta_chats.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.staff.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const sp = new URL(request.url).searchParams;
     const chatId = (sp.get('chat_id') || '').trim();
@@ -31,8 +29,8 @@ export async function GET(request) {
       const [c, m] = await Promise.all([
         query(
           `SELECT id, platform, external_thread_id, external_user_id, external_name, status, unread_count, last_message_preview, last_message_at, created_at
-           FROM meta_chats WHERE id = $1 AND platform = 'instagram' AND (branch_id = $2 OR branch_id IS NULL) LIMIT 1`,
-          [chatId, branchId]
+           FROM meta_chats WHERE id = $1 AND platform = 'instagram' LIMIT 1`,
+          [chatId]
         ),
         query(
           `SELECT id, meta_chat_id, direction, sender_type, sender_id, message_type, body, media_url, sent_at
@@ -44,8 +42,8 @@ export async function GET(request) {
       return NextResponse.json({ ok: true, data: { chat: c.rows[0], messages: m.rows } });
     }
 
-    const clauses = [`platform = 'instagram'`, `(branch_id = $1 OR branch_id IS NULL)`];
-    const params = [branchId];
+    const clauses = [`platform = 'instagram'`];
+    const params = [];
     if (search) {
       params.push(`%${search}%`);
       const i = params.length;
@@ -70,8 +68,7 @@ export async function GET(request) {
         `SELECT COUNT(*)::int AS total,
                 COUNT(*) FILTER (WHERE status = 'open')::int AS open_count,
                 COALESCE(SUM(unread_count), 0)::int AS unread_total
-         FROM meta_chats WHERE platform = 'instagram' AND (branch_id = $1 OR branch_id IS NULL)`,
-        [branchId]
+         FROM meta_chats WHERE platform = 'instagram'`
       ),
     ]);
 
@@ -91,8 +88,6 @@ export async function POST(request) {
   try {
     const auth = await requireStaffPermission('meta_chats.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.staff.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const body = await request.json().catch(() => null);
     const parsed = replySchema.safeParse(body);
@@ -100,8 +95,8 @@ export async function POST(request) {
     const d = parsed.data;
 
     const cRes = await query(
-      `SELECT id, external_user_id FROM meta_chats WHERE id = $1 AND platform = 'instagram' AND (branch_id = $2 OR branch_id IS NULL) LIMIT 1`,
-      [d.meta_chat_id, branchId]
+      `SELECT id, external_user_id FROM meta_chats WHERE id = $1 AND platform = 'instagram' LIMIT 1`,
+      [d.meta_chat_id]
     );
     if (!cRes.rows[0]) return NextResponse.json({ ok: false, error: 'Instagram chat not found.' }, { status: 404 });
 
@@ -150,8 +145,6 @@ export async function PATCH(request) {
   try {
     const auth = await requireStaffPermission('meta_chats.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.staff.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const body = await request.json().catch(() => null);
     const parsed = patchSchema.safeParse(body);
@@ -162,11 +155,11 @@ export async function PATCH(request) {
     const vals = [];
     if (d.status !== undefined) { vals.push(d.status); sets.push(`status = $${vals.length}`); }
     if (d.mark_read) sets.push('unread_count = 0');
-    vals.push(d.meta_chat_id, branchId);
+    vals.push(d.meta_chat_id);
 
     const res = await query(
       `UPDATE meta_chats SET ${sets.join(', ')}
-       WHERE id = $${vals.length - 1} AND platform = 'instagram' AND (branch_id = $${vals.length} OR branch_id IS NULL)
+       WHERE id = $${vals.length} AND platform = 'instagram'
        RETURNING id, status, unread_count`,
       vals
     );

@@ -9,15 +9,12 @@ export async function GET(_request, { params }) {
     const { id } = await params;
 
     const pRes = await query(
-      `SELECT pu.id, pu.purchase_number, pu.reference_no, pu.branch_id, b.name AS branch_name,
-              b.phone AS branch_phone, b.email AS branch_email,
-              NULLIF(CONCAT_WS(', ', NULLIF(b.address_line_1, ''), NULLIF(b.address_line_2, ''), NULLIF(b.city, ''), NULLIF(b.state, '')), '') AS branch_address,
+      `SELECT pu.id, pu.purchase_number, pu.reference_no,
               pu.supplier_id, s.company_name AS supplier_name, s.phone AS supplier_phone,
               ps.code AS status_code, ps.name AS status_name, pu.purchase_date,
               pu.subtotal, pu.discount_amount, pu.tax_amount, pu.shipping_cost,
               pu.total_amount, pu.paid_amount, pu.due_amount, pu.payment_status, pu.notes, pu.created_at
        FROM purchases pu
-       LEFT JOIN branches b ON b.id = pu.branch_id
        LEFT JOIN suppliers s ON s.id = pu.supplier_id
        LEFT JOIN purchase_statuses ps ON ps.id = pu.status_id
        WHERE pu.id = $1 AND pu.deleted_at IS NULL

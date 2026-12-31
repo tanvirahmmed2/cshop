@@ -1,6 +1,6 @@
 export const metadata = {
   title: 'Control Auth',
-  description: 'Authentication portal for Monihari branch managers and staff.',
+  description: 'Authentication portal for Monihari managers and staff.',
 };
 export default function ControlAuthLayout({ children }) {
   return (

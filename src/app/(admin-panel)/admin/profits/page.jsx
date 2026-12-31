@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { toast } from '@/components/ui/Toaster';
 
 const EMPTY_FORM = {
-  branch_id: '',
   period_type: 'monthly',
   period_start: '',
   period_end: '',
@@ -23,7 +22,6 @@ const labelize = (v) => String(v || '—').replace(/_/g, ' ');
 
 export default function AdminProfitsPage() {
   const [rows, setRows] = useState([]);
-  const [branches, setBranches] = useState([]);
   const [shareholders, setShareholders] = useState([]);
   const [summary, setSummary] = useState({ total_entries: 0, total_revenue: 0, gross_profit: 0, net_profit: 0, distributed_amount: 0, retained_amount: 0 });
   const [search, setSearch] = useState('');
@@ -47,7 +45,6 @@ export default function AdminProfitsPage() {
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.ok) {
         setRows(Array.isArray(json.data) ? json.data : []);
-        setBranches(Array.isArray(json.meta?.branches) ? json.meta.branches : []);
         setShareholders(Array.isArray(json.meta?.shareholders) ? json.meta.shareholders : []);
         if (json.meta?.summary) setSummary(json.meta.summary);
       } else {
@@ -75,7 +72,6 @@ export default function AdminProfitsPage() {
   function openEdit(row) {
     setEditingId(row.id);
     setForm({
-      branch_id: row.branch_id || '',
       period_type: row.period_type || 'monthly',
       period_start: row.period_start ? String(row.period_start).slice(0, 10) : '',
       period_end: row.period_end ? String(row.period_end).slice(0, 10) : '',
@@ -113,7 +109,6 @@ export default function AdminProfitsPage() {
           }
         : {
             ...form,
-            branch_id: form.branch_id || null,
             total_revenue: Number(form.total_revenue || 0),
             total_cost_of_goods: Number(form.total_cost_of_goods || 0),
             total_expenses: Number(form.total_expenses || 0),
@@ -212,7 +207,7 @@ export default function AdminProfitsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
               <label className="panel-label">Period type</label>
               <select disabled={Boolean(editingId)} value={form.period_type} onChange={(e) => setForm({ ...form, period_type: e.target.value })} className="input-style disabled:opacity-60">
@@ -222,15 +217,6 @@ export default function AdminProfitsPage() {
                 <option value="quarterly">Quarterly</option>
                 <option value="yearly">Yearly</option>
                 <option value="custom">Custom</option>
-              </select>
-            </div>
-            <div>
-              <label className="panel-label">Branch (optional)</label>
-              <select disabled={Boolean(editingId)} value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: e.target.value })} className="input-style disabled:opacity-60">
-                <option value="">Company-wide</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
               </select>
             </div>
             <div>
@@ -302,7 +288,7 @@ export default function AdminProfitsPage() {
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, branch, notes..." className="input-style sm:max-w-xs" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, notes..." className="input-style sm:max-w-xs" />
           <select value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)} className="input-style sm:w-40">
             <option value="">All periods</option>
             <option value="daily">Daily</option>
@@ -348,7 +334,7 @@ export default function AdminProfitsPage() {
                   <td>
                     <div className="font-medium">{r.profit_code}</div>
                     <div className="text-xs text-[var(--fg-subtle)] capitalize">
-                      {labelize(r.period_type)}{r.branch_name ? ` · ${r.branch_name}` : ''}
+                      {labelize(r.period_type)}
                       {(r.period_start || r.period_end) ? ` · ${fmtDate(r.period_start)} to ${fmtDate(r.period_end)}` : ''}
                     </div>
                   </td>

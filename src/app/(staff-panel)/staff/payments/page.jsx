@@ -20,7 +20,7 @@ export default function StaffPaymentsPage() {
   return (
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap justify-between items-center gap-3">
-        <h1 className="panel-title">Branch Payments</h1>
+        <h1 className="panel-title">Payments</h1>
         <div className="flex gap-2"><span className="panel-badge">In: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span><span>Out: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span></div>
       </div>
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}

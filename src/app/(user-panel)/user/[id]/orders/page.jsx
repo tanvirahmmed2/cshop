@@ -115,7 +115,6 @@ function UserOrdersInner() {
           <thead>
             <tr>
               <th>Order #</th>
-              <th>Branch</th>
               <th>Channel</th>
               <th>Status</th>
               <th>Total / Paid</th>
@@ -131,7 +130,6 @@ function UserOrdersInner() {
             ) : rows.map((o) => (
               <tr key={o.id}>
                 <td className="font-mono text-xs">{o.order_number}</td>
-                <td className="text-xs">{o.branch_name || '—'}</td>
                 <td className="capitalize text-xs">{o.channel}</td>
                 <td><span className="panel-badge capitalize">{o.status_name || o.status_code}</span></td>
                 <td className="text-xs">৳{Number(o.total_amount).toFixed(2)} / ৳{Number(o.paid_amount).toFixed(2)}</td>

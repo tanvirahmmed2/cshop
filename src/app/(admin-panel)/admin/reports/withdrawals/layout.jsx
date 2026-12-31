@@ -1,8 +1,8 @@
 export const metadata = {
-  title: 'Withdrawals | Admin',
-  description: 'Review, approve, and complete shareholder and branch withdrawals across all branches.',
+ title: 'Withdrawals | Admin',
+ description: 'Review, approve, and complete shareholder withdrawals across all .',
 };
 
 export default function Layout({ children }) {
-  return children;
+ return children;
 }

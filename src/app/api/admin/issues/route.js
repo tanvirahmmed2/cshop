@@ -22,11 +22,10 @@ export async function GET(request) {
     if (status) { params.push(status); clauses.push(`i.status = $${params.length}`); }
 
     const res = await query(
-      `SELECT i.id, i.issue_number, i.branch_id, b.name AS branch_name, i.source_panel,
+      `SELECT i.id, i.issue_number, i.source_panel,
               i.reported_by, i.reported_by_type, i.title, i.description, i.priority, i.status,
               i.response, i.responded_by, i.responded_by_type, i.responded_at, i.resolved_at, i.created_at
        FROM issues i
-       LEFT JOIN branches b ON b.id = i.branch_id
        WHERE ${clauses.join(' AND ')}
        ORDER BY i.created_at DESC`,
       params

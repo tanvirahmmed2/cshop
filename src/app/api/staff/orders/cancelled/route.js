@@ -6,15 +6,13 @@ export async function GET(request) {
   try {
     const auth = await requireStaffPermission('orders.view');
     if (!auth.ok) return auth.response;
-    const branchId = auth.staff.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || '').trim();
     const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
     const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
     const offset = (page - 1) * limit;
-    const clauses = ["o.deleted_at IS NULL", "o.branch_id = $1", "os.code = 'cancelled'"];
-    const params = [branchId];
+    const clauses = ["o.deleted_at IS NULL", "os.code = 'cancelled'"];
+    const params = [];
     if (search) { params.push(`%${search}%`); const i = params.length; clauses.push(`(o.order_number ILIKE $${i} OR COALESCE(o.customer_name_snapshot,'') ILIKE $${i} OR COALESCE(o.customer_phone_snapshot,'') ILIKE $${i})`); }
     const whereSql = clauses.join(' AND ');
     const [countRes, rowsRes] = await Promise.all([

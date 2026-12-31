@@ -113,7 +113,7 @@ export default function StaffInstagramChatsPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Instagram Chats</h1>
-          <p className="panel-subtitle">Branch Instagram DM conversations.</p>
+          <p className="panel-subtitle">Instagram DM conversations.</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="panel-badge">{configured ? 'Token connected' : 'Token missing'}</span>

@@ -9,7 +9,7 @@ function StaffMemberNoticeInner({ params }) {
         <Link href="/staff/profile" className="magic-btn-secondary">Go to My Profile</Link>
       </div>
       <div className="magic-card p-6 text-sm text-[var(--fg-muted)]">
-        Individual staff directory records (ID: <code>{id}</code>) are managed by Branch Managers and Administrators. Use your profile page to view your own details.
+        Individual staff directory records (ID: <code>{id}</code>) are managed by Managers and Administrators. Use your profile page to view your own details.
       </div>
     </div>);
 }

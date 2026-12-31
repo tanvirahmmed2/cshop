@@ -5,18 +5,18 @@
 -- Sections:
 --   1. Extensions & Utility Trigger Functions
 --   2. Roles & Permissions (Separate for Admin, Manager, Staff)
---   3. Branches, Admins, Managers, Staff, Users & Customers
+--   3. Admins, Managers, Staff, Users & Customers
 --   4. Permission Overrides, 2FA & Sessions (Admin, Manager, Staff, User)
 --   5. Activity Logs & Login Logs (Admin, Manager, Staff, User)
---   6. Catalog & Multi-Branch Inventory
+--   6. Catalog & Inventory
 --   7. Suppliers & Purchases
 --   8. Orders (Online E-Commerce & Offline POS)
---   9. Balances, Branch Balances & Domain-Isolated Ledgers
+--   9. Balances & Domain-Isolated Ledgers
 --  10. Shareholders, Shares, Investments, Withdrawals & Profits
 --  11. Panel Modules & Module-Permission Links (Admin, Manager, Staff)
---  12. Auth Tokens & Multi-Branch Access Guards
+--  12. Auth Tokens & Access Guards
 --  13. HR: Designations, Payrolls & Applications
---  14. Returns & Inter-Branch Stock Transfers
+--  14. Returns
 --  15. Marketing & Storefront (Vouchers, Wishlists, Reviews, CMS, Partners)
 --  16. Support & Communications (Contacts, Tickets, Live/Meta Chats, Mails, SMS)
 --  17. Operations (Issues, Notices, Internal Notices, Alerts, Notes)
@@ -137,43 +137,13 @@ CREATE INDEX IF NOT EXISTS idx_staff_role_permissions_role ON staff_role_permiss
 CREATE INDEX IF NOT EXISTS idx_staff_role_permissions_permission ON staff_role_permissions (permission_id);
 
 -- =============================================================================
--- 3. BRANCHES, ADMINS, MANAGERS, STAFF & CUSTOMERS (SEPARATE ACCOUNTS)
+-- 3. ADMINS, MANAGERS, STAFF & CUSTOMERS (SEPARATE ACCOUNTS)
 -- =============================================================================
 -- Each account type maintains its own credentials, verification, lockout,
 -- and login metadata directly. `supabase_auth_id` is nullable so you can use
 -- either custom raw-SQL auth or link each row to Supabase's `auth.users(id)`.
 
-CREATE TABLE IF NOT EXISTS branches (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    code            VARCHAR(30) NOT NULL,
-    name            VARCHAR(150) NOT NULL,
-    slug            VARCHAR(160) NOT NULL,
-    email           VARCHAR(255),
-    phone           VARCHAR(30),
-    address_line_1  VARCHAR(255),
-    address_line_2  VARCHAR(255),
-    city            VARCHAR(100),
-    state           VARCHAR(100),
-    postal_code     VARCHAR(30),
-    country         VARCHAR(100) NOT NULL DEFAULT 'Bangladesh',
-    latitude        NUMERIC(10, 7),
-    longitude       NUMERIC(10, 7),
-    manager_id      UUID, -- FK added after `managers` table is created
-    is_main         BOOLEAN NOT NULL DEFAULT FALSE,
-    is_pos_enabled  BOOLEAN NOT NULL DEFAULT TRUE,
-    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
-    opening_hours   JSONB NOT NULL DEFAULT '{}'::JSONB,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at      TIMESTAMPTZ
-);
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_branches_code_active
-    ON branches (code) WHERE deleted_at IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_branches_slug_active
-    ON branches (slug) WHERE deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_branches_active
-    ON branches (is_active) WHERE deleted_at IS NULL;
 
 -- Admin accounts
 CREATE TABLE IF NOT EXISTS admins (
@@ -213,11 +183,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_admins_phone_active
     ON admins (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_admins_role ON admins (role_id);
 
--- Manager accounts (branch-based)
+-- Manager accounts
 CREATE TABLE IF NOT EXISTS managers (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     role_id                 UUID NOT NULL REFERENCES manager_roles(id) ON DELETE RESTRICT,
-    branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     full_name               VARCHAR(150) NOT NULL,
     email                   VARCHAR(255),
     phone                   VARCHAR(30),
@@ -259,26 +228,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_phone_active
     ON managers (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_managers_username_active
     ON managers (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_managers_branch ON managers (branch_id);
 CREATE INDEX IF NOT EXISTS idx_managers_role ON managers (role_id);
 
--- Close the circular reference between branches and managers
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'fk_branches_manager'
-    ) THEN
-        ALTER TABLE branches
-            ADD CONSTRAINT fk_branches_manager
-            FOREIGN KEY (manager_id) REFERENCES managers(id) ON DELETE SET NULL;
-    END IF;
-END $$;
-
--- Staff accounts (branch-based)
+-- Staff accounts
 CREATE TABLE IF NOT EXISTS staff (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     role_id                 UUID NOT NULL REFERENCES staff_roles(id) ON DELETE RESTRICT,
-    branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     full_name               VARCHAR(150) NOT NULL,
     email                   VARCHAR(255),
     phone                   VARCHAR(30),
@@ -321,7 +276,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_phone_active
     ON staff (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_username_active
     ON staff (LOWER(username)) WHERE username IS NOT NULL AND deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_staff_branch ON staff (branch_id);
 CREATE INDEX IF NOT EXISTS idx_staff_role ON staff (role_id);
 
 -- Registered website user accounts
@@ -781,7 +735,6 @@ CREATE TABLE IF NOT EXISTS admin_activity_logs (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     admin_id        UUID REFERENCES admins(id) ON DELETE SET NULL,
     actor_name      VARCHAR(150),
-    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
     module          VARCHAR(80) NOT NULL,
     action          VARCHAR(80) NOT NULL,
     entity_type     VARCHAR(80),
@@ -807,7 +760,6 @@ CREATE TABLE IF NOT EXISTS manager_activity_logs (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     manager_id      UUID REFERENCES managers(id) ON DELETE SET NULL,
     actor_name      VARCHAR(150),
-    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
     module          VARCHAR(80) NOT NULL,
     action          VARCHAR(80) NOT NULL,
     entity_type     VARCHAR(80),
@@ -824,8 +776,6 @@ CREATE TABLE IF NOT EXISTS manager_activity_logs (
 
 CREATE INDEX IF NOT EXISTS idx_manager_activity_logs_manager
     ON manager_activity_logs (manager_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_manager_activity_logs_branch
-    ON manager_activity_logs (branch_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_manager_activity_logs_entity
     ON manager_activity_logs (entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_manager_activity_logs_module_action
@@ -835,7 +785,6 @@ CREATE TABLE IF NOT EXISTS staff_activity_logs (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     staff_id        UUID REFERENCES staff(id) ON DELETE SET NULL,
     actor_name      VARCHAR(150),
-    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
     module          VARCHAR(80) NOT NULL,
     action          VARCHAR(80) NOT NULL,
     entity_type     VARCHAR(80),
@@ -852,8 +801,6 @@ CREATE TABLE IF NOT EXISTS staff_activity_logs (
 
 CREATE INDEX IF NOT EXISTS idx_staff_activity_logs_staff
     ON staff_activity_logs (staff_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_staff_activity_logs_branch
-    ON staff_activity_logs (branch_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_staff_activity_logs_entity
     ON staff_activity_logs (entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_staff_activity_logs_module_action
@@ -1017,7 +964,7 @@ CREATE INDEX IF NOT EXISTS idx_user_login_logs_ip
     ON user_login_logs (ip_address, created_at DESC);
 
 -- =============================================================================
--- 6. CATALOG & MULTI-BRANCH INVENTORY
+-- 6. CATALOG & INVENTORY
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS brands (
@@ -1161,10 +1108,9 @@ CREATE TABLE IF NOT EXISTS product_variant_images (
 CREATE INDEX IF NOT EXISTS idx_variant_images_variant ON product_variant_images (variant_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_variant_images_product ON product_variant_images (product_id);
 
--- Branch-level stock for each product variant
+-- Store-level stock for each product variant
 CREATE TABLE IF NOT EXISTS product_variant_stocks (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
     variant_id              UUID NOT NULL REFERENCES product_variants(id) ON DELETE CASCADE,
     quantity                INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
     reserved_quantity       INTEGER NOT NULL DEFAULT 0 CHECK (reserved_quantity >= 0),
@@ -1177,20 +1123,15 @@ CREATE TABLE IF NOT EXISTS product_variant_stocks (
     last_counted_at         TIMESTAMPTZ,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_branch_variant_stock UNIQUE (branch_id, variant_id),
+    CONSTRAINT uq_variant_stock UNIQUE (variant_id),
     CONSTRAINT chk_reserved_lte_quantity CHECK (reserved_quantity <= quantity)
 );
 
 CREATE INDEX IF NOT EXISTS idx_variant_stocks_variant ON product_variant_stocks (variant_id);
-CREATE INDEX IF NOT EXISTS idx_variant_stocks_branch ON product_variant_stocks (branch_id);
-CREATE INDEX IF NOT EXISTS idx_variant_stocks_low
-    ON product_variant_stocks (branch_id, variant_id)
-    WHERE (quantity - reserved_quantity) <= low_stock_threshold;
 
 -- Immutable audit ledger for every stock change
 CREATE TABLE IF NOT EXISTS stock_movements (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     variant_id          UUID NOT NULL REFERENCES product_variants(id) ON DELETE RESTRICT,
     movement_type       VARCHAR(30) NOT NULL
                             CHECK (movement_type IN (
@@ -1220,8 +1161,6 @@ CREATE TABLE IF NOT EXISTS stock_movements (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_stock_movements_branch_variant
-    ON stock_movements (branch_id, variant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_reference
     ON stock_movements (reference_type, reference_id);
 
@@ -1275,7 +1214,6 @@ CREATE TABLE IF NOT EXISTS purchase_statuses (
 CREATE TABLE IF NOT EXISTS purchases (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     purchase_number         VARCHAR(60) NOT NULL,
-    branch_id               UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     supplier_id             UUID NOT NULL REFERENCES suppliers(id) ON DELETE RESTRICT,
     status_id               UUID NOT NULL REFERENCES purchase_statuses(id) ON DELETE RESTRICT,
     reference_no            VARCHAR(100), -- supplier invoice / challan number
@@ -1314,7 +1252,6 @@ CREATE TABLE IF NOT EXISTS purchases (
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_purchases_number_active
     ON purchases (purchase_number) WHERE deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_purchases_branch ON purchases (branch_id, purchase_date DESC);
 CREATE INDEX IF NOT EXISTS idx_purchases_supplier ON purchases (supplier_id, purchase_date DESC);
 CREATE INDEX IF NOT EXISTS idx_purchases_status ON purchases (status_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_payment_status ON purchases (payment_status);
@@ -1378,7 +1315,6 @@ CREATE TABLE IF NOT EXISTS orders (
     invoice_number              VARCHAR(60),
     channel                     VARCHAR(20) NOT NULL DEFAULT 'online'
                                     CHECK (channel IN ('online', 'pos', 'phone', 'social')),
-    branch_id                   UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     user_id                     UUID REFERENCES users(id) ON DELETE SET NULL,
     customer_id                 UUID REFERENCES customers(id) ON DELETE SET NULL, -- Walk-in / POS customer record
     status_id                   UUID NOT NULL REFERENCES order_statuses(id) ON DELETE RESTRICT,
@@ -1441,7 +1377,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_number_active
     ON orders (order_number) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_invoice_active
     ON orders (invoice_number) WHERE invoice_number IS NOT NULL AND deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_orders_branch ON orders (branch_id, placed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders (user_id, placed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders (customer_id, placed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status_id);
@@ -1487,7 +1422,7 @@ CREATE INDEX IF NOT EXISTS idx_order_status_history_order
     ON order_status_history (order_id, created_at DESC);
 
 -- =============================================================================
--- 9. BALANCES, BRANCH BALANCES & DOMAIN-ISOLATED LEDGERS
+-- 9. BALANCES & DOMAIN-ISOLATED LEDGERS
 --    (Orders | Purchases | Expenses)
 -- =============================================================================
 -- Removed: balance_snapshots (and all its indexes)
@@ -1524,25 +1459,7 @@ CREATE INDEX IF NOT EXISTS idx_balances_type
 CREATE INDEX IF NOT EXISTS idx_balances_currency
     ON balances (currency) WHERE is_active = TRUE;
 
-CREATE TABLE IF NOT EXISTS branch_balances (
-    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-    balance_id          UUID REFERENCES balances(id) ON DELETE SET NULL,
-    currency            VARCHAR(10) NOT NULL DEFAULT 'BDT',
-    opening_balance     NUMERIC(16, 2) NOT NULL DEFAULT 0,
-    current_balance     NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (current_balance >= 0),
-    is_active           BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_branch_balances_branch_currency UNIQUE (branch_id, currency)
-);
 
-CREATE INDEX IF NOT EXISTS idx_branch_balances_branch
-    ON branch_balances (branch_id);
-CREATE INDEX IF NOT EXISTS idx_branch_balances_balance
-    ON branch_balances (balance_id);
-CREATE INDEX IF NOT EXISTS idx_branch_balances_active
-    ON branch_balances (is_active, currency);
 
 -- -----------------------------------------------------------------------------
 -- 9A. ORDERS ONLY — PAYMENTS & TRANSACTIONS
@@ -1552,9 +1469,7 @@ CREATE TABLE IF NOT EXISTS payments (
     id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     payment_number           VARCHAR(60) NOT NULL UNIQUE,
     order_id                 UUID NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
-    branch_id                UUID REFERENCES branches(id) ON DELETE RESTRICT,
     balance_id               UUID REFERENCES balances(id) ON DELETE SET NULL,
-    branch_balance_id        UUID REFERENCES branch_balances(id) ON DELETE SET NULL,
     user_id                  UUID REFERENCES users(id) ON DELETE SET NULL,
     customer_id              UUID REFERENCES customers(id) ON DELETE SET NULL,
     direction                VARCHAR(10) NOT NULL DEFAULT 'inflow'
@@ -1599,9 +1514,7 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_payments_order ON payments (order_id, paid_at DESC);
-CREATE INDEX IF NOT EXISTS idx_payments_branch ON payments (branch_id, paid_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payments_balance ON payments (balance_id);
-CREATE INDEX IF NOT EXISTS idx_payments_branch_balance ON payments (branch_balance_id);
 CREATE INDEX IF NOT EXISTS idx_payments_user ON payments (user_id);
 CREATE INDEX IF NOT EXISTS idx_payments_customer ON payments (customer_id);
 CREATE INDEX IF NOT EXISTS idx_payments_status ON payments (status, paid_at DESC);
@@ -1611,9 +1524,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     transaction_number  VARCHAR(60) NOT NULL UNIQUE,
     order_id            UUID NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
-    branch_id           UUID REFERENCES branches(id) ON DELETE RESTRICT,
-    balance_id          UUID REFERENCES balances(id) ON DELETE RESTRICT,
-    branch_balance_id   UUID REFERENCES branch_balances(id) ON DELETE RESTRICT,
+    balance_id          UUID NOT NULL REFERENCES balances(id) ON DELETE RESTRICT,
     payment_id          UUID REFERENCES payments(id) ON DELETE SET NULL,
     transaction_type    VARCHAR(30) NOT NULL
                             CHECK (transaction_type IN ('order_payment', 'order_refund', 'adjustment')),
@@ -1630,7 +1541,6 @@ CREATE TABLE IF NOT EXISTS transactions (
     created_by_type     VARCHAR(20)
                             CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_transactions_target_balance CHECK (num_nonnulls(balance_id, branch_balance_id) = 1),
     CONSTRAINT chk_transactions_direction_type CHECK (
         (transaction_type = 'order_payment' AND direction = 'credit')
         OR (transaction_type = 'order_refund' AND direction = 'debit')
@@ -1639,9 +1549,7 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_transactions_order ON transactions (order_id, transacted_at DESC);
-CREATE INDEX IF NOT EXISTS idx_transactions_branch ON transactions (branch_id, transacted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transactions_balance ON transactions (balance_id, transacted_at DESC);
-CREATE INDEX IF NOT EXISTS idx_transactions_branch_balance ON transactions (branch_balance_id, transacted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transactions_payment ON transactions (payment_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_type ON transactions (transaction_type, transacted_at DESC);
 
@@ -1653,9 +1561,7 @@ CREATE TABLE IF NOT EXISTS purchase_payments (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     payment_number      VARCHAR(60) NOT NULL UNIQUE,
     purchase_id         UUID NOT NULL REFERENCES purchases(id) ON DELETE RESTRICT,
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     balance_id          UUID REFERENCES balances(id) ON DELETE SET NULL,
-    branch_balance_id   UUID REFERENCES branch_balances(id) ON DELETE SET NULL,
     supplier_id         UUID REFERENCES suppliers(id) ON DELETE SET NULL,
     payment_method      VARCHAR(30) NOT NULL
                             CHECK (payment_method IN (
@@ -1678,9 +1584,7 @@ CREATE TABLE IF NOT EXISTS purchase_payments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_purchase_payments_purchase ON purchase_payments (purchase_id, paid_at DESC);
-CREATE INDEX IF NOT EXISTS idx_purchase_payments_branch ON purchase_payments (branch_id, paid_at DESC);
 CREATE INDEX IF NOT EXISTS idx_purchase_payments_balance ON purchase_payments (balance_id);
-CREATE INDEX IF NOT EXISTS idx_purchase_payments_branch_balance ON purchase_payments (branch_balance_id);
 CREATE INDEX IF NOT EXISTS idx_purchase_payments_supplier ON purchase_payments (supplier_id);
 CREATE INDEX IF NOT EXISTS idx_purchase_payments_status ON purchase_payments (status, paid_at DESC);
 
@@ -1689,9 +1593,7 @@ CREATE TABLE IF NOT EXISTS purchase_transactions (
     transaction_number  VARCHAR(60) NOT NULL UNIQUE,
     purchase_id         UUID NOT NULL REFERENCES purchases(id) ON DELETE RESTRICT,
     purchase_payment_id UUID REFERENCES purchase_payments(id) ON DELETE SET NULL,
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-    balance_id          UUID REFERENCES balances(id) ON DELETE RESTRICT,
-    branch_balance_id   UUID REFERENCES branch_balances(id) ON DELETE RESTRICT,
+    balance_id          UUID NOT NULL REFERENCES balances(id) ON DELETE RESTRICT,
     direction           VARCHAR(10) NOT NULL DEFAULT 'debit'
                             CHECK (direction = 'debit'),
     amount              NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
@@ -1704,15 +1606,12 @@ CREATE TABLE IF NOT EXISTS purchase_transactions (
     created_by          UUID,
     created_by_type     VARCHAR(20)
                             CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_purchase_transactions_target_balance CHECK (num_nonnulls(balance_id, branch_balance_id) = 1)
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_purchase_transactions_purchase ON purchase_transactions (purchase_id, transacted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_purchase_transactions_payment ON purchase_transactions (purchase_payment_id);
-CREATE INDEX IF NOT EXISTS idx_purchase_transactions_branch ON purchase_transactions (branch_id, transacted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_purchase_transactions_balance ON purchase_transactions (balance_id, transacted_at DESC);
-CREATE INDEX IF NOT EXISTS idx_purchase_transactions_branch_balance ON purchase_transactions (branch_balance_id, transacted_at DESC);
 
 -- -----------------------------------------------------------------------------
 -- 9C. EXPENSES — RECORDS, OUTFLOW PAYMENTS & TRANSACTIONS
@@ -1721,7 +1620,6 @@ CREATE INDEX IF NOT EXISTS idx_purchase_transactions_branch_balance ON purchase_
 CREATE TABLE IF NOT EXISTS expenses (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     expense_number      VARCHAR(60) NOT NULL UNIQUE,
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     supplier_id         UUID REFERENCES suppliers(id) ON DELETE SET NULL,
     category            VARCHAR(60) NOT NULL DEFAULT 'general'
                             CHECK (category IN (
@@ -1750,7 +1648,6 @@ CREATE TABLE IF NOT EXISTS expenses (
     deleted_at          TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_expenses_branch_date ON expenses (branch_id, expense_date DESC);
 CREATE INDEX IF NOT EXISTS idx_expenses_supplier ON expenses (supplier_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses (category, expense_date DESC);
 CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses (status, expense_date DESC) WHERE deleted_at IS NULL;
@@ -1759,9 +1656,7 @@ CREATE TABLE IF NOT EXISTS expense_payments (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     payment_number      VARCHAR(60) NOT NULL UNIQUE,
     expense_id          UUID NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     balance_id          UUID REFERENCES balances(id) ON DELETE SET NULL,
-    branch_balance_id   UUID REFERENCES branch_balances(id) ON DELETE SET NULL,
     payment_method      VARCHAR(30) NOT NULL
                             CHECK (payment_method IN (
                                 'cash', 'card', 'bank_transfer', 'mobile_banking',
@@ -1782,9 +1677,7 @@ CREATE TABLE IF NOT EXISTS expense_payments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_expense_payments_expense ON expense_payments (expense_id, paid_at DESC);
-CREATE INDEX IF NOT EXISTS idx_expense_payments_branch ON expense_payments (branch_id, paid_at DESC);
 CREATE INDEX IF NOT EXISTS idx_expense_payments_balance ON expense_payments (balance_id);
-CREATE INDEX IF NOT EXISTS idx_expense_payments_branch_balance ON expense_payments (branch_balance_id);
 CREATE INDEX IF NOT EXISTS idx_expense_payments_status ON expense_payments (status, paid_at DESC);
 
 CREATE TABLE IF NOT EXISTS expense_transactions (
@@ -1792,9 +1685,7 @@ CREATE TABLE IF NOT EXISTS expense_transactions (
     transaction_number  VARCHAR(60) NOT NULL UNIQUE,
     expense_id          UUID NOT NULL REFERENCES expenses(id) ON DELETE RESTRICT,
     expense_payment_id  UUID REFERENCES expense_payments(id) ON DELETE SET NULL,
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-    balance_id          UUID REFERENCES balances(id) ON DELETE RESTRICT,
-    branch_balance_id   UUID REFERENCES branch_balances(id) ON DELETE RESTRICT,
+    balance_id          UUID NOT NULL REFERENCES balances(id) ON DELETE RESTRICT,
     direction           VARCHAR(10) NOT NULL DEFAULT 'debit'
                             CHECK (direction = 'debit'),
     amount              NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
@@ -1807,15 +1698,12 @@ CREATE TABLE IF NOT EXISTS expense_transactions (
     created_by          UUID,
     created_by_type     VARCHAR(20)
                             CHECK (created_by_type IS NULL OR created_by_type IN ('admin', 'manager', 'staff', 'system')),
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_expense_transactions_target_balance CHECK (num_nonnulls(balance_id, branch_balance_id) = 1)
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_expense_transactions_expense ON expense_transactions (expense_id, transacted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_expense_transactions_payment ON expense_transactions (expense_payment_id);
-CREATE INDEX IF NOT EXISTS idx_expense_transactions_branch ON expense_transactions (branch_id, transacted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_expense_transactions_balance ON expense_transactions (balance_id, transacted_at DESC);
-CREATE INDEX IF NOT EXISTS idx_expense_transactions_branch_balance ON expense_transactions (branch_balance_id, transacted_at DESC);
 
 -- =============================================================================
 -- 10. SHAREHOLDERS, SHARES, INVESTMENTS, WITHDRAWALS & PROFITS
@@ -1974,17 +1862,15 @@ CREATE INDEX IF NOT EXISTS idx_investment_transactions_date
 CREATE TABLE IF NOT EXISTS withdrawals (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     withdrawal_number       VARCHAR(60) NOT NULL UNIQUE,
-    branch_id               UUID REFERENCES branches(id) ON DELETE SET NULL,
     shareholder_id          UUID REFERENCES shareholders(id) ON DELETE RESTRICT,
     balance_id              UUID REFERENCES balances(id) ON DELETE SET NULL,
-    branch_balance_id       UUID REFERENCES branch_balances(id) ON DELETE SET NULL,
     requested_by            UUID,
     requested_by_type       VARCHAR(20)
                                 CHECK (requested_by_type IS NULL OR requested_by_type IN ('admin', 'manager', 'staff', 'user', 'system')),
     withdrawal_type         VARCHAR(30) NOT NULL DEFAULT 'profit_share'
                                 CHECK (withdrawal_type IN (
                                     'profit_share', 'dividend', 'owner_draw',
-                                    'capital_return', 'branch_cash_out', 'refund', 'other'
+                                    'capital_return', 'refund', 'other'
                                 )),
     amount                  NUMERIC(16, 2) NOT NULL CHECK (amount > 0),
     currency                VARCHAR(10) NOT NULL DEFAULT 'BDT',
@@ -2006,15 +1892,12 @@ CREATE TABLE IF NOT EXISTS withdrawals (
 );
 
 CREATE INDEX IF NOT EXISTS idx_withdrawals_shareholder ON withdrawals (shareholder_id, requested_at DESC);
-CREATE INDEX IF NOT EXISTS idx_withdrawals_branch ON withdrawals (branch_id, requested_at DESC);
 CREATE INDEX IF NOT EXISTS idx_withdrawals_balance ON withdrawals (balance_id);
-CREATE INDEX IF NOT EXISTS idx_withdrawals_branch_balance ON withdrawals (branch_balance_id);
 CREATE INDEX IF NOT EXISTS idx_withdrawals_status ON withdrawals (status, requested_at DESC);
 
 CREATE TABLE IF NOT EXISTS profits (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     profit_code             VARCHAR(60) NOT NULL UNIQUE,
-    branch_id               UUID REFERENCES branches(id) ON DELETE SET NULL,
     order_id                UUID REFERENCES orders(id) ON DELETE SET NULL,
     period_type             VARCHAR(20) NOT NULL DEFAULT 'monthly'
                                 CHECK (period_type IN ('order', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'custom')),
@@ -2049,7 +1932,6 @@ CREATE TABLE IF NOT EXISTS profits (
     )
 );
 
-CREATE INDEX IF NOT EXISTS idx_profits_branch_period ON profits (branch_id, period_start DESC, period_end DESC);
 CREATE INDEX IF NOT EXISTS idx_profits_order ON profits (order_id);
 CREATE INDEX IF NOT EXISTS idx_profits_distribution_status ON profits (distribution_status);
 
@@ -2161,7 +2043,7 @@ CREATE TABLE IF NOT EXISTS staff_module_permissions (
 
 -- =============================================================================
 
--- 12. AUTH TOKENS & MULTI-BRANCH ACCESS GUARDS
+-- 12. AUTH TOKENS & ACCESS GUARDS
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS auth_tokens (
@@ -2210,7 +2092,6 @@ CREATE TABLE IF NOT EXISTS payrolls (
     payroll_number      VARCHAR(60) NOT NULL UNIQUE,
     account_type        VARCHAR(20) NOT NULL CHECK (account_type IN ('manager', 'staff')),
     account_id          UUID NOT NULL,
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     designation_id      UUID REFERENCES designations(id) ON DELETE SET NULL,
     pay_month           SMALLINT NOT NULL CHECK (pay_month BETWEEN 1 AND 12),
     pay_year            SMALLINT NOT NULL CHECK (pay_year >= 2000),
@@ -2233,7 +2114,6 @@ CREATE TABLE IF NOT EXISTS payrolls (
     expense_id          UUID REFERENCES expenses(id) ON DELETE SET NULL,
     expense_payment_id  UUID REFERENCES expense_payments(id) ON DELETE SET NULL,
     balance_id          UUID REFERENCES balances(id) ON DELETE SET NULL,
-    branch_balance_id   UUID REFERENCES branch_balances(id) ON DELETE SET NULL,
     paid_at             TIMESTAMPTZ,
     notes               TEXT,
     created_by          UUID,
@@ -2244,13 +2124,11 @@ CREATE TABLE IF NOT EXISTS payrolls (
     UNIQUE (account_type, account_id, pay_year, pay_month)
 );
 
-CREATE INDEX IF NOT EXISTS idx_payrolls_branch_period ON payrolls (branch_id, pay_year DESC, pay_month DESC);
 CREATE INDEX IF NOT EXISTS idx_payrolls_status ON payrolls (payment_status);
 
 CREATE TABLE IF NOT EXISTS applications (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     application_number  VARCHAR(60) NOT NULL UNIQUE,
-    branch_id           UUID REFERENCES branches(id) ON DELETE SET NULL,
     applicant_type      VARCHAR(20) NOT NULL
                             CHECK (applicant_type IN ('manager', 'staff', 'external', 'user')),
     applicant_id        UUID,
@@ -2277,14 +2155,13 @@ CREATE TABLE IF NOT EXISTS applications (
 CREATE INDEX IF NOT EXISTS idx_applications_status ON applications (status, created_at DESC);
 
 -- =============================================================================
--- 14. RETURNS & INTER-BRANCH STOCK TRANSFERS
+-- 14. RETURNS
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS order_returns (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     return_number       VARCHAR(60) NOT NULL UNIQUE,
     order_id            UUID NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     user_id             UUID REFERENCES users(id) ON DELETE SET NULL,
     customer_id         UUID REFERENCES customers(id) ON DELETE SET NULL,
     request_type        VARCHAR(20) NOT NULL DEFAULT 'return'
@@ -2331,7 +2208,6 @@ CREATE TABLE IF NOT EXISTS purchase_returns (
     return_number       VARCHAR(60) NOT NULL UNIQUE,
     purchase_id         UUID NOT NULL REFERENCES purchases(id) ON DELETE RESTRICT,
     supplier_id         UUID NOT NULL REFERENCES suppliers(id) ON DELETE RESTRICT,
-    branch_id           UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
     return_date         DATE NOT NULL DEFAULT CURRENT_DATE,
     status              VARCHAR(25) NOT NULL DEFAULT 'pending'
                             CHECK (status IN ('draft', 'pending', 'approved', 'sent', 'credited', 'refunded', 'rejected', 'cancelled')),
@@ -2367,37 +2243,7 @@ CREATE TABLE IF NOT EXISTS purchase_return_items (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS stock_transfers (
-    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    transfer_number     VARCHAR(60) NOT NULL UNIQUE,
-    from_branch_id      UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-    to_branch_id        UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-    status              VARCHAR(25) NOT NULL DEFAULT 'pending'
-                            CHECK (status IN ('draft', 'pending', 'approved', 'in_transit', 'received', 'cancelled')),
-    requested_by        UUID,
-    requested_by_type   VARCHAR(20)
-                            CHECK (requested_by_type IS NULL OR requested_by_type IN ('admin', 'manager', 'staff', 'system')),
-    approved_by         UUID,
-    approved_by_type    VARCHAR(20)
-                            CHECK (approved_by_type IS NULL OR approved_by_type IN ('admin', 'manager', 'system')),
-    shipped_at          TIMESTAMPTZ,
-    received_at         TIMESTAMPTZ,
-    notes               TEXT,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_stock_transfer_diff_branches CHECK (from_branch_id <> to_branch_id)
-);
 
-CREATE TABLE IF NOT EXISTS stock_transfer_items (
-    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    transfer_id         UUID NOT NULL REFERENCES stock_transfers(id) ON DELETE CASCADE,
-    variant_id          UUID NOT NULL REFERENCES product_variants(id) ON DELETE RESTRICT,
-    quantity_sent       INTEGER NOT NULL CHECK (quantity_sent > 0),
-    quantity_received   INTEGER NOT NULL DEFAULT 0 CHECK (quantity_received >= 0),
-    unit_cost           NUMERIC(14, 2) CHECK (unit_cost IS NULL OR unit_cost >= 0),
-    note                TEXT,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
 
 -- =============================================================================
 -- 15. MARKETING & STOREFRONT (VOUCHERS, WISHLISTS, REVIEWS, CMS, PARTNERS)
@@ -2418,7 +2264,6 @@ CREATE TABLE IF NOT EXISTS vouchers (
     used_count              INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
     channel                 VARCHAR(20) NOT NULL DEFAULT 'all'
                                 CHECK (channel IN ('all', 'online', 'pos')),
-    branch_id               UUID REFERENCES branches(id) ON DELETE SET NULL,
     is_first_order_only     BOOLEAN NOT NULL DEFAULT FALSE,
     is_public               BOOLEAN NOT NULL DEFAULT TRUE,
     starts_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -2564,7 +2409,6 @@ CREATE TABLE IF NOT EXISTS cms_pages (
 CREATE TABLE IF NOT EXISTS contacts (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     request_code        VARCHAR(60) NOT NULL UNIQUE,
-    branch_id           UUID REFERENCES branches(id) ON DELETE SET NULL,
     contact_type        VARCHAR(25) NOT NULL DEFAULT 'general'
                             CHECK (contact_type IN ('general', 'request', 'report', 'complaint', 'feedback', 'wholesale')),
     full_name           VARCHAR(150) NOT NULL,
@@ -2590,7 +2434,6 @@ CREATE INDEX IF NOT EXISTS idx_contacts_type_status ON contacts (contact_type, s
 CREATE TABLE IF NOT EXISTS tickets (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     ticket_number       VARCHAR(60) NOT NULL UNIQUE,
-    branch_id           UUID REFERENCES branches(id) ON DELETE SET NULL,
     user_id             UUID REFERENCES users(id) ON DELETE SET NULL,
     customer_id         UUID REFERENCES customers(id) ON DELETE SET NULL,
     order_id            UUID REFERENCES orders(id) ON DELETE SET NULL,
@@ -2635,7 +2478,6 @@ CREATE INDEX IF NOT EXISTS idx_ticket_messages_ticket ON ticket_messages (ticket
 
 CREATE TABLE IF NOT EXISTS live_chats (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id           UUID REFERENCES branches(id) ON DELETE SET NULL,
     user_id             UUID REFERENCES users(id) ON DELETE SET NULL,
     customer_id         UUID REFERENCES customers(id) ON DELETE SET NULL,
     guest_name          VARCHAR(150),
@@ -2670,7 +2512,6 @@ CREATE TABLE IF NOT EXISTS live_chat_messages (
 
 CREATE TABLE IF NOT EXISTS meta_chats (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id               UUID REFERENCES branches(id) ON DELETE SET NULL,
     platform                VARCHAR(20) NOT NULL CHECK (platform IN ('facebook', 'instagram', 'whatsapp')),
     external_thread_id      VARCHAR(180) NOT NULL,
     external_user_id        VARCHAR(180),
@@ -2707,7 +2548,6 @@ CREATE TABLE IF NOT EXISTS meta_chat_messages (
 
 CREATE TABLE IF NOT EXISTS mails (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
     direction       VARCHAR(15) NOT NULL DEFAULT 'outbound'
                         CHECK (direction IN ('inbound', 'outbound', 'internal')),
     from_email      VARCHAR(255) NOT NULL,
@@ -2730,7 +2570,6 @@ CREATE TABLE IF NOT EXISTS mails (
 
 CREATE TABLE IF NOT EXISTS sms_logs (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
     recipient_phone VARCHAR(30) NOT NULL,
     message         TEXT NOT NULL,
     purpose         VARCHAR(40) NOT NULL DEFAULT 'notification',
@@ -2749,7 +2588,6 @@ CREATE TABLE IF NOT EXISTS sms_logs (
 CREATE TABLE IF NOT EXISTS issues (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     issue_number        VARCHAR(60) NOT NULL UNIQUE,
-    branch_id           UUID REFERENCES branches(id) ON DELETE SET NULL,
     source_panel        VARCHAR(20) NOT NULL CHECK (source_panel IN ('manager', 'staff')),
     reported_by         UUID NOT NULL,
     reported_by_type    VARCHAR(20) NOT NULL CHECK (reported_by_type IN ('admin', 'manager', 'staff')),
@@ -2800,7 +2638,6 @@ CREATE TABLE IF NOT EXISTS internal_notices (
     content             TEXT NOT NULL,
     target_audience     VARCHAR(25) NOT NULL DEFAULT 'all'
                             CHECK (target_audience IN ('all', 'admin', 'manager', 'staff', 'managers_and_staff')),
-    target_branch_id    UUID REFERENCES branches(id) ON DELETE SET NULL,
     priority            VARCHAR(20) NOT NULL DEFAULT 'normal'
                             CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
     is_pinned           BOOLEAN NOT NULL DEFAULT FALSE,
@@ -2815,7 +2652,6 @@ CREATE TABLE IF NOT EXISTS internal_notices (
 
 CREATE TABLE IF NOT EXISTS alerts (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
     alert_type      VARCHAR(40) NOT NULL
                         CHECK (alert_type IN ('low_stock', 'out_of_stock', 'security', 'failed_login', 'payment_issue', 'order_issue', 'system')),
     severity        VARCHAR(20) NOT NULL DEFAULT 'info'
@@ -2833,14 +2669,13 @@ CREATE TABLE IF NOT EXISTS alerts (
 
 CREATE TABLE IF NOT EXISTS notes (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id       UUID REFERENCES branches(id) ON DELETE SET NULL,
     owner_id        UUID NOT NULL,
     owner_type      VARCHAR(20) NOT NULL CHECK (owner_type IN ('admin', 'manager', 'staff')),
     title           VARCHAR(200) NOT NULL,
     content         TEXT NOT NULL,
     color           VARCHAR(20) DEFAULT '#fef08a',
     visibility      VARCHAR(20) NOT NULL DEFAULT 'private'
-                        CHECK (visibility IN ('private', 'branch', 'team')),
+                        CHECK (visibility IN ('private', 'team')),
     is_pinned       BOOLEAN NOT NULL DEFAULT FALSE,
     reminder_at     TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -2857,7 +2692,6 @@ CREATE TABLE IF NOT EXISTS devices (
     owner_id            UUID,
     owner_type          VARCHAR(20)
                             CHECK (owner_type IS NULL OR owner_type IN ('admin', 'manager', 'staff', 'user', 'guest')),
-    branch_id           UUID REFERENCES branches(id) ON DELETE SET NULL,
     device_fingerprint  TEXT NOT NULL,
     device_name         VARCHAR(150),
     device_type         VARCHAR(40),
@@ -2891,7 +2725,6 @@ CREATE TABLE IF NOT EXISTS spam_devices (
 
 CREATE TABLE IF NOT EXISTS settings (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch_id       UUID REFERENCES branches(id) ON DELETE CASCADE,
     setting_group   VARCHAR(60) NOT NULL DEFAULT 'general',
     setting_key     VARCHAR(120) NOT NULL,
     setting_value   JSONB NOT NULL DEFAULT '{}'::JSONB,
@@ -2902,8 +2735,6 @@ CREATE TABLE IF NOT EXISTS settings (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_settings_key_global ON settings (setting_key) WHERE branch_id IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_settings_key_branch ON settings (branch_id, setting_key) WHERE branch_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS backups (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),

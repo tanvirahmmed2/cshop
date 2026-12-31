@@ -8,7 +8,6 @@ function makeCode(prefix) {
 }
 
 const createSchema = z.object({
-  branch_id: z.string().uuid().nullable().optional().or(z.literal('')),
   period_type: z.enum(['order', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'custom']).default('monthly'),
   period_start: z.string().trim().optional().or(z.literal('')),
   period_end: z.string().trim().optional().or(z.literal('')),
@@ -48,7 +47,7 @@ export async function GET(request) {
     if (search) {
       params.push(`%${search}%`);
       const i = params.length;
-      clauses.push(`(p.profit_code ILIKE $${i} OR COALESCE(b.name, '') ILIKE $${i} OR COALESCE(p.notes, '') ILIKE $${i})`);
+      clauses.push(`(p.profit_code ILIKE $${i} OR COALESCE(p.notes, '') ILIKE $${i})`);
     }
     if (status) {
       params.push(status);
@@ -60,22 +59,20 @@ export async function GET(request) {
     }
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 
-    const [rowsRes, branchesRes, holdersRes, summaryRes] = await Promise.all([
+    const [rowsRes, holdersRes, summaryRes] = await Promise.all([
       query(
-        `SELECT p.id, p.profit_code, p.branch_id, b.name AS branch_name, p.order_id,
+        `SELECT p.id, p.profit_code, p.order_id,
                 p.period_type, p.period_start, p.period_end,
                 p.total_revenue, p.total_cost_of_goods, p.gross_profit,
                 p.total_expenses, p.other_income, p.tax_amount, p.net_profit,
                 p.currency, p.distribution_status, p.distributed_amount, p.retained_amount,
                 p.notes, p.created_at
          FROM profits p
-         LEFT JOIN branches b ON b.id = p.branch_id
          ${whereSql}
          ORDER BY p.period_start DESC NULLS LAST, p.created_at DESC
          LIMIT 200`,
         params
       ),
-      query(`SELECT id, code, name FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY name ASC`),
       query(
         `WITH sh_pct AS (
            SELECT shareholder_id, COALESCE(SUM(percentage), 0)::numeric(7,4) AS ownership_percentage
@@ -102,7 +99,6 @@ export async function GET(request) {
       ok: true,
       data: rowsRes.rows,
       meta: {
-        branches: branchesRes.rows,
         shareholders: holdersRes.rows,
         summary: summaryRes.rows[0],
       },
@@ -131,14 +127,13 @@ export async function POST(request) {
 
     const res = await query(
       `INSERT INTO profits
-         (profit_code, branch_id, period_type, period_start, period_end,
+         (profit_code, period_type, period_start, period_end,
           total_revenue, total_cost_of_goods, total_expenses, other_income, tax_amount,
           currency, retained_amount, notes, calculated_by, calculated_by_type, approved_by, approved_by_type, approved_at)
-       VALUES ($1,$2,$3,$4::date,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,'admin',$14,'admin',NOW())
+       VALUES ($1,$2,$3::date,$4::date,$5,$6,$7,$8,$9,$10,$11,$12,$13,'admin',$13,'admin',NOW())
        RETURNING *`,
       [
         makeCode('PRF'),
-        d.branch_id || null,
         d.period_type,
         d.period_start || null,
         d.period_end || null,
@@ -153,7 +148,7 @@ export async function POST(request) {
         auth.admin.id,
       ]
     );
-    await logAdminActivity({ account: auth.admin, branchId: d.branch_id || null, module: 'profits', action: 'create', entityType: 'profits', entityId: res.rows[0].id, request });
+    await logAdminActivity({ account: auth.admin, module: 'profits', action: 'create', entityType: 'profits', entityId: res.rows[0].id, request });
     return NextResponse.json({ ok: true, message: 'Profit entry recorded.', data: res.rows[0] }, { status: 201 });
   } catch (err) {
     if (err?.code === '23514') return NextResponse.json({ ok: false, error: 'Period end date must be on or after start date.' }, { status: 422 });

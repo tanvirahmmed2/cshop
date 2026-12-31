@@ -7,7 +7,6 @@ const patchSchema = z.object({
   title: z.string().trim().min(2).max(200).optional(),
   content: z.string().trim().min(2).max(20000).optional(),
   target_audience: z.enum(['all', 'admin', 'manager', 'staff', 'managers_and_staff']).optional(),
-  target_branch_id: z.string().uuid().nullable().optional(),
   priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(),
   is_pinned: z.boolean().optional(),
   expires_at: z.string().nullable().optional(),
@@ -19,9 +18,9 @@ export async function GET(_request, { params }) {
     if (!auth.ok) return auth.response;
     const { id } = await params;
     const res = await query(
-      `SELECT n.id, n.title, n.content, n.target_audience, n.target_branch_id, b.name AS target_branch_name,
+      `SELECT n.id, n.title, n.content, n.target_audience,
               n.priority, n.is_pinned, n.expires_at, n.created_at, n.updated_at
-       FROM internal_notices n LEFT JOIN branches b ON b.id = n.target_branch_id
+       FROM internal_notices n
        WHERE n.id = $1 AND n.deleted_at IS NULL LIMIT 1`,
       [id]
     );
@@ -51,7 +50,7 @@ export async function PATCH(request, { params }) {
     vals.push(id);
     const res = await query(
       `UPDATE internal_notices SET ${sets.join(', ')} WHERE id = $${vals.length} AND deleted_at IS NULL
-       RETURNING id, title, content, target_audience, target_branch_id, priority, is_pinned, expires_at, updated_at`,
+       RETURNING id, title, content, target_audience, priority, is_pinned, expires_at, updated_at`,
       vals
     );
     if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Internal notice not found.' }, { status: 404 });

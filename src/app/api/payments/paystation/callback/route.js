@@ -21,7 +21,6 @@ export async function GET(request) {
     const isSuccess = verification.verified || ['successful', 'success'].includes(statusParam) && verification.verified;
 
     let changedVariants = [];
-    let branchId = null;
     let userId = null;
     let orderNumber = '';
     let notifyPhone = null;
@@ -39,7 +38,6 @@ export async function GET(request) {
       const order = oRes.rows[0];
       if (!order) return;
 
-      branchId = order.branch_id;
       userId = order.user_id;
       orderNumber = order.order_number;
 
@@ -101,7 +99,7 @@ export async function GET(request) {
     });
 
     if (changedVariants.length > 0) {
-      await syncStockAndPurgeCarts(changedVariants, branchId, 'paystation:callback');
+      await syncStockAndPurgeCarts(changedVariants, 'paystation:callback');
     }
 
     if (isSuccess && notifyPhone && !/^0+$/.test(notifyPhone) && notifyPhone.length >= 10) {

@@ -4,14 +4,12 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 
 export const StaffContext = createContext(null);
 
-// Keep `Context` alias consistent with home/admin/manager convention
 export const Context = StaffContext;
 
 export function StaffContextProvider({ children }) {
   const [theme, setTheme] = useState('light');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [staff, setStaff] = useState(null);
-  const [activeBranch, setActiveBranch] = useState(null);
   const [permissions, setPermissions] = useState([]);
 
   const hasPermission = useCallback(
@@ -27,13 +25,11 @@ export function StaffContextProvider({ children }) {
       setSidebarOpen,
       staff,
       setStaff,
-      activeBranch,
-      setActiveBranch,
       permissions,
       setPermissions,
       hasPermission,
     }),
-    [theme, sidebarOpen, staff, activeBranch, permissions, hasPermission]
+    [theme, sidebarOpen, staff, permissions, hasPermission]
   );
 
   return <StaffContext.Provider value={value}>{children}</StaffContext.Provider>;

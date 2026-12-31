@@ -83,7 +83,6 @@ export async function POST(request) {
         email: account.email,
         phone: account.phone,
         panel: 'admin',
-        branch_id: account.branch_id || null,
         permissions,
         session_expires_at: expiresAt,
       },

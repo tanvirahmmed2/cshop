@@ -11,8 +11,6 @@ const EMPTY_FORM = {
   status_code: 'received',
   reference_no: '',
   paid_amount: '0',
-  account_target: 'branch',
-  branch_balance_id: '',
   balance_id: '',
   payment_method: 'cash',
 };
@@ -23,7 +21,6 @@ export default function StaffPurchasesPage() {
   const [rows, setRows] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [variants, setVariants] = useState([]);
-  const [branchBalances, setBranchBalances] = useState([]);
   const [balances, setBalances] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -41,7 +38,6 @@ export default function StaffPurchasesPage() {
         setRows(Array.isArray(j.data) ? j.data : []);
         setSuppliers(Array.isArray(j.meta?.suppliers) ? j.meta.suppliers : []);
         setVariants(Array.isArray(j.meta?.variants) ? j.meta.variants : []);
-        setBranchBalances(Array.isArray(j.meta?.branch_balances) ? j.meta.branch_balances : []);
         setBalances(Array.isArray(j.meta?.balances) ? j.meta.balances : []);
       } else {
         toast.error(j.error || 'Could not load purchases.');
@@ -100,9 +96,9 @@ export default function StaffPurchasesPage() {
   }
 
   const grandTotal = items.reduce((s, it) => s + Number(it.ordered_quantity || 0) * Number(it.unit_cost || 0), 0);
-  const selectedBalance = form.account_target === 'central'
-    ? (form.balance_id ? balances.find((b) => b.id === form.balance_id) : balances.find((b) => b.is_default) || balances[0])
-    : (form.branch_balance_id ? branchBalances.find((bb) => bb.id === form.branch_balance_id) : branchBalances[0]);
+  const selectedBalance = form.balance_id
+    ? balances.find((b) => b.id === form.balance_id)
+    : balances.find((b) => b.is_default) || balances[0];
   const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
   const paidNum = Math.min(Number(form.paid_amount || 0), grandTotal > 0 ? grandTotal : Number(form.paid_amount || 0));
   const insufficientBalance = paidNum > 0 && paidNum > availableBalance;
@@ -125,8 +121,7 @@ export default function StaffPurchasesPage() {
         body: JSON.stringify({
           ...form,
           paid_amount: Number(form.paid_amount || 0),
-          branch_balance_id: form.account_target === 'branch' ? (form.branch_balance_id || null) : null,
-          balance_id: form.account_target === 'central' ? (form.balance_id || null) : null,
+          balance_id: form.balance_id || null,
           items: items.map((i) => ({
             variant_id: i.variant_id,
             ordered_quantity: Number(i.ordered_quantity),
@@ -160,7 +155,7 @@ export default function StaffPurchasesPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Purchases</h1>
-          <p className="panel-subtitle">Create branch purchase orders guarded by available account balance.</p>
+          <p className="panel-subtitle">Create purchase orders guarded by available account balance.</p>
         </div>
         <button type="button" onClick={formOpen ? closeForm : () => setFormOpen(true)} className="magic-btn-primary cursor-pointer">
           {formOpen ? 'Close' : '+ Create Purchase'}
@@ -170,7 +165,7 @@ export default function StaffPurchasesPage() {
       {formOpen ? (
         <form onSubmit={onSubmit} className="panel-card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
-            <h2 className="text-sm font-medium">New branch purchase</h2>
+            <h2 className="text-sm font-medium">New purchase</h2>
             <span className="text-xs text-[var(--fg-muted)]">Available balance: <span className="font-medium text-[var(--fg)]">{fmtMoney(availableBalance)}</span></span>
           </div>
 
@@ -195,29 +190,12 @@ export default function StaffPurchasesPage() {
               <input value={form.reference_no} onChange={(e) => setForm({ ...form, reference_no: e.target.value })} placeholder="Invoice ref" className="input-style" />
             </div>
             <div>
-              <label className="panel-label">Pay from</label>
-              <select value={form.account_target} onChange={(e) => setForm({ ...form, account_target: e.target.value, branch_balance_id: '', balance_id: '' })} className="input-style">
-                <option value="branch">Branch balance</option>
-                <option value="central">Central account</option>
+              <label className="panel-label">Account</label>
+              <select value={form.balance_id} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
+                <option value="">Default account</option>
+                {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
               </select>
             </div>
-            {form.account_target === 'branch' ? (
-              <div>
-                <label className="panel-label">Branch account</label>
-                <select value={form.branch_balance_id} onChange={(e) => setForm({ ...form, branch_balance_id: e.target.value })} className="input-style">
-                  <option value="">Default branch balance</option>
-                  {branchBalances.map((bb) => <option key={bb.id} value={bb.id}>{bb.branch_name} · {bb.currency} ({fmtMoney(bb.current_balance)})</option>)}
-                </select>
-              </div>
-            ) : (
-              <div>
-                <label className="panel-label">Central account</label>
-                <select value={form.balance_id} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
-                  <option value="">Default central account</option>
-                  {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
-                </select>
-              </div>
-            )}
             <div>
               <label className="panel-label">Paid amount (৳)</label>
               <input type="number" step="0.01" min="0" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} className="input-style" />

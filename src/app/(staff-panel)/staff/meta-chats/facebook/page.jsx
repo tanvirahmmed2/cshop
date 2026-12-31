@@ -113,7 +113,7 @@ export default function StaffFacebookChatsPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Facebook Chats</h1>
-          <p className="panel-subtitle">Branch Messenger conversations.</p>
+          <p className="panel-subtitle">Messenger conversations.</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="panel-badge">{configured ? 'Token connected' : 'Token missing'}</span>

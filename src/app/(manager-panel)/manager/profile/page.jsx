@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 export default function ManagerProfilePage() {
-  const [form, setForm] = useState({ full_name: '', email: '', phone: '', branch_name: '', role_name: '' });
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', role_name: '' });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     fetch('/api/manager/profile').then((r) => r.json()).then((j) => {
-      if (j?.ok && j.data) setForm({ full_name: j.data.full_name || '', email: j.data.email || '', phone: j.data.phone || '', branch_name: j.data.branch_name || '', role_name: j.data.role_name || '' });
+      if (j?.ok && j.data) setForm({ full_name: j.data.full_name || '', email: j.data.email || '', phone: j.data.phone || '', role_name: j.data.role_name || '' });
     });
   }, []);
 
@@ -26,7 +26,7 @@ export default function ManagerProfilePage() {
   return (
     <div className="space-y-5 w-full">
       <div className="flex flex-wrap justify-between items-center gap-3">
-        <div><h1 className="panel-title">My Profile</h1><p className="text-sm text-[var(--fg-muted)]">Branch: {form.branch_name || '—'} · Role: {form.role_name || 'Manager'}</p></div>
+        <div><h1 className="panel-title">My Profile</h1><p className="text-sm text-[var(--fg-muted)]">Role: {form.role_name || 'Manager'}</p></div>
         <div className="flex gap-2">
           <Link href="/manager/profile/salary" className="magic-btn-secondary">My Salary</Link>
           <Link href="/manager/profile/security" className="magic-btn-secondary">Security</Link>

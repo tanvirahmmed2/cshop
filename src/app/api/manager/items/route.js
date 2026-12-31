@@ -46,9 +46,6 @@ export async function GET(request) {
   try {
     const auth = await requireManagerPermission('products.view');
     if (!auth.ok) return auth.response;
-    const branchId = auth.manager.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
-
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || searchParams.get('q') || '').trim();
     const page = Math.max(1, Math.floor(Number(searchParams.get('page') || 1)) || 1);
@@ -63,7 +60,6 @@ export async function GET(request) {
       clauses.push(`(p.name ILIKE $${i} OR p.slug ILIKE $${i} OR EXISTS (SELECT 1 FROM product_variants pv2 WHERE pv2.product_id = p.id AND COALESCE(pv2.barcode,'') ILIKE $${i}))`);
     }
     const whereSql = clauses.join(' AND ');
-    const branchIdx = params.length + 1;
 
     const [countRes, rowsRes, brandsRes, catsRes, unitsRes] = await Promise.all([
       query(`SELECT COUNT(*)::int AS total FROM products p WHERE ${whereSql}`, params),
@@ -76,7 +72,7 @@ export async function GET(request) {
                 (SELECT MIN(GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0))
                  FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS min_final_price,
                 (SELECT COUNT(*)::int FROM product_variants pv WHERE pv.product_id = p.id AND pv.deleted_at IS NULL AND pv.discount > 0) AS discounted_variant_count,
-                (SELECT COALESCE(SUM(s.quantity - s.reserved_quantity),0)::int FROM product_variant_stocks s INNER JOIN product_variants pv ON pv.id = s.variant_id WHERE pv.product_id = p.id AND pv.deleted_at IS NULL AND s.branch_id = $${branchIdx}) AS branch_stock,
+                (SELECT COALESCE(SUM(s.quantity - s.reserved_quantity),0)::int FROM product_variant_stocks s INNER JOIN product_variants pv ON pv.id = s.variant_id WHERE pv.product_id = p.id AND pv.deleted_at IS NULL) AS total_stock,
                 (SELECT img.image_url FROM product_variant_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1) AS image_url
          FROM products p
          LEFT JOIN brands b ON b.id = p.brand_id
@@ -84,8 +80,8 @@ export async function GET(request) {
          LEFT JOIN product_units u ON u.id = p.unit_id
          WHERE ${whereSql}
          ORDER BY p.created_at DESC
-         LIMIT $${branchIdx + 1} OFFSET $${branchIdx + 2}`,
-        [...params, branchId, limit, offset]
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
       ),
       query(`SELECT id, name FROM brands WHERE deleted_at IS NULL ORDER BY name ASC`),
       query(`SELECT id, name FROM categories WHERE deleted_at IS NULL ORDER BY name ASC`),
@@ -141,7 +137,7 @@ export async function POST(request) {
       return { ...product, variants };
     });
 
-    await logManagerActivity({ account: auth.manager, branchId: auth.manager.branch_id, module: 'items', action: 'create', entityType: 'products', entityId: created.id, description: `Created product ${created.name}`, request });
+    await logManagerActivity({ account: auth.manager, module: 'items', action: 'create', entityType: 'products', entityId: created.id, description: `Created product ${created.name}`, request });
     return NextResponse.json({ ok: true, message: 'Product and variants saved.', data: created }, { status: 201 });
   } catch (err) {
     if (err?.code === '23505') return NextResponse.json({ ok: false, error: 'Duplicate barcode or product slug.' }, { status: 409 });
@@ -159,7 +155,7 @@ export async function DELETE(request) {
     if (!id) return NextResponse.json({ ok: false, error: 'Product id required.' }, { status: 400 });
     const res = await query(`UPDATE products SET deleted_at = NOW(), status = 'archived' WHERE id = $1 AND deleted_at IS NULL RETURNING id, name`, [id]);
     if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Product not found.' }, { status: 404 });
-    await logManagerActivity({ account: auth.manager, branchId: auth.manager.branch_id, module: 'items', action: 'delete', entityType: 'products', entityId: id, request });
+    await logManagerActivity({ account: auth.manager, module: 'items', action: 'delete', entityType: 'products', entityId: id, request });
     return NextResponse.json({ ok: true, data: { deleted: true } });
   } catch {
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });

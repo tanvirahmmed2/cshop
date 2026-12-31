@@ -16,15 +16,15 @@ export async function GET(request) {
     const offset = (page - 1) * limit;
 
     const baseUnion = `
-      SELECT id, 'admin' AS actor_panel, admin_id AS actor_id, actor_name, branch_id,
+      SELECT id, 'admin' AS actor_panel, admin_id AS actor_id, actor_name,
              module, action, entity_type, entity_id, description, ip_address::text AS ip_address, created_at
       FROM admin_activity_logs
       UNION ALL
-      SELECT id, 'manager' AS actor_panel, manager_id AS actor_id, actor_name, branch_id,
+      SELECT id, 'manager' AS actor_panel, manager_id AS actor_id, actor_name,
              module, action, entity_type, entity_id, description, ip_address::text AS ip_address, created_at
       FROM manager_activity_logs
       UNION ALL
-      SELECT id, 'staff' AS actor_panel, staff_id AS actor_id, actor_name, branch_id,
+      SELECT id, 'staff' AS actor_panel, staff_id AS actor_id, actor_name,
              module, action, entity_type, entity_id, description, ip_address::text AS ip_address, created_at
       FROM staff_activity_logs
     `;
@@ -51,10 +51,9 @@ export async function GET(request) {
 
     const dataParams = [...params, limit, offset];
     const rowsRes = await query(
-      `SELECT l.id, l.actor_panel, l.actor_id, l.actor_name, l.branch_id, b.name AS branch_name,
+      `SELECT l.id, l.actor_panel, l.actor_id, l.actor_name,
               l.module, l.action, l.entity_type, l.entity_id, l.description, l.ip_address, l.created_at
        FROM (${baseUnion}) l
-       LEFT JOIN branches b ON b.id = l.branch_id
        ${whereSql}
        ORDER BY l.created_at DESC
        LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,

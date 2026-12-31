@@ -6,8 +6,6 @@ export async function GET(request) {
   try {
     const auth = await requireManagerPermission('orders.view');
     if (!auth.ok) return auth.response;
-    const branchId = auth.manager.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || '').trim();
@@ -15,8 +13,8 @@ export async function GET(request) {
     const limit = Math.min(100, Math.max(1, Math.floor(Number(searchParams.get('limit') || 20)) || 20));
     const offset = (page - 1) * limit;
 
-    const clauses = ["o.deleted_at IS NULL", "o.branch_id = $1", "os.code IN ('returned','refunded')"];
-    const params = [branchId];
+    const clauses = ["o.deleted_at IS NULL", "os.code IN ('returned','refunded')"];
+    const params = [];
     if (search) {
       params.push(`%${search}%`);
       const i = params.length;

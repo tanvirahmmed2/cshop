@@ -50,7 +50,7 @@ export default function AdminIssuesPage() {
               <div>
                 <span className="font-mono text-xs text-[var(--fg-subtle)]">{i.issue_number} · {i.source_panel}</span>
                 <h3 className="font-medium">{i.title}</h3>
-                <p className="text-xs text-[var(--fg-muted)]">Branch: {i.branch_name || 'Global'} · Priority: {i.priority}</p>
+                <p className="text-xs text-[var(--fg-muted)]">Priority: {i.priority}</p>
               </div>
               <span className={`capitalize ${i.status === 'resolved' || i.status === 'closed' ? 'panel-badge' : ''}`}>{i.status}</span>
             </div>

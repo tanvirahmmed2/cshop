@@ -58,7 +58,7 @@ export async function GET(request) {
     if (status === 'inactive') clauses.push(`is_active = FALSE`);
 
     const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    const [rowsRes, summaryRes, branchSumRes, walletSumRes] = await Promise.all([
+    const [rowsRes, summaryRes, walletSumRes] = await Promise.all([
       query(
         `SELECT id, code, name, account_type, currency, account_holder_name, account_number,
                 bank_name, routing_number, opening_balance, current_balance, is_default, is_active,
@@ -76,10 +76,6 @@ export async function GET(request) {
          FROM balances`
       ),
       query(
-        `SELECT COALESCE(SUM(current_balance) FILTER (WHERE is_active = TRUE), 0)::numeric(16,2) AS total_branch_balance
-         FROM branch_balances`
-      ),
-      query(
         `SELECT COALESCE(SUM(total_invested), 0)::numeric(16,2) AS total_invested,
                 COALESCE(SUM(total_profit_earned), 0)::numeric(16,2) AS total_profit_earned,
                 COALESCE(SUM(total_withdrawn), 0)::numeric(16,2) AS total_withdrawn,
@@ -89,7 +85,6 @@ export async function GET(request) {
     ]);
 
     const centralTotal = Number(summaryRes.rows[0]?.total_balance || 0);
-    const branchTotal = Number(branchSumRes.rows[0]?.total_branch_balance || 0);
 
     return NextResponse.json({
       ok: true,
@@ -97,8 +92,7 @@ export async function GET(request) {
       meta: {
         summary: {
           ...summaryRes.rows[0],
-          total_branch_balance: branchTotal,
-          combined_company_balance: Number((centralTotal + branchTotal).toFixed(2)),
+          combined_company_balance: Number(centralTotal.toFixed(2)),
           wallets: walletSumRes.rows[0],
         },
       },

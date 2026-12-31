@@ -42,8 +42,6 @@ export async function GET(request) {
   try {
     const auth = await requireManagerPermission('returns.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.manager.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
     const orderLookup = (searchParams.get('order_number') || '').trim();
@@ -52,21 +50,20 @@ export async function GET(request) {
 
     if (orderLookup) {
       const oRes = await query(
-        `SELECT o.id, o.order_number, o.channel, o.branch_id, b.name AS branch_name,
+        `SELECT o.id, o.order_number, o.channel,
                 o.customer_name_snapshot, o.customer_phone_snapshot,
                 o.total_amount, o.paid_amount, o.payment_status, o.payment_method,
                 os.code AS status_code, os.name AS status_name,
                 o.placed_at, o.delivered_at, o.completed_at
          FROM orders o
-         LEFT JOIN branches b ON b.id = o.branch_id
          LEFT JOIN order_statuses os ON os.id = o.status_id
-         WHERE LOWER(o.order_number) = LOWER($1) AND o.branch_id = $2 AND o.deleted_at IS NULL
+         WHERE LOWER(o.order_number) = LOWER($1) AND o.deleted_at IS NULL
          LIMIT 1`,
-        [orderLookup, branchId]
+        [orderLookup]
       );
       const order = oRes.rows[0];
       if (!order) {
-        return NextResponse.json({ ok: false, error: `Order "${orderLookup}" not found in your branch.` }, { status: 404 });
+        return NextResponse.json({ ok: false, error: `Order "${orderLookup}" not found.` }, { status: 404 });
       }
 
       const [itemsRes, variantsRes] = await Promise.all([
@@ -92,12 +89,11 @@ export async function GET(request) {
           `SELECT pv.id AS variant_id, p.name AS product_name, pv.name AS variant_name, pv.barcode,
                   pv.selling_price, pv.discount, pv.discount_type,
                   GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price,
-                  COALESCE((SELECT SUM(s.quantity - s.reserved_quantity)::int FROM product_variant_stocks s WHERE s.variant_id = pv.id AND s.branch_id = $1), 0) AS available_stock
+                  COALESCE((SELECT SUM(s.quantity - s.reserved_quantity)::int FROM product_variant_stocks s WHERE s.variant_id = pv.id), 0) AS available_stock
            FROM product_variants pv
            INNER JOIN products p ON p.id = pv.product_id
            WHERE pv.deleted_at IS NULL AND pv.is_active = TRUE AND p.deleted_at IS NULL
-           ORDER BY p.name ASC`,
-          [branchId]
+           ORDER BY p.name ASC`
         ),
       ]);
 
@@ -121,8 +117,8 @@ export async function GET(request) {
       });
     }
 
-    const clauses = [`r.deleted_at IS NULL`, `r.request_type = 'exchange'`, 'r.branch_id = $1'];
-    const params = [branchId];
+    const clauses = [`r.deleted_at IS NULL`, `r.request_type = 'exchange'`];
+    const params = [];
     if (q) {
       params.push(`%${q}%`);
       const i = params.length;
@@ -134,11 +130,9 @@ export async function GET(request) {
               r.refund_amount, r.exchange_total, r.price_difference, r.restock_items,
               r.notes, r.created_at,
               o.id AS order_id, o.order_number, o.customer_name_snapshot, o.customer_phone_snapshot,
-              b.name AS branch_name,
               COALESCE((SELECT SUM(ori.quantity)::int FROM order_return_items ori WHERE ori.order_return_id = r.id), 0) AS total_qty
        FROM order_returns r
        INNER JOIN orders o ON o.id = r.order_id
-       LEFT JOIN branches b ON b.id = r.branch_id
        WHERE ${clauses.join(' AND ')}
        ORDER BY r.created_at DESC
        LIMIT 100`,
@@ -162,8 +156,6 @@ export async function POST(request) {
     const auth = await requireManagerPermission('returns.manage');
     if (!auth.ok) return auth.response;
     const account = auth.manager;
-    const branchId = account.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const body = await request.json().catch(() => null);
     const parsed = createSchema.safeParse(body);
@@ -178,13 +170,13 @@ export async function POST(request) {
         `SELECT o.*, os.code AS status_code
          FROM orders o
          INNER JOIN order_statuses os ON os.id = o.status_id
-         WHERE o.id = $1 AND o.branch_id = $2 AND o.deleted_at IS NULL
+         WHERE o.id = $1 AND o.deleted_at IS NULL
          FOR UPDATE OF o`,
-        [input.order_id, branchId]
+        [input.order_id]
       );
       const order = oRes.rows[0];
       if (!order) {
-        const err = new Error('Order not found in your branch.');
+        const err = new Error('Order not found.');
         err.status = 404;
         throw err;
       }
@@ -294,35 +286,35 @@ export async function POST(request) {
       for (const pi of preparedItems) {
         if (input.restock_items && pi.item_condition !== 'damaged') {
           const stRes = await client.query(
-            `SELECT id, quantity FROM product_variant_stocks WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
-            [branchId, pi.variant_id]
+            `SELECT id, quantity FROM product_variant_stocks WHERE variant_id = $1 FOR UPDATE`,
+            [pi.variant_id]
           );
           if (stRes.rows[0]) {
             const before = Number(stRes.rows[0].quantity);
             const after = before + pi.quantity;
             await client.query(`UPDATE product_variant_stocks SET quantity = $1, updated_at = NOW() WHERE id = $2`, [after, stRes.rows[0].id]);
             await client.query(
-              `INSERT INTO stock_movements (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
-               VALUES ($1,$2,'return_in',$3,$4,$5,$6,'order',$7,$8,$9,'manager')`,
-              [branchId, pi.variant_id, pi.quantity, before, after, pi.cost_price, order.id, `Exchange return for ${order.order_number}`, account.id]
+              `INSERT INTO stock_movements (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+               VALUES ($1,'return_in',$2,$3,$4,$5,'order',$6,$7,$8,'manager')`,
+              [pi.variant_id, pi.quantity, before, after, pi.cost_price, order.id, `Exchange return for ${order.order_number}`, account.id]
             );
           } else {
             await client.query(
-              `INSERT INTO product_variant_stocks (branch_id, variant_id, quantity, reserved_quantity) VALUES ($1,$2,$3,0)`,
-              [branchId, pi.variant_id, pi.quantity]
+              `INSERT INTO product_variant_stocks (variant_id, quantity, reserved_quantity) VALUES ($1,$2,0)`,
+              [pi.variant_id, pi.quantity]
             );
             await client.query(
-              `INSERT INTO stock_movements (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
-               VALUES ($1,$2,'return_in',$3,0,$3,$4,'order',$5,$6,$7,'manager')`,
-              [branchId, pi.variant_id, pi.quantity, pi.cost_price, order.id, `Exchange return for ${order.order_number}`, account.id]
+              `INSERT INTO stock_movements (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+               VALUES ($1,'return_in',$2,0,$2,$3,'order',$4,$5,$6,'manager')`,
+              [pi.variant_id, pi.quantity, pi.cost_price, order.id, `Exchange return for ${order.order_number}`, account.id]
             );
           }
           changedVariants.add(pi.variant_id);
         }
 
         const exStRes = await client.query(
-          `SELECT id, quantity, reserved_quantity FROM product_variant_stocks WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
-          [branchId, pi.exchange_variant.id]
+          `SELECT id, quantity, reserved_quantity FROM product_variant_stocks WHERE variant_id = $1 FOR UPDATE`,
+          [pi.exchange_variant.id]
         );
         const exSt = exStRes.rows[0];
         const avail = exSt ? Number(exSt.quantity) - Number(exSt.reserved_quantity) : 0;
@@ -335,9 +327,9 @@ export async function POST(request) {
         const after = before - pi.exchange_quantity;
         await client.query(`UPDATE product_variant_stocks SET quantity = $1, updated_at = NOW() WHERE id = $2`, [after, exSt.id]);
         await client.query(
-          `INSERT INTO stock_movements (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
-           VALUES ($1,$2,'sale_out',$3,$4,$5,$6,'order',$7,$8,$9,'manager')`,
-          [branchId, pi.exchange_variant.id, -pi.exchange_quantity, before, after, pi.exchange_variant.cost_price, order.id, `Exchange out for ${order.order_number}`, account.id]
+          `INSERT INTO stock_movements (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+           VALUES ($1,'sale_out',$2,$3,$4,$5,'order',$6,$7,$8,'manager')`,
+          [pi.exchange_variant.id, -pi.exchange_quantity, before, after, pi.exchange_variant.cost_price, order.id, `Exchange out for ${order.order_number}`, account.id]
         );
         changedVariants.add(pi.exchange_variant.id);
       }
@@ -345,20 +337,13 @@ export async function POST(request) {
       let paymentId = null;
       const pm = mapPaymentMethod(input.payment_method);
       if ((netRefund > 0 && input.payment_method !== 'store_credit') || extraPay > 0) {
-        const bbRes = await client.query(
-          `SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`,
-          [branchId]
-        );
-        const bb = bbRes.rows[0] || null;
-        const balance = !bb
-          ? (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null
-          : null;
-        if (!bb && !balance) {
-          const err = new Error('No active branch or central balance account found.');
+        const balance = (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null;
+        if (!balance) {
+          const err = new Error('No active central balance account found.');
           err.status = 400;
           throw err;
         }
-        const cur = Number((bb || balance).current_balance);
+        const cur = Number(balance.current_balance);
         if (netRefund > 0) {
           if (cur < netRefund) {
             const err = new Error(`Insufficient balance for exchange refund. Available: ৳${cur.toFixed(2)}, Required: ৳${netRefund.toFixed(2)}.`);
@@ -367,64 +352,46 @@ export async function POST(request) {
             throw err;
           }
           const payRes = await client.query(
-            `INSERT INTO payments (payment_number, order_id, branch_id, balance_id, branch_balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type, notes)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,'outflow','order_refund',$8,$9,'completed',$10,'manager',$11)
+            `INSERT INTO payments (payment_number, order_id, balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type, notes)
+             VALUES ($1,$2,$3,$4,$5,'outflow','order_refund',$6,$7,'completed',$8,'manager',$9)
              RETURNING id`,
-            [makeCode('REF'), order.id, branchId, balance?.id || null, bb?.id || null, order.user_id || null, order.customer_id || null, pm, netRefund, account.id, `Exchange refund for ${order.order_number}`]
+            [makeCode('REF'), order.id, balance.id, order.user_id || null, order.customer_id || null, pm, netRefund, account.id, `Exchange refund for ${order.order_number}`]
           );
           paymentId = payRes.rows[0].id;
           const after = Number((cur - netRefund).toFixed(2));
-          if (bb) {
-            await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
-            await client.query(
-              `INSERT INTO transactions (transaction_number, order_id, branch_id, branch_balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-               VALUES ($1,$2,$3,$4,$5,'order_refund','debit',$6,$7,$8,$9,$10,'manager')`,
-              [makeCode('TXN'), order.id, branchId, bb.id, paymentId, netRefund, cur, after, `Exchange refund for ${order.order_number}`, account.id]
-            );
-          } else {
-            await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
-            await client.query(
-              `INSERT INTO transactions (transaction_number, order_id, branch_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-               VALUES ($1,$2,$3,$4,$5,'order_refund','debit',$6,$7,$8,$9,$10,'manager')`,
-              [makeCode('TXN'), order.id, branchId, balance.id, paymentId, netRefund, cur, after, `Exchange refund for ${order.order_number}`, account.id]
-            );
-          }
+          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
+          await client.query(
+            `INSERT INTO transactions (transaction_number, order_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,'order_refund','debit',$5,$6,$7,$8,$9,'manager')`,
+            [makeCode('TXN'), order.id, balance.id, paymentId, netRefund, cur, after, `Exchange refund for ${order.order_number}`, account.id]
+          );
         } else if (extraPay > 0) {
           const payRes = await client.query(
-            `INSERT INTO payments (payment_number, order_id, branch_id, balance_id, branch_balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type, notes)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,'inflow','order',$8,$9,'completed',$10,'manager',$11)
+            `INSERT INTO payments (payment_number, order_id, balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type, notes)
+             VALUES ($1,$2,$3,$4,$5,'inflow','order',$6,$7,'completed',$8,'manager',$9)
              RETURNING id`,
-            [makeCode('PAY'), order.id, branchId, balance?.id || null, bb?.id || null, order.user_id || null, order.customer_id || null, pm, extraPay, account.id, `Exchange difference for ${order.order_number}`]
+            [makeCode('PAY'), order.id, balance.id, order.user_id || null, order.customer_id || null, pm, extraPay, account.id, `Exchange difference for ${order.order_number}`]
           );
           paymentId = payRes.rows[0].id;
           const after = Number((cur + extraPay).toFixed(2));
-          if (bb) {
-            await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
-            await client.query(
-              `INSERT INTO transactions (transaction_number, order_id, branch_id, branch_balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-               VALUES ($1,$2,$3,$4,$5,'order_payment','credit',$6,$7,$8,$9,$10,'manager')`,
-              [makeCode('TXN'), order.id, branchId, bb.id, paymentId, extraPay, cur, after, `Exchange difference for ${order.order_number}`, account.id]
-            );
-          } else {
-            await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
-            await client.query(
-              `INSERT INTO transactions (transaction_number, order_id, branch_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-               VALUES ($1,$2,$3,$4,$5,'order_payment','credit',$6,$7,$8,$9,$10,'manager')`,
-              [makeCode('TXN'), order.id, branchId, balance.id, paymentId, extraPay, cur, after, `Exchange difference for ${order.order_number}`, account.id]
-            );
-          }
+          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
+          await client.query(
+            `INSERT INTO transactions (transaction_number, order_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+             VALUES ($1,$2,$3,$4,'order_payment','credit',$5,$6,$7,$8,$9,'manager')`,
+            [makeCode('TXN'), order.id, balance.id, paymentId, extraPay, cur, after, `Exchange difference for ${order.order_number}`, account.id]
+          );
         }
       }
 
       const exchangeNumber = makeCode('EXC');
       const rRes = await client.query(
         `INSERT INTO order_returns
-           (return_number, order_id, branch_id, user_id, customer_id, request_type, status, reason,
+           (return_number, order_id, user_id, customer_id, request_type, status, reason,
             refund_method, refund_amount, exchange_total, price_difference, payment_id, restock_items,
             reviewed_by, reviewed_by_type, reviewed_at, notes)
-         VALUES ($1,$2,$3,$4,$5,'exchange',$6,$7,$8,$9,$10,$11,$12,$13,$14,'manager',NOW(),$15)
+         VALUES ($1,$2,$3,$4,'exchange',$5,$6,$7,$8,$9,$10,$11,$12,$13,'manager',NOW(),$14)
          RETURNING id, return_number, status, refund_amount, exchange_total, price_difference, created_at`,
-        [exchangeNumber, order.id, branchId, order.user_id || null, order.customer_id || null, netRefund > 0 ? 'refunded' : 'received', input.reason, input.payment_method, netRefund, exchangeTotal, priceDifference, paymentId, input.restock_items, account.id, input.notes || null]
+        [exchangeNumber, order.id, order.user_id || null, order.customer_id || null, netRefund > 0 ? 'refunded' : 'received', input.reason, input.payment_method, netRefund, exchangeTotal, priceDifference, paymentId, input.restock_items, account.id, input.notes || null]
       );
       const created = rRes.rows[0];
 
@@ -445,12 +412,11 @@ export async function POST(request) {
     const changedVariants = result._changedVariants || [];
     delete result._changedVariants;
     if (changedVariants.length > 0) {
-      await syncStockAndPurgeCarts(changedVariants, branchId, 'manager:exchange');
+      await syncStockAndPurgeCarts(changedVariants, 'manager:exchange');
     }
 
     await logManagerActivity({
       account,
-      branchId,
       module: 'exchanges',
       action: 'create',
       entityType: 'order_returns',

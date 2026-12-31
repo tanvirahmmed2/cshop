@@ -7,7 +7,7 @@ export async function GET() {
     const auth = await requireAdminPermission('reports.view');
     if (!auth.ok) return auth.response;
 
-    const [orders, purchases, orderPayments, purchasePayments, expensePayments, expenses, stocks, withdrawals, balances, branchBalances] = await Promise.all([
+    const [orders, purchases, orderPayments, purchasePayments, expensePayments, expenses, stocks, withdrawals, balances] = await Promise.all([
       query(`SELECT COUNT(*)::int AS count, COALESCE(SUM(total_amount),0) AS total, COALESCE(SUM(paid_amount),0) AS paid, COALESCE(SUM(due_amount),0) AS due FROM orders WHERE deleted_at IS NULL`),
       query(`SELECT COUNT(*)::int AS count, COALESCE(SUM(total_amount),0) AS total, COALESCE(SUM(paid_amount),0) AS paid, COALESCE(SUM(due_amount),0) AS due FROM purchases WHERE deleted_at IS NULL`),
       query(`SELECT COALESCE(SUM(CASE WHEN direction='inflow' THEN amount ELSE 0 END),0) AS inflow, COALESCE(SUM(CASE WHEN direction='outflow' THEN amount ELSE 0 END),0) AS outflow FROM payments`),
@@ -17,11 +17,9 @@ export async function GET() {
       query(`SELECT COUNT(*)::int AS variant_count, COALESCE(SUM(quantity),0)::int AS total_qty, COUNT(*) FILTER (WHERE (quantity - reserved_quantity) <= low_stock_threshold)::int AS low_stock FROM product_variant_stocks`),
       query(`SELECT COUNT(*)::int AS count, COALESCE(SUM(amount),0) AS total FROM withdrawals`),
       query(`SELECT COALESCE(SUM(current_balance),0) AS central_balance FROM balances WHERE is_active = TRUE`),
-      query(`SELECT COALESCE(SUM(current_balance),0) AS branch_balance FROM branch_balances WHERE is_active = TRUE`),
     ]);
 
     const central = Number(balances.rows[0]?.central_balance || 0);
-    const branchTotal = Number(branchBalances.rows[0]?.branch_balance || 0);
 
     return NextResponse.json({
       ok: true,
@@ -43,8 +41,7 @@ export async function GET() {
         withdrawals: withdrawals.rows[0],
         balance: {
           central_balance: central,
-          branch_balance: branchTotal,
-          total_balance: central + branchTotal,
+          total_balance: central,
         },
       },
     });

@@ -18,13 +18,11 @@ export async function GET() {
   try {
     const auth = await requireManagerPermission('staff.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.manager.branch_id;
     const [rowsRes, rolesRes] = await Promise.all([
       query(
         `SELECT s.id, s.full_name, s.email, s.phone, s.designation, s.salary, s.status, r.name AS role_name
          FROM staff s LEFT JOIN staff_roles r ON r.id = s.role_id
-         WHERE s.branch_id = $1 AND s.deleted_at IS NULL ORDER BY s.created_at DESC`,
-        [branchId]
+         WHERE s.deleted_at IS NULL ORDER BY s.created_at DESC`
       ),
       query(`SELECT id, name FROM staff_roles ORDER BY name ASC`),
     ]);
@@ -39,8 +37,6 @@ export async function POST(request) {
   try {
     const auth = await requireManagerPermission('staff.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.manager.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 400 });
     const body = await request.json().catch(() => null);
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
@@ -48,10 +44,10 @@ export async function POST(request) {
     const hash = await hashManagerPassword(d.password);
     const created = await withTransaction(async (client) => {
       const r = await client.query(
-        `INSERT INTO staff (branch_id, role_id, full_name, email, phone, password, designation, salary, status, is_active, created_by, created_by_type)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active',TRUE,$9,'manager')
-         RETURNING id, branch_id, full_name, email, phone, designation, salary, status`,
-        [branchId, d.role_id, d.full_name, d.email.toLowerCase(), normalizePhone(d.phone), hash, d.designation || null, d.salary, auth.manager.id]
+        `INSERT INTO staff (role_id, full_name, email, phone, password, designation, salary, status, is_active, created_by, created_by_type)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'active',TRUE,$8,'manager')
+         RETURNING id, full_name, email, phone, designation, salary, status`,
+        [d.role_id, d.full_name, d.email.toLowerCase(), normalizePhone(d.phone), hash, d.designation || null, d.salary, auth.manager.id]
       );
       return r.rows[0];
     });

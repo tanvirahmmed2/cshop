@@ -1,8 +1,8 @@
 export const metadata = {
-  title: 'Staff Activity Logs | Staff',
-  description: 'Inspect recorded actions performed by branch staff for your assigned branch.',
+ title: 'Staff Activity Logs | Staff',
+ description: 'Inspect recorded actions performed by staff.',
 };
 
 export default function Layout({ children }) {
-  return children;
+ return children;
 }

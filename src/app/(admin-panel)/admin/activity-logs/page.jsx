@@ -71,23 +71,21 @@ export default function AdminActivityLogsPage() {
                 <th className="px-4 py-3">Panel</th>
                 <th className="px-4 py-3">Actor</th>
                 <th className="px-4 py-3">Module / Action</th>
-                <th className="px-4 py-3">Branch</th>
                 <th className="px-4 py-3">Details</th>
                 <th className="px-4 py-3">IP</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {loading ? (
-                <tr><td colSpan={7} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
+                <tr><td colSpan={6} className="px-4 py-10 text-center"><span className="loader loader-sm" /></td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-10 text-center text-[var(--fg-muted)]">No activity logs found.</td></tr>
+                <tr><td colSpan={6} className="px-4 py-10 text-center text-[var(--fg-muted)]">No activity logs found.</td></tr>
               ) : rows.map((r) => (
                 <tr key={`${r.actor_panel}-${r.id}`} className="hover:bg-[var(--surface-hover)]/60">
                   <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--fg-muted)]">{new Date(r.created_at).toLocaleString()}</td>
                   <td className="px-4 py-3"><span className={`capitalize ${r.actor_panel === 'admin' ? '' : 'panel-badge'}`}>{r.actor_panel}</span></td>
                   <td className="px-4 py-3 font-medium">{r.actor_name || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs">{r.module} · {r.action}</td>
-                  <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{r.branch_name || 'All'}</td>
                   <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">{r.description || r.entity_type || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs text-[var(--fg-subtle)]">{r.ip_address || '—'}</td>
                 </tr>

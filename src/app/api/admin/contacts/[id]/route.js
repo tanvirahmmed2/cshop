@@ -14,7 +14,7 @@ export async function GET(_request, { params }) {
     if (!auth.ok) return auth.response;
     const { id } = await params;
     const res = await query(
-      `SELECT id, request_code, branch_id, contact_type, full_name, email, phone, subject, message, status,
+      `SELECT id, request_code, contact_type, full_name, email, phone, subject, message, status,
               reply_text, replied_by, replied_by_type, replied_at, ip_address::text AS ip_address, created_at, updated_at
        FROM contacts WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
       [id]

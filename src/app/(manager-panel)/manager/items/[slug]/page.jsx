@@ -53,7 +53,7 @@ function ManagerItemInner({ params }) {
               <th className="px-4 py-3">Selling</th>
               <th className="px-4 py-3">Discount</th>
               <th className="px-4 py-3">Final</th>
-              <th className="px-4 py-3">Branch Stock</th>
+              <th className="px-4 py-3">Stock</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)]">
@@ -72,7 +72,7 @@ function ManagerItemInner({ params }) {
                   <td className="px-4 py-3">৳{Number(v.selling_price || 0).toFixed(2)}</td>
                   <td className="px-4 py-3 text-xs">{discLabel}</td>
                   <td className="px-4 py-3 font-medium text-[var(--primary)]">৳{finalP.toFixed(2)}</td>
-                  <td className="px-4 py-3">{v.branch_stock ?? 0}</td>
+                  <td className="px-4 py-3">{v.total_stock ?? 0}</td>
                 </tr>
               );
             })}

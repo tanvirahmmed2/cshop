@@ -19,11 +19,9 @@ export async function GET(request) {
     const res = await query(
       `SELECT o.order_number, o.channel, o.total_amount, o.paid_amount, o.due_amount,
               o.payment_status, o.courier_name, o.tracking_number, o.placed_at,
-              os.code AS status_code, os.name AS status_name, os.color AS status_color,
-              b.name AS branch_name
+              os.code AS status_code, os.name AS status_name, os.color AS status_color
        FROM orders o
        LEFT JOIN order_statuses os ON os.id = o.status_id
-       LEFT JOIN branches b ON b.id = o.branch_id
        WHERE o.deleted_at IS NULL AND UPPER(o.order_number) = UPPER($1)${phoneClause}
        LIMIT 1`,
       params

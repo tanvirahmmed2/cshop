@@ -5,10 +5,7 @@ import { toast } from '@/components/ui/Toaster';
 
 const EMPTY_FORM = {
   shareholder_id: '',
-  branch_id: '',
-  account_target: 'central',
   balance_id: '',
-  branch_balance_id: '',
   withdrawal_type: 'profit_share',
   amount: '',
   payment_method: 'bank_transfer',
@@ -23,9 +20,7 @@ const labelize = (v) => String(v || '—').replace(/_/g, ' ');
 export default function AdminWithdrawalsPage() {
   const [rows, setRows] = useState([]);
   const [shareholders, setShareholders] = useState([]);
-  const [branches, setBranches] = useState([]);
   const [balances, setBalances] = useState([]);
-  const [branchBalances, setBranchBalances] = useState([]);
   const [summary, setSummary] = useState({ total_count: 0, pending_count: 0, pending_total: 0, completed_total: 0 });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -47,9 +42,7 @@ export default function AdminWithdrawalsPage() {
       if (res.ok && json.ok) {
         setRows(Array.isArray(json.data) ? json.data : []);
         setShareholders(Array.isArray(json.meta?.shareholders) ? json.meta.shareholders : []);
-        setBranches(Array.isArray(json.meta?.branches) ? json.meta.branches : []);
         setBalances(Array.isArray(json.meta?.balances) ? json.meta.balances : []);
-        setBranchBalances(Array.isArray(json.meta?.branch_balances) ? json.meta.branch_balances : []);
         if (json.meta?.summary) setSummary(json.meta.summary);
       } else {
         toast.error(json.error || 'Could not load withdrawals.');
@@ -87,9 +80,7 @@ export default function AdminWithdrawalsPage() {
         body: JSON.stringify({
           ...form,
           shareholder_id: form.shareholder_id || null,
-          branch_id: form.branch_id || null,
-          balance_id: form.account_target === 'central' ? (form.balance_id || null) : null,
-          branch_balance_id: form.account_target === 'branch' ? (form.branch_balance_id || null) : null,
+          balance_id: form.balance_id || null,
           amount: Number(form.amount),
         }),
       });
@@ -135,9 +126,9 @@ export default function AdminWithdrawalsPage() {
   const selectedHolder = shareholders.find((s) => s.id === form.shareholder_id) || null;
   const availableProfit = selectedHolder ? Number(selectedHolder.available_profit ?? Math.max(Number(selectedHolder.total_profit_earned || 0) - Number(selectedHolder.total_withdrawn || 0), 0)) : null;
   const requiresProfitCheck = Boolean(selectedHolder && ['profit_share', 'dividend'].includes(form.withdrawal_type));
-  const selectedBalance = form.account_target === 'branch'
-    ? branchBalances.find((bb) => bb.id === form.branch_balance_id)
-    : (form.balance_id ? balances.find((b) => b.id === form.balance_id) : balances.find((b) => b.is_default) || balances[0]);
+  const selectedBalance = form.balance_id
+    ? balances.find((b) => b.id === form.balance_id)
+    : balances.find((b) => b.is_default) || balances[0];
   const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
   const reqAmount = Number(form.amount || 0);
   const exceedsBalance = reqAmount > 0 && reqAmount > availableBalance;
@@ -200,7 +191,6 @@ export default function AdminWithdrawalsPage() {
                 <option value="dividend">Dividend</option>
                 <option value="owner_draw">Owner Draw</option>
                 <option value="capital_return">Capital Return</option>
-                <option value="branch_cash_out">Branch Cash Out</option>
                 <option value="refund">Refund</option>
                 <option value="other">Other</option>
               </select>
@@ -213,33 +203,14 @@ export default function AdminWithdrawalsPage() {
               {exceedsProfit ? <p className="text-[11px] text-rose-600 mt-0.5">Exceeds shareholder profit ({fmtMoney(availableProfit)}).</p> : null}
             </div>
             <div>
-              <label className="panel-label">Deduct from</label>
-              <select value={form.account_target} onChange={(e) => setForm({ ...form, account_target: e.target.value, balance_id: '', branch_balance_id: '' })} className="input-style">
-                <option value="central">Central account</option>
-                <option value="branch">Branch balance</option>
+              <label className="panel-label">Account</label>
+              <select value={form.balance_id} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
+                <option value="">Default active account</option>
+                {balances.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>
+                ))}
               </select>
             </div>
-            {form.account_target === 'central' ? (
-              <div>
-                <label className="panel-label">Central account</label>
-                <select value={form.balance_id} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
-                  <option value="">Default active account</option>
-                  {balances.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div>
-                <label className="panel-label">Branch balance</label>
-                <select required value={form.branch_balance_id} onChange={(e) => setForm({ ...form, branch_balance_id: e.target.value })} className="input-style">
-                  <option value="">Select branch balance</option>
-                  {branchBalances.map((bb) => (
-                    <option key={bb.id} value={bb.id}>{bb.branch_name} · {bb.currency} ({fmtMoney(bb.current_balance)})</option>
-                  ))}
-                </select>
-              </div>
-            )}
             <div>
               <label className="panel-label">Payment method</label>
               <select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} className="input-style">
@@ -251,15 +222,6 @@ export default function AdminWithdrawalsPage() {
               </select>
             </div>
             <div>
-              <label className="panel-label">Branch (optional)</label>
-              <select value={form.branch_id} onChange={(e) => setForm({ ...form, branch_id: e.target.value })} className="input-style">
-                <option value="">Company-wide</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2">
               <label className="panel-label">Reason</label>
               <input type="text" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Purpose of withdrawal" className="input-style" />
             </div>
@@ -287,7 +249,6 @@ export default function AdminWithdrawalsPage() {
             <option value="dividend">Dividend</option>
             <option value="owner_draw">Owner Draw</option>
             <option value="capital_return">Capital Return</option>
-            <option value="branch_cash_out">Branch Cash Out</option>
             <option value="refund">Refund</option>
           </select>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input-style sm:w-40">
@@ -331,7 +292,7 @@ export default function AdminWithdrawalsPage() {
                   </td>
                   <td>{r.shareholder_name || '—'}</td>
                   <td className="capitalize">{labelize(r.withdrawal_type)}</td>
-                  <td className="text-xs">{r.branch_balance_name ? `${r.branch_balance_name} (Branch)` : (r.balance_name || 'Default')}</td>
+                  <td className="text-xs">{r.balance_name || 'Default'}</td>
                   <td className="font-medium">{fmtMoney(r.amount)}</td>
                   <td className="whitespace-nowrap">{fmtDate(r.requested_at)}</td>
                   <td><span className="panel-badge capitalize">{labelize(r.status)}</span></td>

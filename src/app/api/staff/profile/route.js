@@ -11,9 +11,9 @@ export async function GET() {
     const auth = await requireStaff();
     if (!auth.ok) return auth.response;
     const res = await query(
-      `SELECT st.id, st.branch_id, b.name AS branch_name, b.code AS branch_code, st.full_name, st.email,
+      `SELECT st.id, st.full_name, st.email,
               st.phone, st.designation, st.salary, r.name AS role_name, st.status, st.last_login_at
-       FROM staff st LEFT JOIN branches b ON b.id = st.branch_id LEFT JOIN staff_roles r ON r.id = st.role_id
+       FROM staff st LEFT JOIN staff_roles r ON r.id = st.role_id
        WHERE st.id = $1 AND st.deleted_at IS NULL LIMIT 1`,
       [auth.staff.id]
     );

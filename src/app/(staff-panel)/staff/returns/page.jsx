@@ -164,7 +164,7 @@ export default function StaffReturnsPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Returns</h1>
-          <p className="panel-subtitle">Process branch order returns &amp; refunds (max {maxDays} day window).</p>
+          <p className="panel-subtitle">Process order returns &amp; refunds (max {maxDays} day window).</p>
         </div>
         <button
           type="button"

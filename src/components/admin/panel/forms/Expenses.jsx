@@ -11,14 +11,9 @@ export default function ExpensesForm() {
   const router = useRouter();
   const [form, setForm] = useState({
     category: 'general',
-    account_target: 'branch',
-    branch_id: '',
-    branch_balance_id: '',
     balance_id: '',
     payment_method: 'cash',
   });
-  const [branches, setBranches] = useState([]);
-  const [branchBalances, setBranchBalances] = useState([]);
   const [balances, setBalances] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -29,18 +24,15 @@ export default function ExpensesForm() {
       .then((r) => r.json())
       .then((j) => {
         if (!active || !j?.ok) return;
-        setBranches(Array.isArray(j.meta?.branches) ? j.meta.branches : []);
-        setBranchBalances(Array.isArray(j.meta?.branch_balances) ? j.meta.branch_balances : []);
         setBalances(Array.isArray(j.meta?.balances) ? j.meta.balances : []);
       })
       .catch(() => {});
     return () => { active = false; };
   }, []);
 
-  const branchBalOptions = form.branch_id ? branchBalances.filter((bb) => bb.branch_id === form.branch_id) : branchBalances;
-  const selectedBalance = form.account_target === 'central'
-    ? (form.balance_id ? balances.find((b) => b.id === form.balance_id) : balances.find((b) => b.is_default) || balances[0])
-    : (form.branch_balance_id ? branchBalances.find((bb) => bb.id === form.branch_balance_id) : branchBalOptions[0] || balances.find((b) => b.is_default) || balances[0]);
+  const selectedBalance = form.balance_id
+    ? balances.find((b) => b.id === form.balance_id)
+    : balances.find((b) => b.is_default) || balances[0];
   const availableBalance = selectedBalance ? Number(selectedBalance.current_balance || 0) : 0;
   const effectivePaid = form.paid_amount !== undefined && form.paid_amount !== ''
     ? Math.min(Number(form.paid_amount || 0), Number(form.amount || 0))
@@ -62,9 +54,7 @@ export default function ExpensesForm() {
         ...form,
         amount: Number(form.amount),
         paid_amount: form.paid_amount !== undefined && form.paid_amount !== '' ? Number(form.paid_amount) : undefined,
-        branch_id: form.branch_id || undefined,
-        balance_id: form.account_target === 'central' ? (form.balance_id || null) : null,
-        branch_balance_id: form.account_target === 'branch' ? (form.branch_balance_id || null) : null,
+        balance_id: form.balance_id || null,
       };
       const res = await fetch('/api/admin/expenses', {
         method: 'POST',
@@ -118,36 +108,12 @@ export default function ExpensesForm() {
           </select>
         </div>
         <div className="space-y-1">
-          <label className="panel-label">Branch</label>
-          <select value={form.branch_id || ''} onChange={(e) => setForm({ ...form, branch_id: e.target.value, branch_balance_id: '' })} className="input-style">
-            <option value="">Default main branch</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+          <label className="panel-label">Account</label>
+          <select value={form.balance_id || ''} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
+            <option value="">Default account</option>
+            {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
           </select>
         </div>
-        <div className="space-y-1">
-          <label className="panel-label">Pay from</label>
-          <select value={form.account_target} onChange={(e) => setForm({ ...form, account_target: e.target.value, branch_balance_id: '', balance_id: '' })} className="input-style">
-            <option value="branch">Branch balance</option>
-            <option value="central">Central account</option>
-          </select>
-        </div>
-        {form.account_target === 'branch' ? (
-          <div className="space-y-1">
-            <label className="panel-label">Branch account</label>
-            <select value={form.branch_balance_id || ''} onChange={(e) => setForm({ ...form, branch_balance_id: e.target.value })} className="input-style">
-              <option value="">Auto (branch / default)</option>
-              {branchBalOptions.map((bb) => <option key={bb.id} value={bb.id}>{bb.branch_name} · {bb.currency} ({fmtMoney(bb.current_balance)})</option>)}
-            </select>
-          </div>
-        ) : (
-          <div className="space-y-1">
-            <label className="panel-label">Central account</label>
-            <select value={form.balance_id || ''} onChange={(e) => setForm({ ...form, balance_id: e.target.value })} className="input-style">
-              <option value="">Default central account</option>
-              {balances.map((b) => <option key={b.id} value={b.id}>{b.name} ({fmtMoney(b.current_balance)})</option>)}
-            </select>
-          </div>
-        )}
         <div className="space-y-1">
           <label className="panel-label">Amount (৳) *</label>
           <input type="number" required min="0.01" step="0.01" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style" />

@@ -40,12 +40,11 @@ export async function GET(request) {
       ),
       query(`SELECT COUNT(*)::int AS total FROM orders o WHERE ${whereSql}`, params),
       query(
-        `SELECT o.id, o.order_number, b.name AS branch_name, o.customer_name_snapshot, o.customer_phone_snapshot,
+        `SELECT o.id, o.order_number, o.customer_name_snapshot, o.customer_phone_snapshot,
                 o.courier_consignment_id, o.courier_tracking_code, o.courier_status,
                 o.total_amount, o.paid_amount, o.due_amount, o.payment_status,
                 os.code AS status_code, os.name AS status_name, o.shipped_at, o.delivered_at, o.placed_at
          FROM orders o
-         LEFT JOIN branches b ON b.id = o.branch_id
          LEFT JOIN order_statuses os ON os.id = o.status_id
          WHERE ${whereSql}
          ORDER BY COALESCE(o.shipped_at, o.placed_at) DESC

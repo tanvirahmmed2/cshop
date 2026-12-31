@@ -7,11 +7,10 @@ export async function GET() {
     const auth = await requireAdminPermission('reports.view');
     if (!auth.ok) return auth.response;
     const res = await query(
-      `SELECT w.id, w.withdrawal_number, sh.full_name AS shareholder_name, b.name AS branch_name,
+      `SELECT w.id, w.withdrawal_number, sh.full_name AS shareholder_name,
               w.withdrawal_type, w.amount, w.currency, w.payment_method, w.status, w.requested_at
        FROM withdrawals w
        LEFT JOIN shareholders sh ON sh.id = w.shareholder_id
-       LEFT JOIN branches b ON b.id = w.branch_id
        ORDER BY w.requested_at DESC LIMIT 100`
     );
     const total = res.rows.reduce((sum, r) => sum + Number(r.amount || 0), 0);

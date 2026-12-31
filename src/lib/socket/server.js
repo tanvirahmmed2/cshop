@@ -6,12 +6,7 @@ export function getIO() {
   return globalThis.__cshopIO || null;
 }
 
-/**
- * Broadcasts a live stock update event via Socket.IO (and Redis pub/sub when configured).
- * Safely no-ops during static builds or when running without the custom server.
- */
 export async function emitStockUpdate({
-  branchId = null,
   productId = null,
   variantIds = [],
   source = 'system',
@@ -19,7 +14,6 @@ export async function emitStockUpdate({
   meta = {},
 } = {}) {
   const payload = {
-    branchId: branchId || null,
     productId: productId || null,
     variantIds: Array.isArray(variantIds) ? variantIds.filter(Boolean) : [],
     source,
@@ -32,9 +26,6 @@ export async function emitStockUpdate({
     const io = getIO();
     if (io) {
       io.to('stock:all').emit('stock:updated', payload);
-      if (branchId) {
-        io.to(`branch:${branchId}`).emit('stock:updated', payload);
-      }
       if (productId) {
         io.to(`product:${productId}`).emit('stock:updated', payload);
       }
@@ -43,7 +34,6 @@ export async function emitStockUpdate({
     console.warn('[socket] emitStockUpdate local error:', err.message);
   }
 
-  // Publish to Aiven Redis so multiple Node instances stay synchronized
   await redisPublish(STOCK_CHANNEL, payload).catch(() => {});
   return payload;
 }

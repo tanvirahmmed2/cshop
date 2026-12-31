@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import RichTextEditor from '@/components/ui/RichTextEditor';
@@ -28,30 +28,14 @@ export default function VouchersForm() {
     usage_limit_total: '',
     usage_limit_per_user: '1',
     channel: 'all',
-    branch_id: '',
     starts_at: '',
     expires_at: '',
     is_first_order_only: false,
     is_public: true,
     is_active: true,
   });
-  const [branches, setBranches] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/admin/vouchers')
-      .then((res) => res.json())
-      .then((json) => {
-        if (!active || !json?.ok) return;
-        setBranches(Array.isArray(json.meta?.branches) ? json.meta.branches : []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const update = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -84,7 +68,6 @@ export default function VouchersForm() {
         usage_limit_total: form.usage_limit_total === '' ? null : Number(form.usage_limit_total),
         usage_limit_per_user: form.usage_limit_per_user === '' ? 1 : Number(form.usage_limit_per_user),
         channel: form.channel,
-        branch_id: form.branch_id || null,
         starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
         expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
         is_first_order_only: Boolean(form.is_first_order_only),
@@ -274,21 +257,6 @@ export default function VouchersForm() {
             <option value="all">All Channels</option>
             <option value="online">Online Only</option>
             <option value="pos">POS Only</option>
-          </select>
-        </div>
-
-        <div>
-          <label htmlFor="voucher-branch" className="panel-label">Branch</label>
-          <select
-            id="voucher-branch"
-            value={form.branch_id}
-            onChange={(e) => update('branch_id', e.target.value)}
-            className="input-style min-w-0"
-          >
-            <option value="">All Branches</option>
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
-            ))}
           </select>
         </div>
 

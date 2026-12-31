@@ -1,8 +1,8 @@
 export const metadata = {
-  title: 'Stocks Report | Admin',
-  description: 'Review current inventory quantities and stock alerts across all branches.',
+ title: 'Stocks Report | Admin',
+ description: 'Review current inventory quantities and stock alerts across all .',
 };
 
 export default function Layout({ children }) {
-  return children;
+ return children;
 }

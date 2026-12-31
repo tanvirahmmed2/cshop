@@ -49,7 +49,7 @@ export default function TrackOrdersPage() {
             <h2 className="text-lg font-semibold">{result.order_number}</h2>
             <span className="capitalize">{result.status_name || result.status_code || 'Pending'}</span>
           </div>
-          <p className="text-[var(--fg-muted)]">Branch: {result.branch_name || '—'} • Channel: {result.channel}</p>
+          <p className="text-[var(--fg-muted)]">Channel: {result.channel}</p>
           <p>Total: <strong>৳{Number(result.total_amount).toLocaleString()}</strong> | Paid: <strong>৳{Number(result.paid_amount).toLocaleString()}</strong> | Status: <span className="capitalize">{result.payment_status}</span></p>
           {result.tracking_number ? <p>Tracking: <code>{result.tracking_number}</code> ({result.courier_name || 'Courier'})</p> : null}
         </div>

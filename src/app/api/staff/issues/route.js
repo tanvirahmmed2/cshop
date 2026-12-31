@@ -14,11 +14,10 @@ export async function GET() {
     const auth = await requireStaffPermission('issues.manage');
     if (!auth.ok) return auth.response;
     const res = await query(
-      `SELECT id, issue_number, branch_id, source_panel, title, description, priority, status,
+      `SELECT id, issue_number, source_panel, title, description, priority, status,
               response, responded_by, responded_by_type, responded_at, created_at
-       FROM issues WHERE deleted_at IS NULL AND (branch_id = $1 OR branch_id IS NULL)
-       ORDER BY created_at DESC`,
-      [auth.staff.branch_id]
+       FROM issues WHERE deleted_at IS NULL
+       ORDER BY created_at DESC`
     );
     return NextResponse.json({ ok: true, data: res.rows });
   } catch (err) {
@@ -39,9 +38,9 @@ export async function PATCH(request) {
       `UPDATE issues
        SET response = $1, status = $2, responded_by = $3, responded_by_type = 'staff', responded_at = NOW(),
            resolved_at = CASE WHEN $2 IN ('resolved','closed') THEN NOW() ELSE resolved_at END, updated_at = NOW()
-       WHERE id = $4 AND deleted_at IS NULL AND (branch_id = $5 OR branch_id IS NULL)
+       WHERE id = $4 AND deleted_at IS NULL
        RETURNING id, issue_number, status, response, responded_by, responded_by_type, responded_at`,
-      [d.response, d.status, auth.staff.id, d.id, auth.staff.branch_id]
+      [d.response, d.status, auth.staff.id, d.id]
     );
     if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Issue not found.' }, { status: 404 });
     return NextResponse.json({ ok: true, data: res.rows[0] });

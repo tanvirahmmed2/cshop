@@ -36,9 +36,7 @@ export async function GET(_request, { params }) {
 
     const [orderRes, itemsRes, paymentsRes, statusesRes] = await Promise.all([
       query(
-        `SELECT o.id, o.order_number, o.invoice_number, o.channel, o.branch_id, b.name AS branch_name,
-                b.phone AS branch_phone, b.email AS branch_email,
-                NULLIF(CONCAT_WS(', ', NULLIF(b.address_line_1, ''), NULLIF(b.address_line_2, ''), NULLIF(b.city, ''), NULLIF(b.state, '')), '') AS branch_address,
+        `SELECT o.id, o.order_number, o.invoice_number, o.channel,
                 o.customer_id, o.user_id, o.customer_name_snapshot, o.customer_phone_snapshot, o.customer_email_snapshot,
                 o.shipping_address_snapshot, o.status_id, os.code AS status_code, os.name AS status_name,
                 o.subtotal, o.discount_amount, o.tax_amount, o.shipping_charge, o.total_amount, o.paid_amount,
@@ -48,7 +46,6 @@ export async function GET(_request, { params }) {
                 o.courier_status, o.tracking_number,
                 o.customer_note, o.internal_note, o.placed_at, o.confirmed_at, o.shipped_at, o.delivered_at, o.completed_at, o.returned_at, o.cancelled_at, o.created_at
          FROM orders o
-         LEFT JOIN branches b ON b.id = o.branch_id
          LEFT JOIN order_statuses os ON os.id = o.status_id
          WHERE o.id = $1 AND o.deleted_at IS NULL LIMIT 1`,
         [id]
@@ -173,7 +170,6 @@ export async function PATCH(request, { params }) {
     }
 
     let changedVariants = [];
-    let branchId = null;
     const effectiveAction = d.action !== 'update'
       ? d.action
       : d.status_code === 'confirmed'
@@ -196,7 +192,6 @@ export async function PATCH(request, { params }) {
       );
       const order = exRes.rows[0];
       if (!order) return null;
-      branchId = order.branch_id;
 
       if (effectiveAction === 'confirm') {
         const st = await client.query(`SELECT id FROM order_statuses WHERE code = 'confirmed' LIMIT 1`);
@@ -267,7 +262,7 @@ export async function PATCH(request, { params }) {
 
     if (!updated) return NextResponse.json({ ok: false, error: 'Order not found.' }, { status: 404 });
     if (changedVariants.length > 0) {
-      await syncStockAndPurgeCarts(changedVariants, branchId, `admin:order:${effectiveAction}`);
+      await syncStockAndPurgeCarts(changedVariants, `admin:order:${effectiveAction}`);
     }
     await logAdminActivity({ account: auth.admin, module: 'orders', action: effectiveAction, entityType: 'orders', entityId: id, request });
     return NextResponse.json({ ok: true, message: 'Order updated.', data: updated });

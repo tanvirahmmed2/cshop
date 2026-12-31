@@ -38,7 +38,7 @@ export async function POST(request, { params }) {
        RETURNING id, variant_id, product_id, image_url, public_id, alt_text, is_primary, sort_order, created_at`,
       [variantId, product.id, uploaded.url, uploaded.publicId, altText, isPrimary, sortOrder]
     );
-    await logManagerActivity({ account: auth.manager, branchId: auth.manager.branch_id, module: 'items', action: 'upload_image', entityType: 'product_variant_images', entityId: imgRes.rows[0].id, request });
+    await logManagerActivity({ account: auth.manager, module: 'items', action: 'upload_image', entityType: 'product_variant_images', entityId: imgRes.rows[0].id, request });
     return NextResponse.json({ ok: true, data: imgRes.rows[0] }, { status: 201 });
   } catch (err) {
     return NextResponse.json({ ok: false, error: err.message || 'Image upload failed.' }, { status: 500 });
@@ -61,7 +61,7 @@ export async function DELETE(request, { params }) {
     );
     if (!imgRes.rows[0]) return NextResponse.json({ ok: false, error: 'Image not found.' }, { status: 404 });
     if (imgRes.rows[0].public_id) await deleteImage(imgRes.rows[0].public_id).catch(() => {});
-    await logManagerActivity({ account: auth.manager, branchId: auth.manager.branch_id, module: 'items', action: 'delete_image', entityType: 'product_variant_images', entityId: imageId, request });
+    await logManagerActivity({ account: auth.manager, module: 'items', action: 'delete_image', entityType: 'product_variant_images', entityId: imageId, request });
     return NextResponse.json({ ok: true, data: { deleted: true } });
   } catch {
     return NextResponse.json({ ok: false, error: 'Internal server error.' }, { status: 500 });

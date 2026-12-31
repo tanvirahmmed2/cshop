@@ -4,7 +4,7 @@ import { getManagerSession } from '@/lib/middlewares/manager';
 
 export const metadata = {
   title: 'Manager Access',
-  description: 'Manager authentication portal for Monihari branch operations.',
+  description: 'Manager authentication portal for Monihari store operations.',
 };
 export const instant = false;
 

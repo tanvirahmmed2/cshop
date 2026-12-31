@@ -13,8 +13,6 @@ export async function GET(request) {
   try {
     const auth = await requireManagerPermission('customers.view');
     if (!auth.ok) return auth.response;
-    const branchId = auth.manager.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Manager branch is required.' }, { status: 403 });
     const search = (new URL(request.url).searchParams.get('search') || '').trim();
     const page = Math.max(1, Math.floor(Number(new URL(request.url).searchParams.get('page') || 1)) || 1);
     const limit = Math.min(100, Math.max(1, Math.floor(Number(new URL(request.url).searchParams.get('limit') || 20)) || 20));

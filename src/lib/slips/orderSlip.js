@@ -24,7 +24,6 @@ function formatMoney(val) {
 
 export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip', shop: shopOverride = null } = {}) {
   const shop = { ...DEFAULT_SHOP, ...(shopOverride || {}) };
-  const branchName = order?.branch_name || 'Main Headquarters';
 
   const addr = order?.shipping_address_snapshot || null;
   const items = Array.isArray(order?.items) ? order.items : [];
@@ -69,10 +68,6 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
     <div class="shop">${escapeHtml(shop.name)}</div>
     ${shop.address ? `<div class="small">${escapeHtml(shop.address)}</div>` : ''}
     <div class="small">${[shop.phone ? `Tel: ${escapeHtml(shop.phone)}` : '', shop.email ? escapeHtml(shop.email) : ''].filter(Boolean).join(' | ')}</div>
-  </div>
-  <div class="hr"></div>
-  <div class="center">
-    <div class="name">${escapeHtml(branchName)}</div>
   </div>
   <div class="hr"></div>
   <div>Invoice: ${escapeHtml(order?.order_number || '')}</div>
@@ -125,7 +120,6 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
   .shop-name { font-size: 22px; font-weight: 700; margin: 0; color: #F48721; }
   .title { font-size: 16px; font-weight: 600; margin: 0; }
   .muted { color: #555; font-size: 11px; margin: 2px 0; }
-  .branch-name { font-size: 12px; font-weight: 600; color: #111; margin: 4px 0 0; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
   .box { border: 1px solid #e5e5e5; border-radius: 4px; padding: 10px 12px; }
   .box h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #666; }
@@ -146,7 +140,6 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
         <p class="shop-name">${escapeHtml(shop.name)}</p>
         ${shop.address ? `<p class="muted">${escapeHtml(shop.address)}</p>` : ''}
         <p class="muted">${[shop.phone ? `Phone: ${escapeHtml(shop.phone)}` : '', shop.email ? `Email: ${escapeHtml(shop.email)}` : ''].filter(Boolean).join(' • ')}</p>
-        <p class="branch-name">${escapeHtml(branchName)}</p>
       </div>
       <div style="text-align:right">
         <p class="title">${escapeHtml(title)}</p>

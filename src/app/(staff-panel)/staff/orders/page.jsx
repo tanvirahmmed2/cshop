@@ -42,7 +42,7 @@ export default function StaffOrdersPage() {
 
   return (
     <div className="space-y-5 w-full">
-      <div className="flex justify-between items-center"><h1 className="panel-title">Branch Orders</h1><span>Total: {meta.total}</span></div>
+      <div className="flex justify-between items-center"><h1 className="panel-title">Orders</h1><span>Total: {meta.total}</span></div>
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
       <div className="magic-card p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
         <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search order #, customer..." className="input-style min-w-0" />

@@ -8,7 +8,7 @@ export default function ManagerStocksReportPage() {
   useEffect(() => { fetch('/api/manager/reports/stocks').then((r) => r.json()).then((j) => { if (j?.ok) setRows(j.data || []); }); }, []);
   return (
     <div className="space-y-5 w-full">
-      <div className="flex justify-between items-center"><h1 className="panel-title">Branch Stocks Report</h1><Link href="/manager/reports" className="magic-btn-secondary">Back</Link></div>
+      <div className="flex justify-between items-center"><h1 className="panel-title">Stocks Report</h1><Link href="/manager/reports" className="magic-btn-secondary">Back</Link></div>
       <div className="panel-table-wrap">
         <table className="panel-table">
           <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]"><tr><th className="px-4 py-3">Product</th><th className="px-4 py-3">Barcode</th><th className="px-4 py-3">Available</th><th className="px-4 py-3">Value</th></tr></thead>

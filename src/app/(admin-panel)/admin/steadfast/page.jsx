@@ -49,7 +49,7 @@ export default function AdminSteadfastPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Steadfast Orders</h1>
-          <p className="panel-subtitle">Track parcels dispatched via Steadfast across all branches.</p>
+          <p className="panel-subtitle">Track parcels dispatched via Steadfast.</p>
         </div>
         <button type="button" onClick={load} className="magic-btn-secondary cursor-pointer">Refresh</button>
       </div>
@@ -75,7 +75,6 @@ export default function AdminSteadfastPage() {
           <thead>
             <tr>
               <th>Order #</th>
-              <th>Branch</th>
               <th>Customer</th>
               <th>Consignment / Tracking</th>
               <th>Courier Status</th>
@@ -85,13 +84,12 @@ export default function AdminSteadfastPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} className="panel-empty"><span className="loader loader-sm" /></td></tr>
+              <tr><td colSpan={6} className="panel-empty"><span className="loader loader-sm" /></td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={7} className="panel-empty">No Steadfast orders found.</td></tr>
+              <tr><td colSpan={6} className="panel-empty">No Steadfast orders found.</td></tr>
             ) : rows.map((o) => (
               <tr key={o.id}>
                 <td><Link href={`/admin/orders/${o.id}`} className="font-mono text-xs text-[var(--primary)] hover:underline">{o.order_number}</Link></td>
-                <td className="text-xs">{o.branch_name || '—'}</td>
                 <td className="text-xs"><p className="font-medium">{o.customer_name_snapshot || '—'}</p><p className="text-[var(--fg-muted)]">{o.customer_phone_snapshot || ''}</p></td>
                 <td className="font-mono text-xs"><p>{o.courier_consignment_id || '—'}</p><p className="text-[var(--fg-muted)]">{o.courier_tracking_code || ''}</p></td>
                 <td><span className="panel-badge">{o.courier_status || o.status_name || '—'}</span></td>

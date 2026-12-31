@@ -9,7 +9,6 @@ export function ManagerContextProvider({ children }) {
   const [theme, setTheme] = useState('light');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [manager, setManager] = useState(null);
-  const [activeBranch, setActiveBranch] = useState(null);
   const [permissions, setPermissions] = useState([]);
 
   const hasPermission = useCallback(
@@ -22,11 +21,10 @@ export function ManagerContextProvider({ children }) {
       theme, setTheme,
       sidebarOpen, setSidebarOpen,
       manager, setManager,
-      activeBranch, setActiveBranch,
       permissions, setPermissions,
       hasPermission,
     }),
-    [theme, sidebarOpen, manager, activeBranch, permissions, hasPermission]
+    [theme, sidebarOpen, manager, permissions, hasPermission]
   );
 
   return <ManagerContext.Provider value={value}>{children}</ManagerContext.Provider>;

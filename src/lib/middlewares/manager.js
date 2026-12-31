@@ -102,13 +102,12 @@ export async function getManagerSession() {
     if (!rawToken)
         return null;
     const res = await query(`SELECT s.id AS session_id, s.expires_at, s.is_two_factor_verified,
-            m.id, m.role_id, m.branch_id, m.full_name, m.email, m.phone, m.username,
+            m.id, m.role_id, m.full_name, m.email, m.phone, m.username,
             m.designation, m.status, m.is_active, m.is_locked,
-            r.name AS role_name, r.slug AS role_slug, b.name AS branch_name, b.code AS branch_code
+            r.name AS role_name, r.slug AS role_slug
      FROM manager_sessions s
      INNER JOIN managers m ON m.id = s.manager_id
      LEFT JOIN manager_roles r ON r.id = m.role_id
-     LEFT JOIN branches b ON b.id = m.branch_id
      WHERE s.refresh_token = $1
        AND s.revoked_at IS NULL
        AND s.expires_at > NOW()
@@ -147,13 +146,12 @@ export async function logManagerLogin({ accountId = null, identifier, status, fa
     await query(`INSERT INTO manager_login_logs (manager_id, identifier, status, failure_reason, session_id, ip_address, user_agent)
      VALUES ($1, $2, $3, $4, $5, $6, $7)`, [accountId, String(identifier || '').slice(0, 255), status, failureReason, sessionId, ip, userAgent]).catch((err) => console.error('[logManagerLogin]', err.message));
 }
-export async function logManagerActivity({ account, branchId = null, module, action, entityType = null, entityId = null, description = null, oldValues = null, newValues = null, request = null, }) {
+export async function logManagerActivity({ account, module, action, entityType = null, entityId = null, description = null, oldValues = null, newValues = null, request = null, }) {
     const { ip, userAgent } = request ? getManagerRequestMeta(request) : { ip: null, userAgent: null };
-    await query(`INSERT INTO manager_activity_logs (manager_id, actor_name, branch_id, module, action, entity_type, entity_id, description, old_values, new_values, ip_address, user_agent)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, [
+    await query(`INSERT INTO manager_activity_logs (manager_id, actor_name, module, action, entity_type, entity_id, description, old_values, new_values, ip_address, user_agent)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, [
         account?.id || null,
         account?.full_name || null,
-        branchId || account?.branch_id || null,
         module,
         action,
         entityType,

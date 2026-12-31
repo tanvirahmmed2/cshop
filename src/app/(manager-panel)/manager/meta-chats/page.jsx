@@ -18,9 +18,9 @@ export default function ManagerMetaChatsHubPage() {
   }, []);
 
   const channels = [
-    { key: 'facebook', name: 'Facebook Chats', desc: 'Branch Messenger conversations.', href: '/manager/meta-chats/facebook' },
-    { key: 'instagram', name: 'Instagram Chats', desc: 'Branch Instagram DM conversations.', href: '/manager/meta-chats/instagram' },
-    { key: 'whatsapp', name: 'WhatsApp Chats', desc: 'Branch WhatsApp Business messages.', href: '/manager/meta-chats/whatsapp' },
+    { key: 'facebook', name: 'Facebook Chats', desc: 'Messenger conversations.', href: '/manager/meta-chats/facebook' },
+    { key: 'instagram', name: 'Instagram Chats', desc: 'Instagram DM conversations.', href: '/manager/meta-chats/instagram' },
+    { key: 'whatsapp', name: 'WhatsApp Chats', desc: 'WhatsApp Business messages.', href: '/manager/meta-chats/whatsapp' },
   ];
 
   return (

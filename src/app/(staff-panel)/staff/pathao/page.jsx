@@ -49,7 +49,7 @@ export default function StaffPathaoPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Pathao Orders</h1>
-          <p className="panel-subtitle">Branch orders dispatched via Pathao courier.</p>
+          <p className="panel-subtitle">Orders dispatched via Pathao courier.</p>
         </div>
         <button type="button" onClick={load} className="magic-btn-secondary cursor-pointer">Refresh</button>
       </div>

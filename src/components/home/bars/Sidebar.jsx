@@ -33,7 +33,6 @@ const Sidebar = () => {
               ['/products', 'Products'],
               ['/category', 'Categories'],
               ['/brands', 'Brands'],
-              ['/branches', 'Branches'],
               ['/vouchers', 'Vouchers'],
               ['/reviews', 'Reviews'],
               ['/track-orders', 'Track Order'],

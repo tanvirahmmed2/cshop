@@ -50,16 +50,6 @@ export async function POST(request) {
         throw err;
       }
 
-      const branchRes = await client.query(
-        `SELECT id FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY is_main DESC, created_at ASC LIMIT 1`
-      );
-      const branchId = branchRes.rows[0]?.id;
-      if (!branchId) {
-        const err = new Error('No active branch available to fulfill this order.');
-        err.status = 400;
-        throw err;
-      }
-
       const statusRes = await client.query(`SELECT id FROM order_statuses WHERE code = 'pending' LIMIT 1`);
       const pendingStatusId = statusRes.rows[0]?.id;
       if (!pendingStatusId) throw new Error('Order status "pending" is not seeded.');
@@ -142,15 +132,15 @@ export async function POST(request) {
 
       const oRes = await client.query(
         `INSERT INTO orders
-           (order_number, invoice_number, channel, branch_id, user_id, customer_id, status_id,
+           (order_number, invoice_number, channel, user_id, customer_id, status_id,
             shipping_address_id, shipping_address_snapshot, customer_name_snapshot, customer_phone_snapshot, customer_email_snapshot,
             subtotal, discount_amount, shipping_charge, total_amount, paid_amount,
             payment_method, payment_status, stock_state, paystation_invoice_number,
             delivery_method, customer_note, placed_at)
-         VALUES ($1,$2,'online',$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,0,$16,'unpaid','none',$17,'courier',$18,NOW())
-         RETURNING id, order_number, branch_id, total_amount, stock_state, paystation_invoice_number`,
+         VALUES ($1,$2,'online',$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,0,$15,'unpaid','none',$16,'courier',$17,NOW())
+         RETURNING id, order_number, total_amount, stock_state, paystation_invoice_number`,
         [
-          orderNumber, orderNumber, branchId, auth.user.id, customerId, pendingStatusId,
+          orderNumber, orderNumber, auth.user.id, customerId, pendingStatusId,
           addr.id, JSON.stringify(addressSnapshot), addr.recipient_name, addrPhone, auth.user.email || null,
           subtotal, totalDiscount, shippingCharge, totalAmount,
           input.payment_method, paystationInvoice, input.customer_note || null,
@@ -184,7 +174,7 @@ export async function POST(request) {
     });
 
     // Live Socket.IO update + purge out-of-stock cart items
-    await syncStockAndPurgeCarts(created.changedVariantIds, created.order.branch_id, `checkout:${input.payment_method}`);
+    await syncStockAndPurgeCarts(created.changedVariantIds, `checkout:${input.payment_method}`);
 
     if (input.payment_method === 'paystation') {
       try {
@@ -213,7 +203,7 @@ export async function POST(request) {
       } catch (psErr) {
         // Release reserved stock if PayStation initiation fails or is unconfigured
         await withTransaction(async (client) => {
-          const oRes = await client.query(`SELECT id, order_number, branch_id, stock_state FROM orders WHERE id = $1 FOR UPDATE`, [created.order.id]);
+          const oRes = await client.query(`SELECT id, order_number, stock_state FROM orders WHERE id = $1 FOR UPDATE`, [created.order.id]);
           if (oRes.rows[0]) {
             await restoreOrderStock(client, oRes.rows[0], { id: auth.user.id, type: 'system' }, 'PayStation initiation failed');
             const cancelSt = await client.query(`SELECT id FROM order_statuses WHERE code = 'cancelled' LIMIT 1`);
@@ -222,7 +212,7 @@ export async function POST(request) {
             }
           }
         }).catch(() => {});
-        await syncStockAndPurgeCarts(created.changedVariantIds, created.order.branch_id, 'paystation_init_failed');
+        await syncStockAndPurgeCarts(created.changedVariantIds, 'paystation_init_failed');
         return NextResponse.json({ ok: false, code: psErr.code || 'PAYSTATION_ERROR', error: psErr.message }, { status: psErr.status || 502 });
       }
     }

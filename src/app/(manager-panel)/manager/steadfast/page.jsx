@@ -49,7 +49,7 @@ export default function ManagerSteadfastPage() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Steadfast Orders</h1>
-          <p className="panel-subtitle">Branch orders dispatched via Steadfast courier.</p>
+          <p className="panel-subtitle">Orders dispatched via Steadfast courier.</p>
         </div>
         <button type="button" onClick={load} className="magic-btn-secondary cursor-pointer">Refresh</button>
       </div>

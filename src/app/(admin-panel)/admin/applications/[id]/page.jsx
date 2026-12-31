@@ -52,10 +52,9 @@ function ApplicationDetailInner({ params }) {
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
 
       <div className="magic-card p-6 space-y-3 text-sm">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div><span className="text-xs text-[var(--fg-subtle)] block">Applicant</span><strong>{item.applicant_name}</strong> ({item.applicant_type})</div>
           <div><span className="text-xs text-[var(--fg-subtle)] block">Contact</span>{item.applicant_email || '—'} · {item.applicant_phone || '—'}</div>
-          <div><span className="text-xs text-[var(--fg-subtle)] block">Branch</span>{item.branch_name || 'All'}</div>
         </div>
         <div className="pt-3 border-t border-[var(--border)] whitespace-pre-wrap">{item.description}</div>
       </div>

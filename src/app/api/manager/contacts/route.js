@@ -21,15 +21,15 @@ export async function GET(request) {
     const offset = (page - 1) * limit;
     const status = (searchParams.get('status') || '').trim();
 
-    const clauses = ['c.deleted_at IS NULL', '(c.branch_id = $1 OR c.branch_id IS NULL)'];
-    const params = [manager.branch_id];
+    const clauses = ['c.deleted_at IS NULL'];
+    const params = [];
     if (status) { params.push(status); clauses.push(`c.status = $${params.length}`); }
 
     const whereSql = clauses.join(' AND ');
     const [countRes, rowsRes] = await Promise.all([
       query(`SELECT COUNT(*)::int AS total FROM contacts c WHERE ${whereSql}`, params),
       query(
-        `SELECT c.id, c.request_code, c.branch_id, c.contact_type, c.full_name, c.email, c.phone,
+        `SELECT c.id, c.request_code, c.contact_type, c.full_name, c.email, c.phone,
                 c.subject, c.message, c.status, c.reply_text, c.replied_by, c.replied_by_type, c.replied_at, c.created_at
          FROM contacts c
          WHERE ${whereSql}
@@ -61,9 +61,9 @@ export async function PATCH(request) {
     const res = await query(
       `UPDATE contacts
        SET reply_text = $1, status = $2, replied_by = $3, replied_by_type = 'manager', replied_at = NOW(), updated_at = NOW()
-       WHERE id = $4 AND deleted_at IS NULL AND (branch_id = $5 OR branch_id IS NULL)
+       WHERE id = $4 AND deleted_at IS NULL
        RETURNING id, request_code, full_name, status, reply_text, replied_by, replied_by_type, replied_at`,
-      [d.reply_text, d.status, manager.id, d.id, manager.branch_id]
+      [d.reply_text, d.status, manager.id, d.id]
     );
     if (!res.rows[0]) return NextResponse.json({ ok: false, error: 'Contact not found.' }, { status: 404 });
     await logManagerActivity({ account: manager, module: 'contacts', action: 'reply', entityType: 'contacts', entityId: d.id, request });

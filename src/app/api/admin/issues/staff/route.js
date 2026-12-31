@@ -16,18 +16,15 @@ export async function GET(request) {
 
     const { searchParams } = new URL(request.url);
     const status = (searchParams.get('status') || '').trim();
-    const branchId = (searchParams.get('branch_id') || '').trim();
     const clauses = ["i.deleted_at IS NULL", "i.source_panel = 'staff'"];
     const params = [];
     if (status) { params.push(status); clauses.push(`i.status = $${params.length}`); }
-    if (branchId) { params.push(branchId); clauses.push(`i.branch_id = $${params.length}`); }
 
     const res = await query(
-      `SELECT i.id, i.issue_number, i.branch_id, b.name AS branch_name, i.source_panel,
+      `SELECT i.id, i.issue_number, i.source_panel,
               i.reported_by, i.reported_by_type, i.title, i.description, i.priority, i.status,
               i.response, i.responded_by, i.responded_by_type, i.responded_at, i.resolved_at, i.created_at
        FROM issues i
-       LEFT JOIN branches b ON b.id = i.branch_id
        WHERE ${clauses.join(' AND ')}
        ORDER BY i.created_at DESC
        LIMIT 100`,

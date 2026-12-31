@@ -36,10 +36,10 @@ export async function POST(request) {
     if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message }, { status: 422 });
     const d = parsed.data;
     const res = await query(
-      `INSERT INTO notes (branch_id, owner_id, owner_type, title, content, color, visibility, is_pinned)
-       VALUES ($1, $2, 'manager', $3, $4, $5, 'private', $6)
+      `INSERT INTO notes (owner_id, owner_type, title, content, color, visibility, is_pinned)
+       VALUES ($1, 'manager', $2, $3, $4, 'private', $5)
        RETURNING id, title, content, color, visibility, is_pinned, created_at, updated_at`,
-      [auth.manager.branch_id, auth.manager.id, d.title, d.content, d.color, d.is_pinned]
+      [auth.manager.id, d.title, d.content, d.color, d.is_pinned]
     );
     return NextResponse.json({ ok: true, data: res.rows[0] }, { status: 201 });
   } catch (err) {

@@ -222,7 +222,6 @@ export async function POST(request) {
 
     await logManagerActivity({
       account: auth.manager,
-      branchId: auth.manager.branch_id,
       module: 'discounts',
       action: discountValue === 0 ? 'clear' : 'apply',
       entityType: 'product_variants',

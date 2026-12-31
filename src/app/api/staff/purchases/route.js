@@ -13,8 +13,6 @@ const createSchema = z.object({
   status_code: z.enum(['pending', 'ordered', 'received']).default('received'),
   reference_no: z.string().max(100).optional().or(z.literal('')),
   paid_amount: z.coerce.number().min(0).default(0),
-  account_target: z.enum(['branch', 'central']).default('branch'),
-  branch_balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
   balance_id: z.string().uuid().nullable().optional().or(z.literal('')),
   payment_method: z.enum(['cash', 'bank_transfer', 'bkash', 'nagad', 'other']).default('cash'),
   items: z.array(z.object({
@@ -29,18 +27,15 @@ export async function GET() {
   try {
     const auth = await requireStaffPermission('purchases.view');
     if (!auth.ok) return auth.response;
-    const branchId = auth.staff.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
-    const [rowsRes, suppliersRes, variantsRes, bbRes, balRes] = await Promise.all([
+    const [rowsRes, suppliersRes, variantsRes, balRes] = await Promise.all([
       query(
-        `SELECT p.id, p.purchase_number, p.branch_id, s.company_name AS supplier_name, ps.name AS status_name,
+        `SELECT p.id, p.purchase_number, s.company_name AS supplier_name, ps.name AS status_name,
                 p.purchase_date, p.total_amount, p.paid_amount, p.due_amount, p.payment_status, p.created_at
          FROM purchases p
          LEFT JOIN suppliers s ON s.id = p.supplier_id
          LEFT JOIN purchase_statuses ps ON ps.id = p.status_id
-         WHERE p.deleted_at IS NULL AND p.branch_id = $1
-         ORDER BY p.purchase_date DESC, p.created_at DESC LIMIT 100`,
-        [branchId]
+         WHERE p.deleted_at IS NULL
+         ORDER BY p.purchase_date DESC, p.created_at DESC LIMIT 100`
       ),
       query(`SELECT id, company_name FROM suppliers WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY company_name ASC`),
       query(
@@ -58,14 +53,12 @@ export async function GET() {
                 ) AS image_url,
                 ROUND(CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2) AS discount_amount,
                 GREATEST(ROUND(pv.selling_price - CASE WHEN pv.discount_type = 'percentage' THEN (pv.selling_price * LEAST(pv.discount, 100)) / 100.0 ELSE LEAST(pv.discount, pv.selling_price) END, 2), 0) AS final_price,
-                COALESCE((SELECT SUM(s.quantity - s.reserved_quantity)::int FROM product_variant_stocks s WHERE s.variant_id = pv.id AND s.branch_id = $1), 0) AS available_stock
+                COALESCE((SELECT SUM(s.quantity - s.reserved_quantity)::int FROM product_variant_stocks s WHERE s.variant_id = pv.id), 0) AS available_stock
          FROM product_variants pv
          INNER JOIN products p ON p.id = pv.product_id
          WHERE pv.deleted_at IS NULL AND p.deleted_at IS NULL
-         ORDER BY p.name ASC`,
-        [branchId]
+         ORDER BY p.name ASC`
       ),
-      query(`SELECT bb.id, bb.branch_id, b.name AS branch_name, bb.currency, bb.current_balance FROM branch_balances bb LEFT JOIN branches b ON b.id = bb.branch_id WHERE bb.branch_id = $1 AND bb.is_active = TRUE ORDER BY bb.currency ASC`, [branchId]),
       query(`SELECT id, code, name, currency, current_balance, is_default FROM balances WHERE is_active = TRUE ORDER BY is_default DESC, name ASC`),
     ]);
     return NextResponse.json({
@@ -74,7 +67,6 @@ export async function GET() {
       meta: {
         suppliers: suppliersRes.rows,
         variants: variantsRes.rows,
-        branch_balances: bbRes.rows,
         balances: balRes.rows,
       },
     });
@@ -88,8 +80,6 @@ export async function POST(request) {
   try {
     const auth = await requireStaffPermission('purchases.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.staff.branch_id;
-    if (!branchId) return NextResponse.json({ ok: false, error: 'Branch assignment required.' }, { status: 403 });
 
     const body = await request.json().catch(() => null);
     const parsed = createSchema.safeParse(body);
@@ -112,27 +102,18 @@ export async function POST(request) {
       const paid = Math.min(d.paid_amount, subtotal);
 
       // STRICT BALANCE GUARD
-      let targetBranchBal = null;
       let targetCentralBal = null;
       if (paid > 0) {
-        if (d.account_target === 'central' && d.balance_id) {
-          targetCentralBal = (await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [d.balance_id])).rows[0] || null;
-        } else {
-          targetBranchBal = d.branch_balance_id
-            ? (await client.query(`SELECT id, current_balance FROM branch_balances WHERE id = $1 AND branch_id = $2 AND is_active = TRUE FOR UPDATE`, [d.branch_balance_id, branchId])).rows[0] || null
-            : (await client.query(`SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`, [branchId])).rows[0] || null;
-          if (!targetBranchBal && d.account_target === 'central') {
-            targetCentralBal = (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null;
-          }
-        }
-        const activeBal = targetBranchBal || targetCentralBal;
-        if (!activeBal) {
-          const err = new Error('No active balance account found for this branch.');
+        targetCentralBal = d.balance_id
+          ? (await client.query(`SELECT id, current_balance FROM balances WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [d.balance_id])).rows[0] || null
+          : (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null;
+        if (!targetCentralBal) {
+          const err = new Error('No active balance account found.');
           err.status = 400;
           err.code = 'INSUFFICIENT_BALANCE';
           throw err;
         }
-        const avail = Number(activeBal.current_balance || 0);
+        const avail = Number(targetCentralBal.current_balance || 0);
         if (paid > avail) {
           const err = new Error(`Insufficient balance. Available: ৳${avail.toFixed(2)}, Required: ৳${paid.toFixed(2)}.`);
           err.status = 400;
@@ -143,9 +124,9 @@ export async function POST(request) {
       }
 
       const pRes = await client.query(
-        `INSERT INTO purchases (purchase_number, branch_id, supplier_id, status_id, reference_no, subtotal, total_amount, paid_amount, payment_status, created_by, created_by_type)
-         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,'staff') RETURNING *`,
-        [makeCode('PUR'), branchId, d.supplier_id, statusId, d.reference_no || null, subtotal, paid, paid >= subtotal ? 'paid' : paid > 0 ? 'partial' : 'unpaid', auth.staff.id]
+        `INSERT INTO purchases (purchase_number, supplier_id, status_id, reference_no, subtotal, total_amount, paid_amount, payment_status, created_by, created_by_type)
+         VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,'staff') RETURNING *`,
+        [makeCode('PUR'), d.supplier_id, statusId, d.reference_no || null, subtotal, paid, paid >= subtotal ? 'paid' : paid > 0 ? 'partial' : 'unpaid', auth.staff.id]
       );
       const pur = pRes.rows[0];
       const stockChanged = [];
@@ -174,11 +155,11 @@ export async function POST(request) {
             );
           }
 
-          const stk = await client.query(`SELECT id, quantity FROM product_variant_stocks WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`, [branchId, pi.id]);
+          const stk = await client.query(`SELECT id, quantity FROM product_variant_stocks WHERE variant_id = $1 FOR UPDATE`, [pi.id]);
           const before = stk.rows[0]?.quantity || 0;
           if (stk.rows[0]) await client.query(`UPDATE product_variant_stocks SET quantity = $1, last_restocked_at = NOW() WHERE id = $2`, [before + rec, stk.rows[0].id]);
-          else await client.query(`INSERT INTO product_variant_stocks (branch_id, variant_id, quantity, last_restocked_at) VALUES ($1,$2,$3,NOW())`, [branchId, pi.id, rec]);
-          await client.query(`INSERT INTO stock_movements (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, created_by, created_by_type) VALUES ($1,$2,'purchase_in',$3,$4,$5,$6,'purchase',$7,$8,'staff')`, [branchId, pi.id, rec, before, before + rec, pi.unit_cost, pur.id, auth.staff.id]);
+          else await client.query(`INSERT INTO product_variant_stocks (variant_id, quantity, last_restocked_at) VALUES ($1,$2,NOW())`, [pi.id, rec]);
+          await client.query(`INSERT INTO stock_movements (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, created_by, created_by_type) VALUES ($1,'purchase_in',$2,$3,$4,$5,'purchase',$6,$7,'staff')`, [pi.id, rec, before, before + rec, pi.unit_cost, pur.id, auth.staff.id]);
           stockChanged.push({ variant_id: pi.id, quantity: before + rec, change: rec });
         }
       }
@@ -190,29 +171,18 @@ export async function POST(request) {
 
       if (paid > 0) {
         const payRes = await client.query(
-          `INSERT INTO purchase_payments (payment_number, purchase_id, branch_id, balance_id, branch_balance_id, supplier_id, payment_method, amount, status, paid_by, paid_by_type)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'completed',$9,'staff') RETURNING id`,
-          [makeCode('PPAY'), pur.id, branchId, targetCentralBal?.id || null, targetBranchBal?.id || null, d.supplier_id, d.payment_method, paid, auth.staff.id]
+          `INSERT INTO purchase_payments (payment_number, purchase_id, balance_id, supplier_id, payment_method, amount, status, paid_by, paid_by_type)
+           VALUES ($1,$2,$3,$4,$5,$6,'completed',$7,'staff') RETURNING id`,
+          [makeCode('PPAY'), pur.id, targetCentralBal.id, d.supplier_id, d.payment_method, paid, auth.staff.id]
         );
-        if (targetBranchBal) {
-          const before = Number(targetBranchBal.current_balance);
-          const after = Number((before - paid).toFixed(2));
-          await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetBranchBal.id]);
-          await client.query(
-            `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, branch_id, branch_balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10::jsonb,$11,'staff')`,
-            [makeCode('PTXN'), pur.id, payRes.rows[0].id, branchId, targetBranchBal.id, paid, before, after, `Purchase ${pur.purchase_number}`, JSON.stringify({ purchase_number: pur.purchase_number }), auth.staff.id]
-          );
-        } else {
-          const before = Number(targetCentralBal.current_balance);
-          const after = Number((before - paid).toFixed(2));
-          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetCentralBal.id]);
-          await client.query(
-            `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, branch_id, balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,$5,'debit',$6,$7,$8,$9,$10::jsonb,$11,'staff')`,
-            [makeCode('PTXN'), pur.id, payRes.rows[0].id, branchId, targetCentralBal.id, paid, before, after, `Purchase ${pur.purchase_number}`, JSON.stringify({ purchase_number: pur.purchase_number }), auth.staff.id]
-          );
-        }
+        const before = Number(targetCentralBal.current_balance);
+        const after = Number((before - paid).toFixed(2));
+        await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, targetCentralBal.id]);
+        await client.query(
+          `INSERT INTO purchase_transactions (transaction_number, purchase_id, purchase_payment_id, balance_id, direction, amount, balance_before, balance_after, description, metadata, created_by, created_by_type)
+           VALUES ($1,$2,$3,$4,'debit',$5,$6,$7,$8,$9::jsonb,$10,'staff')`,
+          [makeCode('PTXN'), pur.id, payRes.rows[0].id, targetCentralBal.id, paid, before, after, `Purchase ${pur.purchase_number}`, JSON.stringify({ purchase_number: pur.purchase_number }), auth.staff.id]
+        );
       }
 
       return { ...pur, _stockItems: stockChanged };
@@ -222,7 +192,6 @@ export async function POST(request) {
     delete purchase._stockItems;
     if (stockItems.length > 0) {
       await emitStockUpdate({
-        branchId,
         variantIds: stockItems.map((i) => i.variant_id),
         source: 'staff_purchase',
         items: stockItems,

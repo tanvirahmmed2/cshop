@@ -9,7 +9,6 @@ import { sendSms } from '@/lib/database/smsSender';
 import { SITE_NAME } from '@/lib/database/secret';
 
 const saleSchema = z.object({
-  branch_id: z.string().uuid().optional(),
   customer_name: z.string().trim().min(1).max(150).default('Walk-in Customer'),
   customer_phone: z.string().trim().min(4).max(30).default('0000000000'),
   payment_method: z.enum(['cash', 'card', 'bank_transfer', 'mobile_banking', 'bkash', 'nagad', 'rocket', 'other']).default('cash'),
@@ -35,22 +34,13 @@ export async function GET(request) {
     const account = auth.admin;
     const { searchParams } = new URL(request.url);
     const q = (searchParams.get('q') || '').trim();
-    let branchId = searchParams.get('branch_id') || null;
-    if (!branchId) {
-      const br = await query(`SELECT id FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY is_main DESC LIMIT 1`);
-      branchId = br.rows[0]?.id || null;
-    }
     const params = [];
     const clauses = ['pv.deleted_at IS NULL', 'pv.is_active = TRUE', 'p.deleted_at IS NULL', 'p.is_pos_visible = TRUE'];
     if (q) {
       params.push(`%${q}%`, q);
       clauses.push(`(p.name ILIKE $${params.length - 1} OR pv.name ILIKE $${params.length - 1} OR pv.barcode = $${params.length})`);
     }
-    let stockJoin = 'LEFT JOIN product_variant_stocks s ON s.variant_id = pv.id';
-    if (branchId) {
-      params.push(branchId);
-      stockJoin = `LEFT JOIN product_variant_stocks s ON s.variant_id = pv.id AND s.branch_id = $${params.length}`;
-    }
+    const stockJoin = 'LEFT JOIN product_variant_stocks s ON s.variant_id = pv.id';
     const res = await query(
       `SELECT pv.id AS variant_id, p.name AS product_name, pv.name AS variant_name, pv.barcode,
               pv.selling_price, pv.discount, pv.discount_type,
@@ -94,12 +84,6 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message || 'Validation failed.' }, { status: 422 });
     }
     const input = parsed.data;
-    let branchId = input.branch_id || null;
-    if (!branchId) {
-      const br = await query(`SELECT id FROM branches WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY is_main DESC LIMIT 1`);
-      branchId = br.rows[0]?.id;
-    }
-    if (!branchId) return NextResponse.json({ ok: false, error: 'No active branch found.' }, { status: 400 });
 
     const sale = await withTransaction(async (client) => {
       const customerPhone = normalizePhone(input.customer_phone) || '00000000000';
@@ -148,8 +132,8 @@ export async function POST(request) {
         const v = varRes.rows[0];
         if (!v) throw new Error(`Variant not found: ${item.variant_id}`);
         const stRes = await client.query(
-          `SELECT id, quantity, reserved_quantity FROM product_variant_stocks WHERE branch_id = $1 AND variant_id = $2 FOR UPDATE`,
-          [branchId, item.variant_id]
+          `SELECT id, quantity, reserved_quantity FROM product_variant_stocks WHERE variant_id = $1 FOR UPDATE`,
+          [item.variant_id]
         );
         const st = stRes.rows[0];
         const available = st ? Number(st.quantity) - Number(st.reserved_quantity) : 0;
@@ -183,21 +167,14 @@ export async function POST(request) {
       const orderNumber = makeCode('POS');
 
       const oRes = await client.query(
-        `INSERT INTO orders (order_number, invoice_number, channel, branch_id, user_id, customer_id, status_id, sold_by, sold_by_type,
+        `INSERT INTO orders (order_number, invoice_number, channel, user_id, customer_id, status_id, sold_by, sold_by_type,
            customer_name_snapshot, customer_phone_snapshot, subtotal, discount_amount, tax_amount, total_amount, paid_amount,
            change_amount, payment_method, payment_status, stock_state, delivery_method, internal_note, placed_at, completed_at)
-         VALUES ($1,$2,'pos',$3,$4,$5,$6,$7,'admin',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'deducted','pos_handover',$18,NOW(),NOW())
+         VALUES ($1,$2,'pos',$3,$4,$5,$6,'admin',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'deducted','pos_handover',$17,NOW(),NOW())
          RETURNING id, order_number, invoice_number, total_amount, paid_amount, due_amount, change_amount, payment_status`,
-        [orderNumber, orderNumber, branchId, customer.user_id || null, customer.id, statusId, account.id, customer.name, customer.phone, subtotal, totalDiscount, input.tax_amount, totalAmount, appliedPaid, changeAmount, input.payment_method, paymentStatus, input.note || null]
+        [orderNumber, orderNumber, customer.user_id || null, customer.id, statusId, account.id, customer.name, customer.phone, subtotal, totalDiscount, input.tax_amount, totalAmount, appliedPaid, changeAmount, input.payment_method, paymentStatus, input.note || null]
       );
       const order = oRes.rows[0];
-      const brInfoRes = await client.query(
-        `SELECT name, phone, email,
-                NULLIF(CONCAT_WS(', ', NULLIF(address_line_1, ''), NULLIF(address_line_2, ''), NULLIF(city, ''), NULLIF(state, '')), '') AS address
-         FROM branches WHERE id = $1 LIMIT 1`,
-        [branchId]
-      );
-      const branchInfo = brInfoRes.rows[0] || {};
 
       for (const pi of prepared) {
         await client.query(
@@ -207,45 +184,30 @@ export async function POST(request) {
         );
         await client.query(`UPDATE product_variant_stocks SET quantity = $1, updated_at = NOW() WHERE id = $2`, [pi.qty_after, pi.stock_id]);
         await client.query(
-          `INSERT INTO stock_movements (branch_id, variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
-           VALUES ($1,$2,'sale_out',$3,$4,$5,$6,'order',$7,$8,$9,'admin')`,
-          [branchId, pi.id, -pi.quantity, pi.qty_before, pi.qty_after, pi.cost_price, order.id, `POS ${order.order_number}`, account.id]
+          `INSERT INTO stock_movements (variant_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, note, created_by, created_by_type)
+           VALUES ($1,'sale_out',$2,$3,$4,$5,'order',$6,$7,$8,'admin')`,
+          [pi.id, -pi.quantity, pi.qty_before, pi.qty_after, pi.cost_price, order.id, `POS ${order.order_number}`, account.id]
         );
       }
 
       if (appliedPaid > 0) {
-        const bbRes = await client.query(
-          `SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`,
-          [branchId]
-        );
-        const bb = bbRes.rows[0] || null;
-        const balance = !bb
-          ? (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null
-          : null;
-        const payRes = await client.query(
-          `INSERT INTO payments (payment_number, order_id, branch_id, balance_id, branch_balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,'inflow','order',$8,$9,'completed',$10,'admin') RETURNING id`,
-          [makeCode('PAY'), order.id, branchId, balance?.id || null, bb?.id || null, customer.user_id || null, customer.id, input.payment_method, appliedPaid, account.id]
-        );
-        if (bb) {
-          const before = Number(bb.current_balance);
-          const after = before + appliedPaid;
-          await client.query(`UPDATE branch_balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, bb.id]);
-          await client.query(
-            `INSERT INTO transactions (transaction_number, order_id, branch_id, branch_balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,$5,'order_payment','credit',$6,$7,$8,$9,$10,'admin')`,
-            [makeCode('TXN'), order.id, branchId, bb.id, payRes.rows[0].id, appliedPaid, before, after, `POS sale ${order.order_number}`, account.id]
-          );
-        } else if (balance) {
-          const before = Number(balance.current_balance);
-          const after = before + appliedPaid;
-          await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
-          await client.query(
-            `INSERT INTO transactions (transaction_number, order_id, branch_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
-             VALUES ($1,$2,$3,$4,$5,'order_payment','credit',$6,$7,$8,$9,$10,'admin')`,
-            [makeCode('TXN'), order.id, branchId, balance.id, payRes.rows[0].id, appliedPaid, before, after, `POS sale ${order.order_number}`, account.id]
-          );
+        const balance = (await client.query(`SELECT id, current_balance FROM balances WHERE is_active = TRUE ORDER BY is_default DESC LIMIT 1 FOR UPDATE`)).rows[0] || null;
+        if (!balance) {
+          throw new Error('No active balance account found.');
         }
+        const payRes = await client.query(
+          `INSERT INTO payments (payment_number, order_id, balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
+           VALUES ($1,$2,$3,$4,$5,'inflow','order',$6,$7,'completed',$8,'admin') RETURNING id`,
+          [makeCode('PAY'), order.id, balance.id, customer.user_id || null, customer.id, input.payment_method, appliedPaid, account.id]
+        );
+        const before = Number(balance.current_balance);
+        const after = before + appliedPaid;
+        await client.query(`UPDATE balances SET current_balance = $1, updated_at = NOW() WHERE id = $2`, [after, balance.id]);
+        await client.query(
+          `INSERT INTO transactions (transaction_number, order_id, balance_id, payment_id, transaction_type, direction, amount, balance_before, balance_after, description, created_by, created_by_type)
+           VALUES ($1,$2,$3,$4,'order_payment','credit',$5,$6,$7,$8,$9,'admin')`,
+          [makeCode('TXN'), order.id, balance.id, payRes.rows[0].id, appliedPaid, before, after, `POS sale ${order.order_number}`, account.id]
+        );
       }
       // Calculate order profit and distribute to shareholder wallets by share %
       const orderRevenue = Math.max(Number((subtotal - totalDiscount).toFixed(2)), 0);
@@ -254,12 +216,12 @@ export async function POST(request) {
       if (orderNetProfit > 0) {
         const prfRes = await client.query(
           `INSERT INTO profits
-             (profit_code, branch_id, order_id, period_type, period_start, period_end,
+             (profit_code, order_id, period_type, period_start, period_end,
               total_revenue, total_cost_of_goods, total_expenses, other_income, tax_amount,
               currency, distribution_status, distributed_amount, retained_amount, notes, calculated_by, calculated_by_type, approved_by, approved_by_type, approved_at)
-           VALUES ($1,$2,$3,'order',CURRENT_DATE,CURRENT_DATE,$4,$5,0,0,0,'BDT','undistributed',0,$6,$7,$8,'admin',$8,'admin',NOW())
+           VALUES ($1,$2,'order',CURRENT_DATE,CURRENT_DATE,$3,$4,0,0,0,'BDT','undistributed',0,$5,$6,$7,'admin',$7,'admin',NOW())
            RETURNING id`,
-          [makeCode('PRF'), branchId, order.id, orderRevenue, orderCogs, orderNetProfit, `Order profit ${order.order_number}`, account.id]
+          [makeCode('PRF'), order.id, orderRevenue, orderCogs, orderNetProfit, `Order profit ${order.order_number}`, account.id]
         );
         const profitId = prfRes.rows[0].id;
         const shRes = await client.query(
@@ -331,10 +293,6 @@ export async function POST(request) {
 
       return {
         ...order,
-        branch_name: branchInfo.name || '',
-        branch_phone: branchInfo.phone || '',
-        branch_email: branchInfo.email || '',
-        branch_address: branchInfo.address || '',
         received_amount: paidRaw,
         change_amount: changeAmount,
         customer,
@@ -344,7 +302,7 @@ export async function POST(request) {
 
     const stockItems = sale._stockItems || [];
     delete sale._stockItems;
-    await syncStockAndPurgeCarts(stockItems.map((i) => i.variant_id), branchId, 'admin_pos_sale');
+    await syncStockAndPurgeCarts(stockItems.map((i) => i.variant_id), 'admin_pos_sale');
     void emitStockUpdate;
 
     const notifyPhone = normalizePhone(sale.customer?.phone);
@@ -358,10 +316,10 @@ export async function POST(request) {
       }).catch((err) => console.error('[admin/sale:sms]', err?.message || err));
     }
 
-    await logAdminActivity({ account, branchId, module: 'pos', action: 'sale', entityType: 'orders', entityId: sale.id, description: `POS ${sale.order_number}`, request });
+    await logAdminActivity({ account, module: 'pos', action: 'sale', entityType: 'orders', entityId: sale.id, description: `POS ${sale.order_number}`, request });
     return NextResponse.json({ ok: true, message: 'POS sale completed', data: sale }, { status: 201 });
   } catch (err) {
-    if (err?.message?.includes('Insufficient stock') || err?.message?.includes('not found') || err?.message?.includes('Paid amount')) {
+    if (err?.message?.includes('Insufficient stock') || err?.message?.includes('not found') || err?.message?.includes('Paid amount') || err?.message?.includes('No active balance')) {
       return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
     }
     console.error('[admin/sale:POST]', err.message);

@@ -1,8 +1,8 @@
 export const metadata = {
-  title: 'POS Billing | Manager',
-  description: 'Process fast in-branch point-of-sale orders and receipts for your assigned branch in the Monihari Manager Panel.',
+ title: 'POS Billing | Manager',
+ description: 'Process fast in-point-of-sale orders and receipts for your assigned in the Monihari Manager Panel.',
 };
 
 export default function Layout({ children }) {
-  return children;
+ return children;
 }

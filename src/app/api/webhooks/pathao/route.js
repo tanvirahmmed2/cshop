@@ -14,7 +14,6 @@ export async function POST(request) {
     }
 
     let changedVariants = [];
-    let branchId = null;
 
     const outcome = await withTransaction(async (client) => {
       const oRes = await client.query(
@@ -27,7 +26,6 @@ export async function POST(request) {
       );
       const order = oRes.rows[0];
       if (!order) return { found: false };
-      branchId = order.branch_id;
 
       await client.query(
         `UPDATE orders SET courier_status = $1, courier_response = COALESCE($2::jsonb, courier_response), updated_at = NOW() WHERE id = $3`,
@@ -73,7 +71,7 @@ export async function POST(request) {
     });
 
     if (changedVariants.length > 0) {
-      await syncStockAndPurgeCarts(changedVariants, branchId, 'courier:pathao');
+      await syncStockAndPurgeCarts(changedVariants, 'courier:pathao');
     }
 
     return NextResponse.json({ ok: true, data: outcome });

@@ -33,9 +33,7 @@ export async function GET(_request, { params }) {
 
     const [orderRes, itemsRes, paymentsRes, statusesRes] = await Promise.all([
       query(
-        `SELECT o.id, o.order_number, o.channel, b.name AS branch_name,
-                b.phone AS branch_phone, b.email AS branch_email,
-                NULLIF(CONCAT_WS(', ', NULLIF(b.address_line_1, ''), NULLIF(b.address_line_2, ''), NULLIF(b.city, ''), NULLIF(b.state, '')), '') AS branch_address,
+        `SELECT o.id, o.order_number, o.channel,
                 o.customer_name_snapshot, o.customer_phone_snapshot,
                 o.shipping_address_snapshot, os.code AS status_code, os.name AS status_name,
                 o.subtotal, o.discount_amount, o.tax_amount, o.shipping_charge,
@@ -43,10 +41,9 @@ export async function GET(_request, { params }) {
                 o.courier_provider, o.courier_name, o.courier_consignment_id, o.courier_tracking_code, o.courier_status,
                 o.placed_at, o.shipped_at, o.delivered_at, o.completed_at, o.returned_at
          FROM orders o
-         LEFT JOIN branches b ON b.id = o.branch_id
          LEFT JOIN order_statuses os ON os.id = o.status_id
-         WHERE o.id = $1 AND o.branch_id = $2 AND o.deleted_at IS NULL LIMIT 1`,
-        [id, auth.manager.branch_id]
+         WHERE o.id = $1 AND o.deleted_at IS NULL LIMIT 1`,
+        [id]
       ),
       query(
         `SELECT oi.id, p.name AS product_name_snapshot, pv.name AS variant_name_snapshot, pv.barcode,
@@ -72,7 +69,6 @@ export async function PATCH(request, { params }) {
   try {
     const auth = await requireManagerPermission('orders.manage');
     if (!auth.ok) return auth.response;
-    const branchId = auth.manager.branch_id;
     const { id } = await params;
     const body = await request.json().catch(() => null);
     const parsed = patchSchema.safeParse(body);
@@ -84,8 +80,8 @@ export async function PATCH(request, { params }) {
       if (!d.courier) return NextResponse.json({ ok: false, error: 'Courier provider required.' }, { status: 422 });
       const oRes = await query(
         `SELECT o.*, (SELECT COALESCE(SUM(oi.quantity), 1)::int FROM order_items oi WHERE oi.order_id = o.id) AS total_qty
-         FROM orders o WHERE o.id = $1 AND o.branch_id = $2 AND o.deleted_at IS NULL LIMIT 1`,
-        [id, branchId]
+         FROM orders o WHERE o.id = $1 AND o.deleted_at IS NULL LIMIT 1`,
+        [id]
       );
       const order = oRes.rows[0];
       if (!order) return NextResponse.json({ ok: false, error: 'Order not found.' }, { status: 404 });
@@ -127,7 +123,7 @@ export async function PATCH(request, { params }) {
         );
         return r.rows[0];
       });
-      await logManagerActivity({ account: auth.manager, branchId, module: 'orders', action: 'dispatch', entityType: 'orders', entityId: id, request });
+      await logManagerActivity({ account: auth.manager, module: 'orders', action: 'dispatch', entityType: 'orders', entityId: id, request });
       return NextResponse.json({ ok: true, message: `Dispatched to ${dispatch.provider}.`, data: updated });
     }
 
@@ -145,7 +141,7 @@ export async function PATCH(request, { params }) {
               : 'update';
 
     const updated = await withTransaction(async (client) => {
-      const exRes = await client.query(`SELECT * FROM orders WHERE id = $1 AND branch_id = $2 AND deleted_at IS NULL FOR UPDATE`, [id, branchId]);
+      const exRes = await client.query(`SELECT * FROM orders WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id]);
       const order = exRes.rows[0];
       if (!order) return null;
 
@@ -196,8 +192,8 @@ export async function PATCH(request, { params }) {
     });
 
     if (!updated) return NextResponse.json({ ok: false, error: 'Order not found.' }, { status: 404 });
-    if (changedVariants.length > 0) await syncStockAndPurgeCarts(changedVariants, branchId, `manager:order:${effectiveAction}`);
-    await logManagerActivity({ account: auth.manager, branchId, module: 'orders', action: effectiveAction, entityType: 'orders', entityId: id, request });
+    if (changedVariants.length > 0) await syncStockAndPurgeCarts(changedVariants, `manager:order:${effectiveAction}`);
+    await logManagerActivity({ account: auth.manager, module: 'orders', action: effectiveAction, entityType: 'orders', entityId: id, request });
     return NextResponse.json({ ok: true, message: 'Order updated.', data: updated });
   } catch (err) {
     if (err?.status) return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.status });

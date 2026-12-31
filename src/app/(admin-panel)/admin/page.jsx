@@ -138,7 +138,7 @@ export default function AdminDashboardPage() {
               {getGreeting(today.getHours())}, {profile?.full_name || 'Administrator'}
             </h1>
             <p className="text-sm text-[var(--fg-muted)]">
-              Welcome back to the Monihari Admin Command Center. Monitor orders, payments, and store operations across all branches.
+              Welcome back to the Monihari Admin Command Center. Monitor orders, payments, and store operations.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -156,7 +156,7 @@ export default function AdminDashboardPage() {
       ) : null}
 
       {/* Quick KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="panel-card">
           <p className="text-xs font-medium text-[var(--fg-subtle)]">Today&apos;s Sales</p>
           <p className="mt-1.5 text-xl font-medium text-[var(--fg)]">{fmtMoney(stats.today_sales)}</p>
@@ -172,10 +172,6 @@ export default function AdminDashboardPage() {
         <div className="panel-card">
           <p className="text-xs font-medium text-[var(--fg-subtle)]">Pending Orders</p>
           <p className="mt-1.5 text-xl font-medium text-[var(--primary)] dark:text-[var(--primary-light)]">{stats.pending_orders || 0}</p>
-        </div>
-        <div className="magic-card p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-[var(--fg-subtle)]">Active Branches</p>
-          <p className="mt-1.5 text-xl font-medium text-[var(--fg)]">{stats.total_branches || 0}</p>
         </div>
       </div>
 
@@ -222,7 +218,7 @@ export default function AdminDashboardPage() {
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] text-[var(--fg-subtle)]">Scope</p>
-                <p className="font-medium text-[var(--fg)]">All Branches (Global)</p>
+                <p className="font-medium text-[var(--fg)]">Global Admin</p>
               </div>
               <div className="sm:col-span-2 min-w-0">
                 <p className="text-[11px] text-[var(--fg-subtle)]">Last Login</p>
@@ -296,7 +292,7 @@ export default function AdminDashboardPage() {
           <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
             <div>
               <h2 className="panel-section-title">Latest Orders</h2>
-              <p className="text-xs text-[var(--fg-muted)]">Most recent online and POS orders across all branches.</p>
+              <p className="text-xs text-[var(--fg-muted)]">Most recent online and POS orders.</p>
             </div>
             <Link href="/admin/orders" className="text-xs font-medium text-[var(--primary)] dark:text-[var(--primary-light)] hover:underline">
               View All
@@ -307,7 +303,7 @@ export default function AdminDashboardPage() {
               <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
                 <tr>
                   <th className="px-4 py-2.5">Order</th>
-                  <th className="px-4 py-2.5">Customer / Branch</th>
+                  <th className="px-4 py-2.5">Customer</th>
                   <th className="px-4 py-2.5">Status</th>
                   <th className="px-4 py-2.5 text-right">Amount</th>
                 </tr>
@@ -327,7 +323,6 @@ export default function AdminDashboardPage() {
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-[var(--fg)] truncate max-w-[160px]">{o.customer_name_snapshot || 'Walk-in'}</p>
-                      <p className="text-[11px] text-[var(--fg-subtle)] truncate max-w-[160px]">{o.branch_name || '—'}</p>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span>{o.status_name || o.payment_status}</span>
@@ -373,7 +368,7 @@ export default function AdminDashboardPage() {
                   <tr key={p.id} className="hover:bg-[var(--surface-hover)]/50">
                     <td className="px-4 py-3 whitespace-nowrap">
                       <p className="font-medium text-[var(--fg)] font-mono text-xs">{p.payment_number}</p>
-                      <p className="text-[11px] text-[var(--fg-subtle)]">{new Date(p.paid_at).toLocaleDateString()} · {p.branch_name || 'Central'}</p>
+                      <p className="text-[11px] text-[var(--fg-subtle)]">{new Date(p.paid_at).toLocaleDateString()}</p>
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-[var(--fg)] capitalize">{String(p.payment_method || '').replace(/_/g, ' ')}</p>
