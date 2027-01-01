@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Minibar from '@/components/home/bars/Minibar';
-import Banner from '@/components/home/pages/Banner';
 import Categories from '@/components/home/pages/Categories';
 import FeaturedItems from '@/components/home/pages/FeaturedItems';
 import Hotdeals from '@/components/home/pages/Hotdeals';
@@ -79,15 +78,11 @@ export default function HomePage() {
         <Minibar />
       </div>
       <div className="w-full flex-1 md:pl-64 pb-12 divide-y divide-[var(--border)]">
-        <Banner src="/banner.png" alt="Featured Banner" href="/products" priority />
         {categories?.length > 0 ? <Categories categories={categories} /> : null}
         {featured?.length > 0 ? <FeaturedItems items={featured} /> : null}
-        <Banner src="/banner_2.png" alt="Promotional Banner 2" href="/products" />
         {hotDeals?.length > 0 ? <Hotdeals items={hotDeals} /> : null}
         {topSales?.length > 0 ? <TopSales items={topSales} /> : null}
-        <Banner src="/banner_3.png" alt="Promotional Banner 3" href="/vouchers" />
         {vouchers?.length > 0 ? <Vouchers vouchers={vouchers} /> : null}
-        <Banner src="/banner_4.png" alt="Promotional Banner 4" href="/category" />
         {reviews?.length > 0 ? <Reviews reviews={reviews} /> : null}
         {brands?.length > 0 ? <Brands brands={brands} /> : null}
       </div>
