@@ -32,15 +32,6 @@ function safeCompareHex(a, b) {
   }
 }
 
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 export async function POST(request) {
   try {
     const active = await getStaffSession();
@@ -97,25 +88,13 @@ export async function POST(request) {
           [account.id, otpHash, account.email, OTP_MAX_ATTEMPTS, OTP_EXPIRY_MINUTES, ip, userAgent]
         );
 
-        const greetingName = escapeHtml(account.full_name || 'Staff');
         const subject = 'Password Reset OTP';
         const text = `Hi ${account.full_name || 'Staff'},\n\nYour password reset OTP code is: ${otp}\n\nThis code expires in ${OTP_EXPIRY_MINUTES} minutes. If you did not request a password reset, please ignore this email.`;
-        const html = `
-          <div style="font-family:Inter,Arial,sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #e5e5e5;border-radius:8px;background:#ffffff;color:#000000;">
-            <h2 style="margin:0 0 12px;font-size:18px;font-weight:500;">Password reset code</h2>
-            <p style="margin:0 0 16px;font-size:14px;color:#555555;">Hi ${greetingName}, use the 6-digit OTP code below to reset your staff password.</p>
-            <div style="margin:0 0 16px;padding:14px 16px;border:1px dashed #F48721;border-radius:6px;background:#fff7ef;text-align:center;font-family:monospace;font-size:26px;letter-spacing:6px;color:#D96E0B;">
-              ${otp}
-            </div>
-            <p style="margin:0;font-size:12px;color:#757575;">This code expires in ${OTP_EXPIRY_MINUTES} minutes. If you did not request this, you can safely ignore this email.</p>
-          </div>
-        `;
 
         const mailRes = await sendMail({
           to: account.email,
           subject,
           text,
-          html,
         }).catch((err) => {
           console.error('[staff-auth/recovery:send-otp]', err?.message || err);
           return { queued: false, fallback: true, error: err?.message || 'Mail delivery failed.' };

@@ -1,4 +1,6 @@
-function parseAddress(raw, fallbackName = 'Monihari') {
+import { SITE_NAME } from './secret';
+
+function parseAddress(raw, fallbackName = SITE_NAME) {
   const str = String(raw || '').trim();
   if (!str) return null;
   const match = str.match(/^(.*)<([^>]+)>$/);
@@ -8,6 +10,21 @@ function parseAddress(raw, fallbackName = 'Monihari') {
     return name ? { name, email } : { email };
   }
   return fallbackName ? { name: fallbackName, email: str } : { email: str };
+}
+
+function stripHtmlToText(value) {
+  return String(value || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function normalizeRecipientList(input) {
@@ -27,7 +44,7 @@ function resolveBrevoConfig() {
   return {
     apiKey: (process.env.BREVO_API_KEY || '').trim(),
     apiUrl: (process.env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email').trim(),
-    senderName: (process.env.BREVO_SENDER_NAME || 'Monihari').trim(),
+    senderName: (process.env.BREVO_SENDER_NAME || SITE_NAME).trim(),
     senderEmail: (process.env.BREVO_SENDER_EMAIL || '').trim(),
   };
 }
@@ -54,6 +71,7 @@ export async function verifyMailer() {
         Accept: 'application/json',
         'api-key': cfg.apiKey,
       },
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -81,11 +99,13 @@ export async function verifyMailer() {
   }
 }
 
-export async function sendMail({ to, subject, html, text, from, cc, bcc, replyTo }) {
+export async function sendMail({ to, subject, text, html, from, cc, bcc, replyTo }) {
   const cfg = resolveBrevoConfig();
+  const cleanSubject = String(subject || '').trim();
+  const plainText = text ? String(text).trim() : stripHtmlToText(html);
 
   if (!cfg.apiKey || !cfg.senderEmail) {
-    console.info('[mailer:dev-fallback]', { to, subject, preview: (text || html || '').slice(0, 120) });
+    console.info('[mailer:dev-fallback]', { to, subject: cleanSubject, preview: plainText.slice(0, 120) });
     return { queued: false, fallback: true, provider: 'dev-fallback', messageId: `dev-${Date.now()}` };
   }
 
@@ -94,13 +114,15 @@ export async function sendMail({ to, subject, html, text, from, cc, bcc, replyTo
   if (toList.length === 0) {
     throw new Error('Recipient email address is required.');
   }
+  if (!plainText) {
+    throw new Error('Email text content is required.');
+  }
 
   const payload = {
     sender,
     to: toList,
-    subject: String(subject || ''),
-    ...(html ? { htmlContent: String(html) } : {}),
-    ...(text ? { textContent: String(text) } : {}),
+    subject: cleanSubject,
+    textContent: plainText,
   };
 
   const ccList = normalizeRecipientList(cc);
@@ -120,6 +142,7 @@ export async function sendMail({ to, subject, html, text, from, cc, bcc, replyTo
       'api-key': cfg.apiKey,
     },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
   });
 
   const data = await res.json().catch(() => ({}));

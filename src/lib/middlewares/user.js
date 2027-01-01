@@ -202,18 +202,8 @@ export async function createAndSendEmailVerificationCode({
   const greetingName = fullName || 'there';
   const subject = 'Your verification code';
   const text = `Hi ${greetingName},\n\nYour verification code is: ${otp}\n\nThis code expires in ${OTP_EXPIRY_MINUTES} minutes. If you did not request this, you can safely ignore this email.`;
-  const html = `
-    <div style="font-family:Inter,Arial,sans-serif;max-width:460px;margin:0 auto;padding:24px;border:1px solid #e5e5e5;border-radius:8px;background:#ffffff;color:#000000;">
-      <h2 style="margin:0 0 12px;font-size:18px;font-weight:500;">Verify your account</h2>
-      <p style="margin:0 0 16px;font-size:14px;color:#555555;">Hi ${greetingName}, enter the code below to verify your email address.</p>
-      <div style="margin:0 0 16px;padding:14px 16px;border:1px dashed #F48721;border-radius:6px;background:#fff7ef;text-align:center;font-family:monospace;font-size:26px;letter-spacing:6px;color:#D96E0B;">
-        ${otp}
-      </div>
-      <p style="margin:0;font-size:12px;color:#757575;">This code expires in ${OTP_EXPIRY_MINUTES} minutes. If you did not create an account, ignore this email.</p>
-    </div>
-  `;
 
-  const mailRes = await sendMail({ to: email, subject, text, html }).catch((err) => {
+  const mailRes = await sendMail({ to: email, subject, text }).catch((err) => {
     console.error('[user-auth:send-otp-mail]', err?.message || err);
     return { queued: false, fallback: true, error: err?.message || 'Mail delivery failed.' };
   });
