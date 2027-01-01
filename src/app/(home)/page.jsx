@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Minibar from '@/components/home/bars/Minibar';
-import Intro from '@/components/home/pages/Intro';
+import Banner from '@/components/home/pages/Banner';
 import Categories from '@/components/home/pages/Categories';
 import FeaturedItems from '@/components/home/pages/FeaturedItems';
 import Hotdeals from '@/components/home/pages/Hotdeals';
@@ -12,28 +12,65 @@ import Reviews from '@/components/home/pages/Reviews';
 import Brands from '@/components/home/pages/Brands';
 
 export default function HomePage() {
-  const [categories, setCategories] = useState([]);
-  const [featured, setFeatured] = useState([]);
-  const [hotDeals, setHotDeals] = useState([]);
-  const [topSales, setTopSales] = useState([]);
-  const [vouchers, setVouchers] = useState([]);
-  const [reviews, setReviews] = useState([]);
-  const [brands, setBrands] = useState([]);
+  const [categories, setCategories] = useState(null);
+  const [featured, setFeatured] = useState(null);
+  const [hotDeals, setHotDeals] = useState(null);
+  const [topSales, setTopSales] = useState(null);
+  const [vouchers, setVouchers] = useState(null);
+  const [reviews, setReviews] = useState(null);
+  const [brands, setBrands] = useState(null);
 
   useEffect(() => {
-    fetch('/api/home/items/category').then((r) => r.json()).then((j) => j?.ok && setCategories(j.data || [])).catch(() => {});
-    fetch('/api/home/items?featured=true&limit=10').then((r) => r.json()).then((j) => {
-      if (j?.ok && Array.isArray(j.data) && j.data.length > 0) {
-        setFeatured(j.data);
-      } else {
-        fetch('/api/home/items?limit=10').then((r2) => r2.json()).then((j2) => j2?.ok && setFeatured(j2.data || [])).catch(() => {});
-      }
-    }).catch(() => {});
-    fetch('/api/home/items?discounted=true&sort=discount_desc&limit=10').then((r) => r.json()).then((j) => j?.ok && setHotDeals(j.data || [])).catch(() => {});
-    fetch('/api/home/top-sales?limit=10').then((r) => r.json()).then((j) => j?.ok && setTopSales(j.data || [])).catch(() => {});
-    fetch('/api/home/vouchers').then((r) => r.json()).then((j) => j?.ok && setVouchers((j.data || []).slice(0, 10))).catch(() => {});
-    fetch('/api/home/reviews').then((r) => r.json()).then((j) => j?.ok && setReviews((j.data || []).slice(0, 10))).catch(() => {});
-    fetch('/api/home/brands').then((r) => r.json()).then((j) => j?.ok && setBrands(j.data || [])).catch(() => {});
+    let active = true;
+
+    fetch('/api/home/items/category?limit=20&sort=latest')
+      .then((r) => r.json())
+      .then((j) => active && setCategories(j?.ok && Array.isArray(j.data) ? j.data : []))
+      .catch(() => active && setCategories([]));
+
+    fetch('/api/home/items?featured=true&limit=10')
+      .then((r) => r.json())
+      .then((j) => {
+        if (!active) return;
+        if (j?.ok && Array.isArray(j.data) && j.data.length > 0) {
+          setFeatured(j.data);
+        } else {
+          fetch('/api/home/items?limit=10')
+            .then((r2) => r2.json())
+            .then((j2) => active && setFeatured(j2?.ok && Array.isArray(j2.data) ? j2.data : []))
+            .catch(() => active && setFeatured([]));
+        }
+      })
+      .catch(() => active && setFeatured([]));
+
+    fetch('/api/home/items?discounted=true&sort=discount_desc&limit=10')
+      .then((r) => r.json())
+      .then((j) => active && setHotDeals(j?.ok && Array.isArray(j.data) ? j.data : []))
+      .catch(() => active && setHotDeals([]));
+
+    fetch('/api/home/top-sales?limit=10')
+      .then((r) => r.json())
+      .then((j) => active && setTopSales(j?.ok && Array.isArray(j.data) ? j.data : []))
+      .catch(() => active && setTopSales([]));
+
+    fetch('/api/home/vouchers')
+      .then((r) => r.json())
+      .then((j) => active && setVouchers(j?.ok && Array.isArray(j.data) ? j.data.slice(0, 10) : []))
+      .catch(() => active && setVouchers([]));
+
+    fetch('/api/home/reviews')
+      .then((r) => r.json())
+      .then((j) => active && setReviews(j?.ok && Array.isArray(j.data) ? j.data.slice(0, 10) : []))
+      .catch(() => active && setReviews([]));
+
+    fetch('/api/home/brands')
+      .then((r) => r.json())
+      .then((j) => active && setBrands(j?.ok && Array.isArray(j.data) ? j.data : []))
+      .catch(() => active && setBrands([]));
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -42,14 +79,17 @@ export default function HomePage() {
         <Minibar />
       </div>
       <div className="w-full flex-1 md:pl-64 pb-12 divide-y divide-[var(--border)]">
-        <Intro />
-        <Categories categories={categories} />
-        <FeaturedItems items={featured} />
-        <Hotdeals items={hotDeals} />
-        <TopSales items={topSales} />
-        <Vouchers vouchers={vouchers} />
-        <Reviews reviews={reviews} />
-        <Brands brands={brands} />
+        <Banner src="/banner.png" alt="Featured Banner" href="/products" priority />
+        {categories?.length > 0 ? <Categories categories={categories} /> : null}
+        {featured?.length > 0 ? <FeaturedItems items={featured} /> : null}
+        <Banner src="/banner_2.png" alt="Promotional Banner 2" href="/products" />
+        {hotDeals?.length > 0 ? <Hotdeals items={hotDeals} /> : null}
+        {topSales?.length > 0 ? <TopSales items={topSales} /> : null}
+        <Banner src="/banner_3.png" alt="Promotional Banner 3" href="/vouchers" />
+        {vouchers?.length > 0 ? <Vouchers vouchers={vouchers} /> : null}
+        <Banner src="/banner_4.png" alt="Promotional Banner 4" href="/category" />
+        {reviews?.length > 0 ? <Reviews reviews={reviews} /> : null}
+        {brands?.length > 0 ? <Brands brands={brands} /> : null}
       </div>
     </div>
   );
