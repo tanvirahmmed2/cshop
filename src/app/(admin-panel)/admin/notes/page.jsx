@@ -40,7 +40,7 @@ export default function AdminNotesPage() {
           <div key={n.id} className="magic-card p-4 space-y-2">
             <div className="flex justify-between gap-2">
               <h3 className="font-medium">{n.title}</h3>
-              <button type="button" onClick={async () => { await fetch(`/api/admin/notes?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer">Delete</button>
+              <button type="button" onClick={async () => { await fetch(`/api/admin/notes?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 dark:text-rose-400 cursor-pointer">Delete</button>
             </div>
             <p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{n.content}</p>
             <p className="text-[11px] text-[var(--fg-subtle)]">{new Date(n.updated_at).toLocaleString()}</p>

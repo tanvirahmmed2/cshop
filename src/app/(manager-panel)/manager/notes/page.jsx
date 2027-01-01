@@ -24,7 +24,7 @@ export default function ManagerNotesPage() {
         <textarea required rows={3} placeholder="Write note..." value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Save Note</button>
       </form>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">{rows.map((n) => (<div key={n.id} className="magic-card p-4 space-y-2"><div className="flex justify-between"><h3 className="font-medium">{n.title}</h3><button type="button" onClick={async () => { await fetch(`/api/manager/notes?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer">Delete</button></div><p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{n.content}</p></div>))}</div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">{rows.map((n) => (<div key={n.id} className="magic-card p-4 space-y-2"><div className="flex justify-between"><h3 className="font-medium">{n.title}</h3><button type="button" onClick={async () => { await fetch(`/api/manager/notes?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 dark:text-rose-400 cursor-pointer">Delete</button></div><p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{n.content}</p></div>))}</div>
     </div>
   );
 }

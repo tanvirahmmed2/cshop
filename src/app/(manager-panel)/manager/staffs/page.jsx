@@ -30,8 +30,8 @@ export default function ManagerStaffsPage() {
   return (
     <div className="space-y-5 w-full">
       <h1 className="panel-title">Branch Staff</h1>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-4 gap-3">
         <select required value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })} className="input-style min-w-0"><option value="">Role *</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
         <input required placeholder="Full Name *" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />

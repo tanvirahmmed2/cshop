@@ -75,7 +75,7 @@ export default function StaffPurchasesPage() {
       const ex = prev.find((i) => i.variant_id === v.variant_id);
       if (ex) {
         return prev.map((i) =>
-          i.variant_id === v.variant_id ? { ...i, ordered_quantity: i.ordered_quantity + 1 } : i
+          i.variant_id === v.variant_id ? { ...i, quantity: i.quantity + 1 } : i
         );
       }
       const label = `${v.product_name}${v.variant_name && v.variant_name !== 'Default' ? ` · ${v.variant_name}` : ''}`;
@@ -85,7 +85,7 @@ export default function StaffPurchasesPage() {
           variant_id: v.variant_id,
           name: label,
           barcode: v.barcode || '',
-          ordered_quantity: 1,
+          quantity: 1,
           unit_cost: Number(v.cost_price || 0),
         },
       ];
@@ -99,7 +99,7 @@ export default function StaffPurchasesPage() {
     setFormOpen(false);
   }
 
-  const grandTotal = items.reduce((s, it) => s + Number(it.ordered_quantity || 0) * Number(it.unit_cost || 0), 0);
+  const grandTotal = items.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.unit_cost || 0), 0);
   const selectedBalance = form.account_target === 'central'
     ? (form.balance_id ? balances.find((b) => b.id === form.balance_id) : balances.find((b) => b.is_default) || balances[0])
     : (form.branch_balance_id ? branchBalances.find((bb) => bb.id === form.branch_balance_id) : branchBalances[0]);
@@ -129,7 +129,7 @@ export default function StaffPurchasesPage() {
           balance_id: form.account_target === 'central' ? (form.balance_id || null) : null,
           items: items.map((i) => ({
             variant_id: i.variant_id,
-            ordered_quantity: Number(i.ordered_quantity),
+            quantity: Number(i.quantity),
             unit_cost: Number(i.unit_cost),
           })),
         }),
@@ -198,7 +198,6 @@ export default function StaffPurchasesPage() {
               <label className="panel-label">Pay from</label>
               <select value={form.account_target} onChange={(e) => setForm({ ...form, account_target: e.target.value, branch_balance_id: '', balance_id: '' })} className="input-style">
                 <option value="branch">Branch balance</option>
-                <option value="central">Central account</option>
               </select>
             </div>
             {form.account_target === 'branch' ? (
@@ -289,7 +288,7 @@ export default function StaffPurchasesPage() {
                               {v.product_name}
                               {v.variant_name && v.variant_name !== 'Default' ? ` · ${v.variant_name}` : ''}
                             </span>
-                            {inList ? <span className="panel-badge shrink-0">{inList.ordered_quantity}×</span> : null}
+                            {inList ? <span className="panel-badge shrink-0">{inList.quantity}×</span> : null}
                           </div>
                           <p className="text-[11px] text-[var(--fg-subtle)] font-mono">
                             {v.barcode || '—'} · Cost: {fmtMoney(v.cost_price)}
@@ -333,8 +332,8 @@ export default function StaffPurchasesPage() {
                         required
                         type="number"
                         min="1"
-                        value={it.ordered_quantity}
-                        onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, ordered_quantity: Math.max(1, Number(e.target.value || 1)) } : x))}
+                        value={it.quantity}
+                        onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, quantity: Math.max(1, Number(e.target.value || 1)) } : x))}
                         className="input-style !py-1 text-xs"
                         placeholder="Qty"
                       />
@@ -352,7 +351,7 @@ export default function StaffPurchasesPage() {
                       />
                     </div>
                     <div className="md:col-span-2 text-right font-medium tabular-nums">
-                      {fmtMoney(Number(it.ordered_quantity || 0) * Number(it.unit_cost || 0))}
+                      {fmtMoney(Number(it.quantity || 0) * Number(it.unit_cost || 0))}
                     </div>
                     <div className="md:col-span-1 text-right">
                       <button

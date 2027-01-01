@@ -12,6 +12,8 @@ function UserOrdersInner({ params }) {
   const sp = useSearchParams();
   const placedNumber = sp.get('placed') || '';
   const placedOrderId = sp.get('orderId') || '';
+  const paymentParam = sp.get('payment') || '';
+  const paymentOrder = sp.get('order') || '';
 
   const [rows, setRows] = useState([]);
   const [statuses, setStatuses] = useState([]);
@@ -78,6 +80,16 @@ function UserOrdersInner({ params }) {
         <span className="panel-badge">Total: {meta.total}</span>
       </div>
 
+      {paymentParam === 'success' && paymentOrder ? (
+        <div className="panel-alert-success">
+          Payment confirmed for order <span className="font-mono font-medium">{paymentOrder}</span>.
+        </div>
+      ) : paymentParam === 'pending' && paymentOrder ? (
+        <div className="panel-card !p-3 text-sm text-[var(--fg-muted)]">
+          Payment is still being verified for order <span className="font-mono font-medium">{paymentOrder}</span>. Refresh shortly.
+        </div>
+      ) : null}
+
       {placedNumber ? (
         <div className="panel-alert-success flex flex-wrap items-center justify-between gap-2">
           <span>Order <span className="font-mono font-medium">{placedNumber}</span> placed successfully.</span>
@@ -141,7 +153,7 @@ function UserOrdersInner({ params }) {
                 <td className="text-xs">৳{Number(o.total_amount).toFixed(2)} / ৳{Number(o.paid_amount).toFixed(2)}</td>
                 <td className="text-xs text-[var(--fg-muted)]">{new Date(o.placed_at).toLocaleDateString()}</td>
                 <td>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 whitespace-nowrap">
                     <Link
                       href={`/user/${userId}/orders/${o.id}`}
                       className="magic-btn-secondary !py-1 !px-2.5 text-xs"

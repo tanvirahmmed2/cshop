@@ -49,7 +49,7 @@ function StaffOrderDetailInner({ params }) {
     }
   }
 
-  if (error && !order) return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800">{error}</div>;
+  if (error && !order) return <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-700 dark:text-rose-300">{error}</div>;
   if (!order) return <div className="py-10 text-center"><span className="loader loader-sm" /></div>;
 
   const addr = order.shipping_address_snapshot || null;

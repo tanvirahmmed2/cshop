@@ -32,8 +32,8 @@ export default function ManagerProfilePage() {
           <Link href="/manager/profile/security" className="magic-btn-secondary">Security</Link>
         </div>
       </div>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
         <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="Full Name" className="input-style min-w-0" />
         <input disabled value={form.email} className="input-style min-w-0 opacity-70" />

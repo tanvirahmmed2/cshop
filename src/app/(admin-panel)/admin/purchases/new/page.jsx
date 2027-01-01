@@ -187,7 +187,7 @@ export default function AdminNewPurchasePage() {
           branch_balance_id: form.account_target === 'branch' ? (form.branch_balance_id || null) : null,
           items: cart.map((i) => ({
             variant_id: i.variant_id,
-            ordered_quantity: Number(i.quantity),
+            quantity: Number(i.quantity),
             unit_cost: Number(i.unit_cost),
           })),
         }),

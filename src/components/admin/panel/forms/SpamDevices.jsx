@@ -33,7 +33,7 @@ export default function SpamDevicesForm() {
         }
     }
     return (<form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Device Fingerprint</label><input type="text" value={form.device_fingerprint || ''} onChange={(e) => setForm({ ...form, device_fingerprint: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">IP Address</label><input type="text" value={form.ip_address || ''} onChange={(e) => setForm({ ...form, ip_address: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Reason</label><input type="text" required value={form.reason || ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} className="input-style"/></div>

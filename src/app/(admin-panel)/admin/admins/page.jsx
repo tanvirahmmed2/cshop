@@ -158,7 +158,7 @@ export default function AdminAdminsPage() {
                       </td>
                       <td className="px-4 py-3"><span className={`capitalize ${a.is_active ? 'panel-badge' : ''}`}>{a.status}</span></td>
                       <td className="px-4 py-3 text-right">
-                        <button type="button" onClick={() => deleteAdmin(a.id)} className="text-xs text-rose-700 hover:underline cursor-pointer">Delete</button>
+                        <button type="button" onClick={() => deleteAdmin(a.id)} className="text-xs text-rose-700 dark:text-rose-400 hover:underline cursor-pointer">Delete</button>
                       </td>
                     </tr>
                   ))}

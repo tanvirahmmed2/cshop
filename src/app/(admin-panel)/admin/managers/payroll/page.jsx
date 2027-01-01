@@ -36,8 +36,8 @@ export default function AdminManagerPayrollPage() {
   return (
     <div className="space-y-5 w-full">
       <div className="flex items-center justify-between"><h1 className="panel-title">Manager Payroll & Salary</h1><Link href="/admin/managers" className="magic-btn-secondary">Back to Managers</Link></div>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-4 gap-3">
         <select required value={form.manager_id} onChange={(e) => onManagerSelect(e.target.value)} className="input-style min-w-0 md:col-span-2"><option value="">Select Manager *</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.full_name} (৳{m.salary})</option>)}</select>
         <input required type="number" min="1" max="12" value={form.pay_month} onChange={(e) => setForm({ ...form, pay_month: Number(e.target.value) })} placeholder="Month" className="input-style min-w-0" />

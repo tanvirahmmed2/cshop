@@ -277,7 +277,7 @@ export async function POST(request) {
            payment_method, payment_status, stock_state, delivery_method,
            customer_note, internal_note, placed_at, confirmed_at
          )
-         VALUES (staff,$2,$3,$4,$5,$6,$7,$8,$9,'staff',staff0,staff1,staff2,staff3::jsonb,staff4,staff5,staff6,staff7,staff8,0,staff9,$20,'reserved','courier',$21,$22,NOW(),NOW())
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'staff',$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,0,$19,$20,'reserved','courier',$21,$22,NOW(),NOW())
          RETURNING id, order_number, invoice_number, branch_id, channel, subtotal, discount_amount, shipping_charge, total_amount, paid_amount, due_amount, payment_method, payment_status, stock_state, delivery_method, shipping_address_snapshot`,
         [
           orderNumber, orderNumber, branchId, deliveryZoneId, input.channel, customer.user_id || null, customer.id, confirmedStatusId, account.id,
@@ -307,7 +307,9 @@ export async function POST(request) {
       }
 
       if (appliedPaid > 0) {
-        const balance = (await client.query(`SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`, [branchId])).rows[0];
+        const balance = input.balance_id
+          ? (await client.query(`SELECT id, current_balance FROM branch_balances WHERE id = $1 AND branch_id = $2 AND is_active = TRUE FOR UPDATE`, [input.balance_id, branchId])).rows[0]
+          : (await client.query(`SELECT id, current_balance FROM branch_balances WHERE branch_id = $1 AND currency = 'BDT' AND is_active = TRUE LIMIT 1 FOR UPDATE`, [branchId])).rows[0];
         if (!balance) throw new Error('No active branch balance account found.');
         const payRes = await client.query(
           `INSERT INTO payments (payment_number, order_id, branch_id, branch_balance_id, user_id, customer_id, direction, reference_type, payment_method, amount, status, received_or_paid_by, received_or_paid_by_type)
@@ -349,7 +351,7 @@ export async function POST(request) {
       };
     });
 
-    await syncStockAndPurgeCarts(created.items.map((i) => i.variant_id), 'staff:parcel_sale');
+    await syncStockAndPurgeCarts(created.items.map((i) => i.variant_id), created.order.branch_id, 'staff:parcel_sale');
 
     let courierData = null;
     let courierWarning = null;

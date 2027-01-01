@@ -112,7 +112,7 @@ export default function AdminBranchesPage() {
                   </td>
                   <td className="px-4 py-3 text-right space-x-3">
                     <button type="button" onClick={() => startEdit(b)} className="text-xs text-[var(--primary)] hover:underline cursor-pointer">Edit</button>
-                    <button type="button" onClick={() => remove(b.id)} className="text-xs text-rose-700 hover:underline cursor-pointer">Delete</button>
+                    <button type="button" onClick={() => remove(b.id)} className="text-xs text-rose-700 dark:text-rose-400 hover:underline cursor-pointer">Delete</button>
                   </td>
                 </tr>
               ))}

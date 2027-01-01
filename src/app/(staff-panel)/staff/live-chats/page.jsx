@@ -33,7 +33,7 @@ export default function StaffLiveChatsPage() {
   return (
     <div className="space-y-5 w-full">
       <h1 className="panel-title">Live Chats</h1>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="magic-card p-3 space-y-2">{chats.map((c) => (<button key={c.id} type="button" onClick={() => loadThread(c.id)} className={`w-full text-left p-3 rounded border cursor-pointer ${activeId === c.id ? 'border-[var(--primary)] bg-[var(--primary-soft)]' : 'border-[var(--border)]'}`}><p className="font-medium text-xs">{c.guest_name || 'Guest'} · {c.ip_address || '—'}</p><p className="text-xs text-[var(--fg-muted)] truncate">{c.last_message || '—'}</p></button>))}</div>
         <div className="magic-card p-4 lg:col-span-2 flex flex-col gap-3">

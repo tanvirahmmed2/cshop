@@ -59,7 +59,7 @@ export default function AdminNoticesPage() {
         {loading ? <span className="loader loader-sm" /> : rows.map((n) => (
           <div key={n.id} className="magic-card p-4 flex justify-between gap-4">
             <div><span className={`mr-2 ${n.is_pinned ? '' : 'panel-badge'}`}>{n.notice_type}</span><h3 className="font-medium mt-1">{n.title}</h3><p className="text-sm text-[var(--fg-muted)] whitespace-pre-line">{n.content}</p></div>
-            <button type="button" onClick={async () => { await fetch(`/api/admin/notices?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer shrink-0">Delete</button>
+            <button type="button" onClick={async () => { await fetch(`/api/admin/notices?id=${n.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 dark:text-rose-400 cursor-pointer shrink-0">Delete</button>
           </div>
         ))}
       </div>

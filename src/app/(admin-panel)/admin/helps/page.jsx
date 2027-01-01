@@ -40,7 +40,7 @@ export default function AdminHelpsPage() {
         {loading ? <span className="loader loader-sm" /> : rows.map((h) => (
           <div key={h.id} className="magic-card p-4 flex justify-between gap-4">
             <div><span className="mb-1">{h.category}</span><h3 className="font-medium">{h.title}</h3><p className="text-sm text-[var(--fg-muted)]">{h.summary || h.content}</p></div>
-            <button type="button" onClick={async () => { await fetch(`/api/admin/helps?id=${h.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer shrink-0">Delete</button>
+            <button type="button" onClick={async () => { await fetch(`/api/admin/helps?id=${h.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 dark:text-rose-400 cursor-pointer shrink-0">Delete</button>
           </div>
         ))}
       </div>

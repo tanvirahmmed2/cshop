@@ -80,7 +80,7 @@ export default function AdminProductUnitsPage() {
                 <td className="px-4 py-3 font-medium">{u.name}</td>
                 <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">{u.slug}</td>
                 <td className="px-4 py-3"><span>{u.type}</span></td>
-                <td className="px-4 py-3 text-right"><button type="button" onClick={() => remove(u.id)} className="text-xs text-rose-700 hover:underline cursor-pointer">Delete</button></td>
+                <td className="px-4 py-3 text-right"><button type="button" onClick={() => remove(u.id)} className="text-xs text-rose-700 dark:text-rose-400 hover:underline cursor-pointer">Delete</button></td>
               </tr>
             ))}
           </tbody>

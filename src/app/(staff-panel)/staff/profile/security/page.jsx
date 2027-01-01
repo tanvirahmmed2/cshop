@@ -19,8 +19,8 @@ export default function StaffSecurityPage() {
   return (
     <div className="space-y-5 w-full">
       <div className="flex justify-between items-center"><h1 className="panel-title">Security</h1><Link href="/staff/profile" className="magic-btn-secondary">Back</Link></div>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
         <input required type="password" placeholder="Current Password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} className="input-style min-w-0" />
         <input required type="password" placeholder="New Password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} className="input-style min-w-0" />

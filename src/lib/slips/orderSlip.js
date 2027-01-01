@@ -22,15 +22,26 @@ function formatMoney(val) {
   })}`;
 }
 
+function parseAddress(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip', shop: shopOverride = null } = {}) {
   const shop = { ...DEFAULT_SHOP, ...(shopOverride || {}) };
   const branchName = order?.branch_name || 'Main Headquarters';
 
-  const addr = order?.shipping_address_snapshot || null;
+  const addr = parseAddress(order?.shipping_address_snapshot);
   const items = Array.isArray(order?.items) ? order.items : [];
   const addrLine = addr
     ? [addr.address_line_1, addr.address_line_2, addr.state, addr.city, addr.postal_code].filter(Boolean).join(', ')
     : '';
+  const shippingCharge = Number(order?.shipping_charge ?? order?.delivery_charge ?? 0);
   const due = order?.due_amount ?? Math.max(Number(order?.total_amount || 0) - Number(order?.paid_amount || 0), 0);
 
   if (thermal) {
@@ -53,12 +64,12 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
 <title>${escapeHtml(title)} — ${escapeHtml(order?.order_number || '')}</title>
 <style>
   @page { size: 80mm auto; margin: 4mm; }
-  body { margin: 0; font-family: monospace; font-size: 11px; color: #000; background: #fff; }
+  body { margin: 0 auto; max-width: 72mm; font-family: monospace; font-size: 11px; color: #000; background: #fff; overflow-wrap: anywhere; }
   .center { text-align: center; }
   .hr { border-top: 1px dashed #000; margin: 6px 0; }
   .row, .meta { display: flex; justify-content: space-between; gap: 6px; }
-  .line { margin: 4px 0; }
-  .name { font-weight: 600; }
+  .line { margin: 4px 0; break-inside: avoid; page-break-inside: avoid; }
+  .name { font-weight: 600; overflow-wrap: anywhere; }
   .big { font-size: 13px; font-weight: 700; }
   .shop { font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
   .small { font-size: 10px; }
@@ -83,7 +94,8 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
   ${rows || '<div class="center">No items</div>'}
   <div class="hr"></div>
   <div class="row"><span>Subtotal</span><span>${formatMoney(order?.subtotal ?? order?.total_amount)}</span></div>
-  ${Number(order?.discount_amount || 0) > 0 ? `<div class="row"><span>Discount</span><span>-${formatMoney(order.discount_amount)}</span></div>` : ''}
+  ${Number(order?.discount_amount || 0) > 0 ? `<div class="row"><span>Discount${order?.coupon_code ? ` (${escapeHtml(order.coupon_code)})` : ''}</span><span>-${formatMoney(order.discount_amount)}</span></div>` : ''}
+  ${shippingCharge > 0 ? `<div class="row"><span>Delivery</span><span>${formatMoney(shippingCharge)}</span></div>` : ''}
   ${Number(order?.tax_amount || 0) > 0 ? `<div class="row"><span>Tax</span><span>${formatMoney(order.tax_amount)}</span></div>` : ''}
   <div class="row big"><span>TOTAL</span><span>${formatMoney(order?.total_amount)}</span></div>
   ${Number(order?.received_amount || 0) > Number(order?.total_amount || 0) ? `<div class="row"><span>Received (${escapeHtml(order?.payment_method || 'cash')})</span><span>${formatMoney(order.received_amount)}</span></div>` : `<div class="row"><span>Paid (${escapeHtml(order?.payment_method || 'cash')})</span><span>${formatMoney(order?.paid_amount)}</span></div>`}
@@ -118,24 +130,25 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
 <title>${escapeHtml(title)} — ${escapeHtml(order?.order_number || '')}</title>
 <style>
   @page { size: A4; margin: 14mm; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; background: #fff; font-size: 12px; line-height: 1.45; }
   .sheet { max-width: 780px; margin: 0 auto; border: 1px solid #e5e5e5; border-radius: 6px; padding: 24px; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #F48721; padding-bottom: 12px; margin-bottom: 12px; }
   .shop-name { font-size: 22px; font-weight: 700; margin: 0; color: #F48721; }
   .title { font-size: 16px; font-weight: 600; margin: 0; }
-  .muted { color: #555; font-size: 11px; margin: 2px 0; }
+  .muted { color: #555; font-size: 11px; margin: 2px 0; overflow-wrap: anywhere; }
   .branch-name { font-size: 12px; font-weight: 600; color: #111; margin: 4px 0 0; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-  .box { border: 1px solid #e5e5e5; border-radius: 4px; padding: 10px 12px; }
+  .box { border: 1px solid #e5e5e5; border-radius: 4px; padding: 10px 12px; break-inside: avoid; page-break-inside: avoid; overflow-wrap: anywhere; }
   .box h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #666; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
   th { text-align: left; font-size: 11px; color: #555; border-bottom: 1px solid #ccc; padding: 8px 6px; background: #fafafa; }
-  td { border-bottom: 1px solid #eee; padding: 8px 6px; vertical-align: top; }
-  .totals { margin-left: auto; width: 270px; }
+  td { border-bottom: 1px solid #eee; padding: 8px 6px; vertical-align: top; overflow-wrap: anywhere; }
+  .totals { margin-left: auto; width: 270px; break-inside: avoid; page-break-inside: avoid; }
   .totals div { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; }
   .totals .grand { border-top: 1px solid #111; margin-top: 4px; padding-top: 8px; font-size: 14px; font-weight: 600; }
-  .foot { margin-top: 22px; padding-top: 10px; border-top: 1px dashed #ccc; text-align: center; font-size: 11px; color: #666; }
+  .foot { margin-top: 22px; padding-top: 10px; border-top: 1px dashed #ccc; text-align: center; font-size: 11px; color: #666; break-inside: avoid; page-break-inside: avoid; }
   @media print { .sheet { border: 0; padding: 0; max-width: none; } }
 </style>
 </head>
@@ -162,6 +175,7 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
         <h4>Customer</h4>
         <p style="margin:0;font-weight:600">${escapeHtml(addr?.recipient_name || order?.customer_name_snapshot || 'Walk-in')}</p>
         <p class="muted">${escapeHtml(addr?.phone || order?.customer_phone_snapshot || '—')}</p>
+        ${order?.customer_email_snapshot ? `<p class="muted">${escapeHtml(order.customer_email_snapshot)}</p>` : ''}
         ${addrLine ? `<p class="muted">${escapeHtml(addrLine)}</p>` : ''}
       </div>
       <div class="box">
@@ -189,8 +203,8 @@ export function buildOrderSlipHtml(order, { thermal = false, title = 'Order Slip
 
     <div class="totals">
       <div><span>Subtotal</span><span>${formatMoney(order?.subtotal ?? order?.total_amount)}</span></div>
-      ${Number(order?.discount_amount || 0) > 0 ? `<div><span>Discount</span><span>-${formatMoney(order.discount_amount)}</span></div>` : ''}
-      ${Number(order?.shipping_charge || 0) > 0 ? `<div><span>Delivery Charge</span><span>${formatMoney(order.shipping_charge)}</span></div>` : ''}
+      ${Number(order?.discount_amount || 0) > 0 ? `<div><span>Discount${order?.coupon_code ? ` (${escapeHtml(order.coupon_code)})` : ''}</span><span>-${formatMoney(order.discount_amount)}</span></div>` : ''}
+      ${shippingCharge > 0 ? `<div><span>Delivery Charge</span><span>${formatMoney(shippingCharge)}</span></div>` : ''}
       ${Number(order?.tax_amount || 0) > 0 ? `<div><span>Tax</span><span>${formatMoney(order.tax_amount)}</span></div>` : ''}
       <div class="grand"><span>Grand Total</span><span>${formatMoney(order?.total_amount)}</span></div>
       ${Number(order?.received_amount || 0) > Number(order?.total_amount || 0) ? `<div><span>Received</span><span>${formatMoney(order.received_amount)}</span></div>` : `<div><span>Paid</span><span>${formatMoney(order?.paid_amount)}</span></div>`}

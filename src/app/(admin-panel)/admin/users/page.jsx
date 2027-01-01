@@ -46,7 +46,7 @@ export default function Page() {
       </div>
 
       {error ? (
-        <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800">{error}</div>
+        <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-700 dark:text-rose-300">{error}</div>
       ) : null}
 
       <div className="magic-card overflow-hidden">

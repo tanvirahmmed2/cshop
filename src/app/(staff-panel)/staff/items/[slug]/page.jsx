@@ -20,7 +20,7 @@ function StaffItemInner({ params }) {
 
   if (error) {
     return (
-      <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-800">
+      <div className="rounded-md border border-[var(--border)] px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
         {error}
       </div>
     );

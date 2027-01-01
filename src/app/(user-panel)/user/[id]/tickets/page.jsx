@@ -41,7 +41,7 @@ export default function UserTicketsPage() {
   return (
     <div className="space-y-5 w-full">
       <h1 className="panel-title">Support Tickets</h1>
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <form onSubmit={createTicket} className="magic-card p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style min-w-0"><option value="order">Order</option><option value="payment">Payment</option><option value="delivery">Delivery</option><option value="product">Product</option><option value="general">General</option></select>

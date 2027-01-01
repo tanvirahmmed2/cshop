@@ -37,7 +37,7 @@ export default function ItemsForm() {
         }
     }
     return (<form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Product Name</label><input type="text" required value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Barcode *</label><input type="text" required value={form.barcode || ''} onChange={(e) => setForm({ ...form, barcode: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Cost Price</label><input type="number" step="any" value={form.cost_price || ''} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} className="input-style"/></div>

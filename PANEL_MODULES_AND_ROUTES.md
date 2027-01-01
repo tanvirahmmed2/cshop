@@ -5,18 +5,18 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 ## Summary
 | Panel | App Folder | DB Modules (Active / Total) | Page Routes | API Routes | Components |
 | :--- | :--- | :--- | ---: | ---: | ---: |
-| Admin | `src/app/(admin-panel)/admin` | 86 / 87 | 122 | 115 | 24 |
+| Admin | `src/app/(admin-panel)/admin` | 87 / 88 | 123 | 118 | 24 |
 | Manager | `src/app/(manager-panel)/manager` | 57 / 58 | 72 | 78 | 11 |
 | Staff | `src/app/(staff-panel)/staff` | 50 / 52 | 65 | 71 | 9 |
-| User | `src/app/(user-panel)` | N/A | 14 | 14 | 9 |
+| User | `src/app/(user-panel)` | N/A | 14 | 15 | 9 |
 
 ## 1. Admin Panel
 
 - **App folder:** `src/app/(admin-panel)/admin`
 - **API folder:** `src/app/api/admin`
 - **Components folder:** `src/components/admin`
-- **Registered DB modules (`admin_modules`):** 87 total (86 active, 1 inactive)
-- **Page routes:** 122 | **Subfolders:** 121 | **API routes:** 115 | **Component files:** 24
+- **Registered DB modules (`admin_modules`):** 88 total (87 active, 1 inactive)
+- **Page routes:** 123 | **Subfolders:** 122 | **API routes:** 118 | **Component files:** 24
 
 ### Registered Modules (`admin_modules`)
 
@@ -42,6 +42,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | 17 | `admin_exchanges` | Exchanges | `/admin/exchanges` | Active |
 | 17 | `admin_steadfast` | Steadfast Orders | `/admin/steadfast` | Active |
 | 17 | `admin_vouchers` | Vouchers | `/admin/vouchers` | Active |
+| 28 | `admin_delivery_zones` | Delivery Zones | `/admin/delivery-zones` | Active |
 
 #### Finance & Equity
 | Order | Code | Name | Route | Status |
@@ -202,6 +203,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | `/admin/customers` | `src/app/(admin-panel)/admin/customers` | `src/app/(admin-panel)/admin/customers/page.jsx` |
 | `/admin/customers/[id]` | `src/app/(admin-panel)/admin/customers/[id]` | `src/app/(admin-panel)/admin/customers/[id]/page.jsx` |
 | `/admin/customers/new` | `src/app/(admin-panel)/admin/customers/new` | `src/app/(admin-panel)/admin/customers/new/page.jsx` |
+| `/admin/delivery-zones` | `src/app/(admin-panel)/admin/delivery-zones` | `src/app/(admin-panel)/admin/delivery-zones/page.jsx` |
 | `/admin/devices` | `src/app/(admin-panel)/admin/devices` | `src/app/(admin-panel)/admin/devices/page.jsx` |
 | `/admin/discounts` | `src/app/(admin-panel)/admin/discounts` | `src/app/(admin-panel)/admin/discounts/page.jsx` |
 | `/admin/exchanges` | `src/app/(admin-panel)/admin/exchanges` | `src/app/(admin-panel)/admin/exchanges/page.jsx` |
@@ -319,6 +321,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | `/api/admin/backup` | `src/app/api/admin/backup/route.js` |
 | `/api/admin/balances` | `src/app/api/admin/balances/route.js` |
 | `/api/admin/branch-balances` | `src/app/api/admin/branch-balances/route.js` |
+| `/api/admin/branch-balances/transfer` | `src/app/api/admin/branch-balances/transfer/route.js` |
 | `/api/admin/branches/[id]` | `src/app/api/admin/branches/[id]/route.js` |
 | `/api/admin/branches` | `src/app/api/admin/branches/route.js` |
 | `/api/admin/brands/[id]/image` | `src/app/api/admin/brands/[id]/image/route.js` |
@@ -333,6 +336,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | `/api/admin/contacts` | `src/app/api/admin/contacts/route.js` |
 | `/api/admin/customers/[id]` | `src/app/api/admin/customers/[id]/route.js` |
 | `/api/admin/customers` | `src/app/api/admin/customers/route.js` |
+| `/api/admin/delivery-zones` | `src/app/api/admin/delivery-zones/route.js` |
 | `/api/admin/devices` | `src/app/api/admin/devices/route.js` |
 | `/api/admin/discounts` | `src/app/api/admin/discounts/route.js` |
 | `/api/admin/equity` | `src/app/api/admin/equity/route.js` |
@@ -375,6 +379,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | `/api/admin/notes` | `src/app/api/admin/notes/route.js` |
 | `/api/admin/notices/[id]` | `src/app/api/admin/notices/[id]/route.js` |
 | `/api/admin/notices` | `src/app/api/admin/notices/route.js` |
+| `/api/admin/order-refunds` | `src/app/api/admin/order-refunds/route.js` |
 | `/api/admin/orders/[id]` | `src/app/api/admin/orders/[id]/route.js` |
 | `/api/admin/orders/cancelled` | `src/app/api/admin/orders/cancelled/route.js` |
 | `/api/admin/orders/completed` | `src/app/api/admin/orders/completed/route.js` |
@@ -1058,7 +1063,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 - **App folder:** `src/app/(user-panel)`
 - **API folder:** `src/app/api/user`
 - **Components folder:** `src/components/user`
-- **Page routes:** 14 | **Subfolders:** 14 | **API routes:** 14 | **Component files:** 9
+- **Page routes:** 14 | **Subfolders:** 14 | **API routes:** 15 | **Component files:** 9
 
 ### Page Folders & Routes
 | Route | Folder | Page File |
@@ -1084,6 +1089,7 @@ Generated from live project files (`src/app`, `src/components`) and live databas
 | `/api/user/activity` | `src/app/api/user/activity/route.js` |
 | `/api/user/addresses` | `src/app/api/user/addresses/route.js` |
 | `/api/user/cart` | `src/app/api/user/cart/route.js` |
+| `/api/user/checkout/promo` | `src/app/api/user/checkout/promo/route.js` |
 | `/api/user/checkout` | `src/app/api/user/checkout/route.js` |
 | `/api/user/orders/[id]` | `src/app/api/user/orders/[id]/route.js` |
 | `/api/user/orders` | `src/app/api/user/orders/route.js` |

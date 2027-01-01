@@ -260,7 +260,7 @@ export async function POST(request) {
     });
 
     if (changedVariants.length > 0) {
-      await syncStockAndPurgeCarts(changedVariants, 'admin:pathao:sync');
+      await syncStockAndPurgeCarts(changedVariants, null, 'admin:pathao:sync');
     }
 
     await logAdminActivity({ account: auth.admin, module: 'pathao', action: 'sync', entityType: 'orders', entityId: d.order_id, description: `Synced ${existing.order_number}: ${liveStatus || 'unchanged'}`, request });

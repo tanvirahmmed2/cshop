@@ -131,7 +131,7 @@ function OrderDetailInner({ params }) {
             ) : (order.items || []).map((item) => (
               <tr key={item.id}>
                 <td className="font-medium text-sm">{item.product_name_snapshot || 'Product'}</td>
-                <td className="text-xs text-[var(--fg-muted)]">{item.variant_name_snapshot || '—'}</td>
+                <td className="text-xs text-[var(--fg-muted)]">{item.variant_name_snapshot && item.variant_name_snapshot !== 'Default' ? item.variant_name_snapshot : '—'}</td>
                 <td className="text-right text-sm">{item.quantity}</td>
                 <td className="text-right text-sm">৳{Number(item.unit_price || 0).toFixed(2)}</td>
                 <td className="text-right text-xs text-[var(--fg-muted)]">৳{Number(item.discount_amount || 0).toFixed(2)}</td>

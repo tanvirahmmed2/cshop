@@ -15,7 +15,7 @@ export default function StaffReportsPage() {
   return (
     <div className="space-y-5 w-full">
       <h1 className="panel-title">Branch Reports</h1>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
       {summary ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="panel-card"><p className="text-xs text-[var(--fg-subtle)]">Branch Sales</p><p className="panel-title text-[var(--primary)]">৳{Number(summary.sales?.total || 0).toFixed(2)}</p></div>

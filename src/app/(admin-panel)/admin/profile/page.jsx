@@ -48,8 +48,8 @@ export default function AdminProfilePage() {
         </div>
         <Link href="/admin/profile/security" className="magic-btn-secondary">Security & Password</Link>
       </div>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <div className="panel-card">
         {loading ? <span className="loader loader-sm" /> : (
           <form onSubmit={onSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">

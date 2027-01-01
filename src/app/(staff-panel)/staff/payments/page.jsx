@@ -23,7 +23,7 @@ export default function StaffPaymentsPage() {
         <h1 className="panel-title">Branch Payments</h1>
         <div className="flex gap-2"><span className="panel-badge">In: ৳{Number(meta.total_inflow || 0).toFixed(2)}</span><span>Out: ৳{Number(meta.total_outflow || 0).toFixed(2)}</span></div>
       </div>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
       <div className="panel-table-wrap">
         <table className="panel-table">
           <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]"><tr><th className="px-4 py-3">Payment #</th><th className="px-4 py-3">Direction</th><th className="px-4 py-3">Method</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Date</th></tr></thead>

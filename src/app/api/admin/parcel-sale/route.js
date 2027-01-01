@@ -276,7 +276,7 @@ export async function POST(request) {
            payment_method, payment_status, stock_state, delivery_method,
            customer_note, internal_note, placed_at, confirmed_at
          )
-         VALUES (admin,$2,$3,$4,$5,$6,$7,$8,$9,'admin',admin0,admin1,admin2,admin3::jsonb,admin4,admin5,admin6,admin7,admin8,0,admin9,$20,'reserved','courier',$21,$22,NOW(),NOW())
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'admin',$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,0,$19,$20,'reserved','courier',$21,$22,NOW(),NOW())
          RETURNING id, order_number, invoice_number, branch_id, channel, subtotal, discount_amount, shipping_charge, total_amount, paid_amount, due_amount, payment_method, payment_status, stock_state, delivery_method, shipping_address_snapshot`,
         [
           orderNumber, orderNumber, branchId, deliveryZoneId, input.channel, customer.user_id || null, customer.id, confirmedStatusId, account.id,
@@ -350,7 +350,7 @@ export async function POST(request) {
       };
     });
 
-    await syncStockAndPurgeCarts(created.items.map((i) => i.variant_id), 'admin:parcel_sale');
+    await syncStockAndPurgeCarts(created.items.map((i) => i.variant_id), created.order.branch_id, 'admin:parcel_sale');
 
     let courierData = null;
     let courierWarning = null;

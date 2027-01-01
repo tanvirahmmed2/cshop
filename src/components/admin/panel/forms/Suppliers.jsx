@@ -33,7 +33,7 @@ export default function SuppliersForm() {
         }
     }
     return (<form onSubmit={onSubmit} className="space-y-4">
-      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800">{error}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Company Name</label><input type="text" required value={form.company_name || ''} onChange={(e) => setForm({ ...form, company_name: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Contact Person</label><input type="text" value={form.contact_person || ''} onChange={(e) => setForm({ ...form, contact_person: e.target.value })} className="input-style"/></div>
       <div className="space-y-1"><label className="text-xs font-medium text-[var(--fg-muted)]">Email</label><input type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style"/></div>

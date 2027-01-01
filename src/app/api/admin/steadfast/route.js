@@ -256,7 +256,7 @@ export async function POST(request) {
     });
 
     if (changedVariants.length > 0) {
-      await syncStockAndPurgeCarts(changedVariants, 'admin:steadfast:sync');
+      await syncStockAndPurgeCarts(changedVariants, null, 'admin:steadfast:sync');
     }
 
     await logAdminActivity({ account: auth.admin, module: 'steadfast', action: 'sync', entityType: 'orders', entityId: d.order_id, description: `Synced ${existing.order_number}: ${liveStatus || 'unchanged'}`, request });

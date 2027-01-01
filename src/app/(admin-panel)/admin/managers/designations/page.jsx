@@ -29,7 +29,7 @@ export default function AdminManagerDesignationsPage() {
       <div className="panel-table-wrap">
         <table className="panel-table">
           <thead className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]"><tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Department</th><th className="px-4 py-3">Base Salary</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
-          <tbody className="divide-y divide-[var(--border)]">{rows.map((r) => (<tr key={r.id}><td className="px-4 py-2.5 font-medium">{r.name}</td><td className="px-4 py-2.5 text-xs">{r.department || '—'}</td><td className="px-4 py-2.5">৳{Number(r.base_salary || 0).toFixed(2)}</td><td className="px-4 py-2.5 text-right"><button type="button" onClick={async () => { await fetch(`/api/admin/managers/designations?id=${r.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 cursor-pointer">Delete</button></td></tr>))}</tbody>
+          <tbody className="divide-y divide-[var(--border)]">{rows.map((r) => (<tr key={r.id}><td className="px-4 py-2.5 font-medium">{r.name}</td><td className="px-4 py-2.5 text-xs">{r.department || '—'}</td><td className="px-4 py-2.5">৳{Number(r.base_salary || 0).toFixed(2)}</td><td className="px-4 py-2.5 text-right"><button type="button" onClick={async () => { await fetch(`/api/admin/managers/designations?id=${r.id}`, { method: 'DELETE' }); load(); }} className="text-xs text-rose-700 dark:text-rose-400 cursor-pointer">Delete</button></td></tr>))}</tbody>
         </table>
       </div>
     </div>

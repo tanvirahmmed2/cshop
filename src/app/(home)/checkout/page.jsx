@@ -46,6 +46,7 @@ function CheckoutInner() {
   const cartSavings = Number(ctx?.cartSavings || 0);
 
   const [authChecked, setAuthChecked] = useState(false);
+  const [authedUserId, setAuthedUserId] = useState('');
   const [addresses, setAddresses] = useState([]);
   const [zones, setZones] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
@@ -67,7 +68,7 @@ function CheckoutInner() {
     let active = true;
     fetch('/api/home/delivery-zones')
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (active && j?.ok) setZones(Array.isArray(j.data) ? j.data : []); })
+      .then((j) => { if (active && j?.ok) { const zs = Array.isArray(j.data) ? j.data : []; setZones(zs); if (zs.length > 0 && !zs.some((z) => z.district_name === 'Dhaka')) setNewAddr((p) => ({ ...p, city: zs[0].district_name })); } })
       .catch(() => {});
 
     fetch('/api/user-auth/signin')
@@ -78,6 +79,7 @@ function CheckoutInner() {
           router.replace('/user-auth/signin?next=/checkout');
           return;
         }
+        setAuthedUserId(j.data.id || '');
         setAuthChecked(true);
         fetch('/api/user/addresses')
           .then((ar) => (ar.ok ? ar.json() : null))
@@ -184,7 +186,8 @@ function CheckoutInner() {
 
       await ctx?.clearCart?.();
       toast.success(`Order ${json.data.order_number} placed!`);
-      router.push(`/user/${user?.id || ''}/orders?placed=${encodeURIComponent(json.data.order_number)}&orderId=${encodeURIComponent(json.data.order_id)}`);
+      const uid = authedUserId || user?.id || '';
+      router.push(uid ? `/user/${uid}/orders?placed=${encodeURIComponent(json.data.order_number)}&orderId=${encodeURIComponent(json.data.order_id)}` : `/track-orders`);
     } catch {
       toast.error('Network error while placing order.');
     } finally {
@@ -207,7 +210,7 @@ function CheckoutInner() {
       </div>
 
       {paymentFlag === 'failed' || paymentFlag === 'error' || paymentFlag === 'mismatch' ? (
-        <div className="rounded-md border border-red-300 bg-[var(--bg)] px-4 py-3 text-sm text-red-600">
+        <div className="rounded-md border border-red-300 dark:border-red-800 bg-[var(--bg)] px-4 py-3 text-sm text-red-600 dark:text-red-400">
           {paymentFlag === 'mismatch'
             ? 'Payment verification flagged a mismatch. Our team will review your order shortly.'
             : 'Your previous PayStation payment was not completed. You can try again below.'}
@@ -373,10 +376,10 @@ function CheckoutInner() {
               </label>
               {appliedPromo ? (
                 <div className="flex items-center justify-between rounded-md border border-emerald-300 px-3 py-2 text-xs">
-                  <span className="font-mono font-medium text-emerald-700">
+                  <span className="font-mono font-medium text-emerald-700 dark:text-emerald-400">
                     {appliedPromo.code} (-৳{Number(appliedPromo.discount_amount).toFixed(2)})
                   </span>
-                  <button type="button" onClick={() => { setAppliedPromo(null); setPromoInput(''); }} className="text-red-600 hover:underline cursor-pointer">
+                  <button type="button" onClick={() => { setAppliedPromo(null); setPromoInput(''); }} className="text-red-600 dark:text-red-400 hover:underline cursor-pointer">
                     Remove
                   </button>
                 </div>
@@ -407,13 +410,13 @@ function CheckoutInner() {
                 <span>৳{cartSubtotal.toLocaleString()}</span>
               </div>
               {cartSavings > 0 ? (
-                <div className="flex justify-between text-emerald-600 text-xs">
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400 text-xs">
                   <span>Product Discount Savings</span>
                   <span>-৳{cartSavings.toLocaleString()}</span>
                 </div>
               ) : null}
               {promoDiscount > 0 ? (
-                <div className="flex justify-between text-emerald-600 text-xs">
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400 text-xs">
                   <span>Promo ({appliedPromo.code})</span>
                   <span>-৳{promoDiscount.toLocaleString()}</span>
                 </div>

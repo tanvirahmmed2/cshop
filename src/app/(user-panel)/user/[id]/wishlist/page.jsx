@@ -31,7 +31,7 @@ function syncLocalCart(item) {
           quantity: 1,
         }];
     window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(next));
-    window.dispatchEvent(new Event('storage'));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'cshop-cart' }));
   } catch { }
 }
 
@@ -153,7 +153,7 @@ export default function UserWishlistPage() {
                     onClick={() => remove(w.id)}
                     aria-label={`Remove ${w.product_name} from wishlist`}
                     title="Remove from wishlist"
-                    className="absolute left-0 top-0 inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:text-red-600 hover:border-red-300 transition-colors cursor-pointer disabled:opacity-50"
+                    className="absolute left-0 top-0 inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:text-red-600 dark:hover:text-red-400 hover:border-red-300 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <BiTrash className="text-sm" />
                   </button>
@@ -187,7 +187,7 @@ export default function UserWishlistPage() {
                         <span className="text-xs text-[var(--fg-subtle)] line-through">৳{compareAt.toLocaleString()}</span>
                       ) : null}
                     </div>
-                    <span className={`text-[11px] ${isOutOfStock ? 'text-red-600' : 'text-emerald-600'}`}>
+                    <span className={`text-[11px] ${isOutOfStock ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                       {isOutOfStock ? 'Out of Stock' : `In Stock (${stock})`}
                     </span>
                   </div>

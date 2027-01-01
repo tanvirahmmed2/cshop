@@ -42,8 +42,8 @@ export default function UserSettingsPage() {
   return (
     <div className="space-y-5 w-full">
       <h1 className="panel-title">Account Settings</h1>
-      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-800">{error}</div> : null}
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
 
       <form onSubmit={saveProfile} className="magic-card p-6 space-y-4">
         <h2 className="font-medium">Profile Details</h2>

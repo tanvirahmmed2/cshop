@@ -22,7 +22,7 @@ export default function AdminManagerPermissionsPage() {
   return (
     <div className="space-y-5 w-full">
       <div className="flex justify-between items-center"><h1 className="panel-title">Manager Permissions</h1><Link href="/admin/managers" className="magic-btn-secondary">Back to Managers</Link></div>
-      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-800">{notice}</div> : null}
+      {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       {roles.map((r) => (
         <div key={r.id} className="magic-card p-5 space-y-3">
           <h2 className="font-medium">{r.name}</h2>
