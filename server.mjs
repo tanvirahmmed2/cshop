@@ -134,15 +134,25 @@ app.prepare().then(() => {
     const server = http.createServer((req, res) => {
         handle(req, res);
     });
-    const allowedOrigin = process.env.NEXT_PUBLIC_SITE_URL || true;
+    const configuredOrigin = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
     const io = new SocketIOServer(server, {
         path: '/socket.io',
         cors: {
-            origin: allowedOrigin,
+            origin: (origin, callback) => {
+                if (!origin)
+                    return callback(null, true);
+                const clean = origin.replace(/\/+$/, '');
+                if (!configuredOrigin || clean === configuredOrigin)
+                    return callback(null, true);
+                if (dev && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(clean)) {
+                    return callback(null, true);
+                }
+                return callback(null, false);
+            },
             methods: ['GET', 'POST'],
             credentials: true,
         },
-        transports: ['websocket', 'polling'],
+        transports: ['polling', 'websocket'],
     });
     globalThis.__cshopIO = io;
     globalThis.__cshopInstanceId = INSTANCE_ID;

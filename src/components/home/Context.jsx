@@ -126,8 +126,11 @@ export const ContextProvider = ({ children }) => {
       const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || undefined;
       socket = io(socketUrl, {
         path: '/socket.io',
-        transports: ['websocket', 'polling'],
+        transports: ['polling', 'websocket'],
         withCredentials: true,
+        reconnectionAttempts: 5,
+        reconnectionDelay: 2000,
+        reconnectionDelayMax: 15000,
       });
       socket.on('connect', () => {
         socket.emit('stock:subscribe', { scope: 'all' });

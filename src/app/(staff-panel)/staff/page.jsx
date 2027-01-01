@@ -59,7 +59,13 @@ export default function StaffDashboardPage() {
   useEffect(() => {
     if (!branchId) return;
     const url = process.env.NEXT_PUBLIC_SOCKET_URL || undefined;
-    const socket = io(url, { path: '/socket.io', transports: ['websocket', 'polling'] });
+    const socket = io(url, {
+      path: '/socket.io',
+      transports: ['polling', 'websocket'],
+      reconnectionAttempts: 5,
+      reconnectionDelay: 2000,
+      reconnectionDelayMax: 15000,
+    });
     socket.on('connect', () => {
       setLiveStatus('live');
       socket.emit('stock:subscribe', { branchId });
