@@ -1372,6 +1372,17 @@ CREATE TABLE IF NOT EXISTS order_statuses (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS delivery_zones (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    district_name   VARCHAR(100) NOT NULL UNIQUE,
+    delivery_charge NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (delivery_charge >= 0),
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_delivery_zones_active ON delivery_zones (is_active, district_name);
+
 CREATE TABLE IF NOT EXISTS orders (
     id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     order_number                VARCHAR(60) NOT NULL,
@@ -1379,6 +1390,7 @@ CREATE TABLE IF NOT EXISTS orders (
     channel                     VARCHAR(20) NOT NULL DEFAULT 'online'
                                     CHECK (channel IN ('online', 'pos', 'phone', 'social')),
     branch_id                   UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+    delivery_zone_id            UUID REFERENCES delivery_zones(id) ON DELETE SET NULL,
     user_id                     UUID REFERENCES users(id) ON DELETE SET NULL,
     customer_id                 UUID REFERENCES customers(id) ON DELETE SET NULL, -- Walk-in / POS customer record
     status_id                   UUID NOT NULL REFERENCES order_statuses(id) ON DELETE RESTRICT,
