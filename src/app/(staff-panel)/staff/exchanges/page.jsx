@@ -206,7 +206,6 @@ export default function StaffExchangesPage() {
               type="text"
               value={orderInput}
               onChange={(e) => setOrderInput(e.target.value)}
-              placeholder="Enter Order / Invoice # (e.g. POS-... or ORD-...)"
               className="input-style flex-1 min-w-0"
             />
             <button type="submit" disabled={lookingUp} className="magic-btn-secondary cursor-pointer disabled:opacity-50 shrink-0">
@@ -324,11 +323,11 @@ export default function StaffExchangesPage() {
                 </div>
                 <div className="md:col-span-2">
                   <label className="panel-label">Exchange reason *</label>
-                  <input required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Size exchange, color swap..." className="input-style" />
+                  <input required value={reason} onChange={(e) => setReason(e.target.value)} className="input-style" />
                 </div>
                 <div className="md:col-span-2">
                   <label className="panel-label">Notes</label>
-                  <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional internal note" className="input-style" />
+                  <input value={notes} onChange={(e) => setNotes(e.target.value)} className="input-style" />
                 </div>
                 <div className="flex items-end pb-2">
                   <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
@@ -373,7 +372,6 @@ export default function StaffExchangesPage() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search exchange #, order #, customer, phone..."
           className="input-style sm:max-w-sm"
         />
       </div>

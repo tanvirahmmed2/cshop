@@ -332,7 +332,6 @@ export default function NewAdminItemPage() {
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Organic Mustard Oil 1L"
                 className="input-style min-w-0"
               />
             </div>
@@ -371,7 +370,6 @@ export default function NewAdminItemPage() {
               <input
                 value={form.tagsText}
                 onChange={(e) => setForm({ ...form, tagsText: e.target.value })}
-                placeholder="organic, fresh, best-seller"
                 className="input-style min-w-0"
               />
             </div>
@@ -381,7 +379,6 @@ export default function NewAdminItemPage() {
                 rows={3}
                 value={form.featuresText}
                 onChange={(e) => setForm({ ...form, featuresText: e.target.value })}
-                placeholder={'100% pure cold-pressed\nNo added preservatives'}
                 className="input-style min-w-0"
               />
             </div>
@@ -390,7 +387,6 @@ export default function NewAdminItemPage() {
               <RichTextEditor
                 value={form.description}
                 onChange={(html) => setForm({ ...form, description: html })}
-                placeholder="Write full product description..."
                 minHeight={110}
               />
             </div>
@@ -444,11 +440,11 @@ export default function NewAdminItemPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div>
                   <label className="panel-label">Variant name *</label>
-                  <input required value={v.name} onChange={(e) => updateVariant(idx, { name: e.target.value })} placeholder="e.g. 500ml Bottle" className="input-style min-w-0" />
+                  <input required value={v.name} onChange={(e) => updateVariant(idx, { name: e.target.value })} className="input-style min-w-0" />
                 </div>
                 <div>
                   <label className="panel-label">Barcode *</label>
-                  <input required value={v.barcode} onChange={(e) => updateVariant(idx, { barcode: e.target.value })} placeholder="EAN / UPC / internal" className="input-style min-w-0 font-mono" />
+                  <input required value={v.barcode} onChange={(e) => updateVariant(idx, { barcode: e.target.value })} className="input-style min-w-0 font-mono" />
                 </div>
                 <div>
                   <label className="panel-label">Cost price (৳) *</label>
@@ -473,7 +469,7 @@ export default function NewAdminItemPage() {
                 </div>
                 <div>
                   <label className="panel-label">Discount {v.discount_type === 'percentage' ? '(%)' : '(৳)'}</label>
-                  <input type="number" step="0.01" min="0" max={v.discount_type === 'percentage' ? 100 : undefined} value={v.discount} onChange={(e) => updateVariant(idx, { discount: e.target.value })} placeholder="0" className="input-style min-w-0" />
+                  <input type="number" step="0.01" min="0" max={v.discount_type === 'percentage' ? 100 : undefined} value={v.discount} onChange={(e) => updateVariant(idx, { discount: e.target.value })} className="input-style min-w-0" />
                 </div>
                 <div className="text-xs text-[var(--fg-muted)] pb-2">
                   {(() => {

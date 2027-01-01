@@ -36,7 +36,7 @@ export default function AdminNoticesPage() {
       </div>
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <input required placeholder="Notice Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
+          <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
           <select value={form.notice_type} onChange={(e) => setForm({ ...form, notice_type: e.target.value })} className="input-style min-w-0">
             <option value="general">general</option>
             <option value="announcement">announcement</option>
@@ -46,7 +46,7 @@ export default function AdminNoticesPage() {
             <option value="policy">policy</option>
           </select>
         </div>
-        <textarea required rows={3} placeholder="Notice Content *" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
+        <textarea required rows={3} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
         <div className="flex items-center justify-between">
           <div className="flex gap-4 text-sm text-[var(--fg-muted)]">
             <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_pinned} onChange={(e) => setForm({ ...form, is_pinned: e.target.checked })} />Pin to top</label>

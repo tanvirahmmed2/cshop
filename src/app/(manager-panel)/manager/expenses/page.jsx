@@ -55,7 +55,7 @@ export default function ManagerExpensesPage() {
       {error ? <div className="panel-alert-error">{error}</div> : null}
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ref #, title, item name..." className="input-style sm:max-w-xs" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
         <button type="button" onClick={load} className="magic-btn-secondary !py-1.5 !px-3 text-xs cursor-pointer">Refresh</button>
       </div>
 

@@ -52,7 +52,7 @@ export default function AdminProductUnitsPage() {
       {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div> : null}
 
       <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-3 gap-3">
-        <input required placeholder="Unit Name (e.g. Bottle) *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
+        <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
         <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="input-style min-w-0">
           <option value="count">count</option>
           <option value="weight">weight</option>

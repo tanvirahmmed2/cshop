@@ -63,15 +63,15 @@ export default function ModuleForm() {
           <option value="manager">Manager Module</option>
           <option value="staff">Staff Module</option>
         </select>
-        <input required placeholder="Module Code (e.g. admin_reports)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="input-style" />
-        <input required placeholder="Module Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style" />
-        <input required placeholder="Sidebar Group (e.g. Overview)" value={form.group_name} onChange={(e) => setForm({ ...form, group_name: e.target.value })} className="input-style" />
-        <input required placeholder="Route Path (e.g. /admin/custom)" value={form.route_path} onChange={(e) => setForm({ ...form, route_path: e.target.value })} className="input-style" />
+        <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="input-style" />
+        <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style" />
+        <input required value={form.group_name} onChange={(e) => setForm({ ...form, group_name: e.target.value })} className="input-style" />
+        <input required value={form.route_path} onChange={(e) => setForm({ ...form, route_path: e.target.value })} className="input-style" />
         <select value={form.permission_id} onChange={(e) => setForm({ ...form, permission_id: e.target.value })} className="input-style">
           <option value="">No Permission Required</option>
           {permissions.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}
         </select>
-        <input type="number" placeholder="Sort Order" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} className="input-style" />
+        <input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} className="input-style" />
       </div>
       <label className="flex items-center gap-2 text-sm text-[var(--fg-muted)]">
         <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />

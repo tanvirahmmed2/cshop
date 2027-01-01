@@ -38,13 +38,13 @@ export default function ReportForm() {
           {feedback.text}
         </div>
       ) : null}
-      <input required placeholder="Full name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
+      <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <input type="email" placeholder="Email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style min-w-0" />
-        <input placeholder="Phone (optional)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
+        <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style min-w-0" />
+        <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
       </div>
-      <input required placeholder="Report subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="input-style min-w-0" />
-      <textarea required rows={5} placeholder="Describe the issue..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input-style min-w-0" />
+      <input required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="input-style min-w-0" />
+      <textarea required rows={5} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input-style min-w-0" />
       <button type="submit" disabled={loading} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">
         {loading ? 'Submitting...' : 'Submit Report'}
       </button>

@@ -245,11 +245,11 @@ function CheckoutInner() {
               {addingAddress ? (
                 <form onSubmit={saveAddress} className="rounded-md border border-[var(--border)] p-4 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input required value={newAddr.label} onChange={(e) => setNewAddr({ ...newAddr, label: e.target.value })} placeholder="Label (Home/Office)" className="input-style" />
-                    <input required value={newAddr.recipient_name} onChange={(e) => setNewAddr({ ...newAddr, recipient_name: e.target.value })} placeholder="Recipient name *" className="input-style" />
-                    <input required value={newAddr.phone} onChange={(e) => setNewAddr({ ...newAddr, phone: e.target.value })} placeholder="Phone *" className="input-style" />
+                    <input required value={newAddr.label} onChange={(e) => setNewAddr({ ...newAddr, label: e.target.value })} className="input-style" />
+                    <input required value={newAddr.recipient_name} onChange={(e) => setNewAddr({ ...newAddr, recipient_name: e.target.value })} className="input-style" />
+                    <input required value={newAddr.phone} onChange={(e) => setNewAddr({ ...newAddr, phone: e.target.value })} className="input-style" />
                   </div>
-                  <input required value={newAddr.address_line_1} onChange={(e) => setNewAddr({ ...newAddr, address_line_1: e.target.value })} placeholder="Full address (house, road, area) *" className="input-style" />
+                  <input required value={newAddr.address_line_1} onChange={(e) => setNewAddr({ ...newAddr, address_line_1: e.target.value })} className="input-style" />
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {zones.length > 0 ? (
                       <select required value={newAddr.city} onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })} className="input-style">
@@ -260,10 +260,10 @@ function CheckoutInner() {
                         ))}
                       </select>
                     ) : (
-                      <input required value={newAddr.city} onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })} placeholder="District *" className="input-style" />
+                      <input required value={newAddr.city} onChange={(e) => setNewAddr({ ...newAddr, city: e.target.value })} className="input-style" />
                     )}
-                    <input value={newAddr.state} onChange={(e) => setNewAddr({ ...newAddr, state: e.target.value })} placeholder="Thana / Area" className="input-style" />
-                    <input value={newAddr.postal_code} onChange={(e) => setNewAddr({ ...newAddr, postal_code: e.target.value })} placeholder="Postal code" className="input-style" />
+                    <input value={newAddr.state} onChange={(e) => setNewAddr({ ...newAddr, state: e.target.value })} className="input-style" />
+                    <input value={newAddr.postal_code} onChange={(e) => setNewAddr({ ...newAddr, postal_code: e.target.value })} className="input-style" />
                   </div>
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setAddingAddress(false)} className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs cursor-pointer">Cancel</button>
@@ -341,7 +341,6 @@ function CheckoutInner() {
                 rows={3}
                 value={customerNote}
                 onChange={(e) => setCustomerNote(e.target.value)}
-                placeholder="Delivery instructions, preferred time, landmark..."
                 className="input-style"
               />
             </section>
@@ -389,7 +388,6 @@ function CheckoutInner() {
                     type="text"
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                    placeholder="Enter voucher code"
                     className="input-style !py-1.5 text-xs font-mono"
                   />
                   <button

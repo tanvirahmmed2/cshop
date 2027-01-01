@@ -129,7 +129,6 @@ export default function VouchersForm() {
               type="text"
               required
               maxLength={60}
-              placeholder="SAVE20"
               value={form.code}
               onChange={(e) => update('code', e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
               className="input-style min-w-0 font-mono uppercase"
@@ -151,7 +150,6 @@ export default function VouchersForm() {
             type="text"
             required
             maxLength={160}
-            placeholder="Weekend Offer"
             value={form.title}
             onChange={(e) => update('title', e.target.value)}
             className="input-style min-w-0"
@@ -212,7 +210,6 @@ export default function VouchersForm() {
               type="number"
               min="0"
               step="0.01"
-              placeholder="Optional"
               value={form.max_discount_amount}
               onChange={(e) => update('max_discount_amount', e.target.value)}
               className="input-style min-w-0"
@@ -242,7 +239,6 @@ export default function VouchersForm() {
             type="number"
             min="1"
             step="1"
-            placeholder="Unlimited"
             value={form.usage_limit_total}
             onChange={(e) => update('usage_limit_total', e.target.value)}
             className="input-style min-w-0"
@@ -320,7 +316,6 @@ export default function VouchersForm() {
         <RichTextEditor
           value={form.description}
           onChange={(html) => update('description', html)}
-          placeholder="Optional terms or notes..."
           minHeight={96}
         />
       </div>

@@ -57,7 +57,7 @@ export default function AdminContactsPage() {
             <option value="replied">Replied</option>
             <option value="resolved">Resolved</option>
           </select>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="input-style min-w-0" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style min-w-0" />
         </div>
       </div>
 
@@ -89,7 +89,6 @@ export default function AdminContactsPage() {
             ) : null}
             <div className="flex flex-col sm:flex-row gap-2">
               <input
-                placeholder="Write reply..."
                 value={replyDrafts[c.id] || ''}
                 onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
                 className="input-style min-w-0 flex-1"

@@ -138,7 +138,7 @@ export default function StaffPathaoPage() {
       ) : null}
 
       <div className="panel-card grid grid-cols-1 md:grid-cols-3 gap-3">
-        <input type="search" value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} placeholder="Search order #, consignment, tracking, phone..." className="input-style min-w-0 md:col-span-2" />
+        <input type="search" value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} className="input-style min-w-0 md:col-span-2" />
         <select value={courierStatus} onChange={(e) => { setPage(1); setCourierStatus(e.target.value); }} className="input-style min-w-0">
           <option value="">All Courier Statuses</option>
           {statuses.map((s) => <option key={s} value={s}>{s}</option>)}

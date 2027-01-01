@@ -192,7 +192,7 @@ export default function ManagerPurchasesPage() {
             </div>
             <div>
               <label className="panel-label">Reference #</label>
-              <input value={form.reference_no} onChange={(e) => setForm({ ...form, reference_no: e.target.value })} placeholder="Invoice ref" className="input-style" />
+              <input value={form.reference_no} onChange={(e) => setForm({ ...form, reference_no: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Pay from</label>
@@ -231,7 +231,6 @@ export default function ManagerPurchasesPage() {
                 type="search"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search product or barcode..."
                 className="input-style !py-1.5 text-xs w-full sm:w-64"
               />
             </div>
@@ -335,7 +334,6 @@ export default function ManagerPurchasesPage() {
                         value={it.quantity}
                         onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, quantity: Math.max(1, Number(e.target.value || 1)) } : x))}
                         className="input-style !py-1 text-xs"
-                        placeholder="Qty"
                       />
                     </div>
                     <div className="md:col-span-2">
@@ -347,7 +345,6 @@ export default function ManagerPurchasesPage() {
                         value={it.unit_cost}
                         onChange={(e) => setItems((p) => p.map((x, idx) => idx === i ? { ...x, unit_cost: Number(e.target.value || 0) } : x))}
                         className="input-style !py-1 text-xs"
-                        placeholder="Unit cost"
                       />
                     </div>
                     <div className="md:col-span-2 text-right font-medium tabular-nums">

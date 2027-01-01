@@ -246,7 +246,7 @@ function ProfitAllocationsInner() {
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order #, profit code, shareholder..." className="input-style sm:max-w-xs" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
           <select value={profitFilter} onChange={(e) => setProfitFilter(e.target.value)} className="input-style sm:w-56">
             <option value="">All profit records</option>
             {profits.map((p) => (

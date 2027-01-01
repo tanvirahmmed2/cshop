@@ -338,7 +338,6 @@ export default function StaffItemsPage() {
             type="search"
             value={search}
             onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search name or barcode..."
             className="input-style min-w-0 sm:w-56"
           />
           <button type="button" onClick={openCreate} className="magic-btn-primary cursor-pointer">
@@ -362,7 +361,7 @@ export default function StaffItemsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="lg:col-span-2">
                 <label className="panel-label">Product name *</label>
-                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Organic Mustard Oil 1L" className="input-style min-w-0" />
+                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
               </div>
               <div>
                 <label className="panel-label">Brand</label>
@@ -396,15 +395,15 @@ export default function StaffItemsPage() {
               </div>
               <div className="lg:col-span-2">
                 <label className="panel-label">Tags (comma separated)</label>
-                <input value={form.tagsText} onChange={(e) => setForm({ ...form, tagsText: e.target.value })} placeholder="organic, fresh, best-seller" className="input-style min-w-0" />
+                <input value={form.tagsText} onChange={(e) => setForm({ ...form, tagsText: e.target.value })} className="input-style min-w-0" />
               </div>
               <div className="lg:col-span-2">
                 <label className="panel-label">Features (one per line)</label>
-                <textarea rows={3} value={form.featuresText} onChange={(e) => setForm({ ...form, featuresText: e.target.value })} placeholder={'100% pure cold-pressed\nNo preservatives'} className="input-style min-w-0" />
+                <textarea rows={3} value={form.featuresText} onChange={(e) => setForm({ ...form, featuresText: e.target.value })} className="input-style min-w-0" />
               </div>
               <div className="lg:col-span-2">
                 <label className="panel-label">Description</label>
-                <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} placeholder="Write full product description..." minHeight={110} />
+                <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} minHeight={110} />
               </div>
             </div>
 
@@ -456,11 +455,11 @@ export default function StaffItemsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   <div>
                     <label className="panel-label">Variant name *</label>
-                    <input required value={v.name} onChange={(e) => updateVariant(idx, { name: e.target.value })} placeholder="e.g. 500ml" className="input-style min-w-0" />
+                    <input required value={v.name} onChange={(e) => updateVariant(idx, { name: e.target.value })} className="input-style min-w-0" />
                   </div>
                   <div>
                     <label className="panel-label">Barcode *</label>
-                    <input required value={v.barcode} onChange={(e) => updateVariant(idx, { barcode: e.target.value })} placeholder="EAN / UPC" className="input-style min-w-0 font-mono" />
+                    <input required value={v.barcode} onChange={(e) => updateVariant(idx, { barcode: e.target.value })} className="input-style min-w-0 font-mono" />
                   </div>
                   <div>
                     <label className="panel-label">Cost price (৳) *</label>

@@ -392,7 +392,6 @@ export default function AdminDiscountsPage() {
                 max={discountType === 'percentage' ? 100 : undefined}
                 value={discountValue}
                 onChange={(e) => setDiscountValue(e.target.value)}
-                placeholder="0 to clear"
                 className="input-style"
               />
             </div>
@@ -432,7 +431,6 @@ export default function AdminDiscountsPage() {
           type="search"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          placeholder="Search product, variant, or barcode..."
           className="input-style min-w-0"
         />
         <select

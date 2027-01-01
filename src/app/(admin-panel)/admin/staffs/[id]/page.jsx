@@ -61,7 +61,7 @@ function StaffDetailInner({ params }) {
           <div><label className="panel-label">Role</label><select className="input-style min-w-0" value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
           <div><label className="panel-label">Designation</label><input className="input-style min-w-0" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })}/></div>
           <div><label className="panel-label">Salary</label><input type="number" step="0.01" className="input-style min-w-0" value={form.salary} onChange={(e) => setForm({ ...form, salary: Number(e.target.value) })}/></div>
-          <div><label className="panel-label">Shift</label><input className="input-style min-w-0" value={form.shift} onChange={(e) => setForm({ ...form, shift: e.target.value })} placeholder="morning / evening / full_time"/></div>
+          <div><label className="panel-label">Shift</label><input className="input-style min-w-0" value={form.shift} onChange={(e) => setForm({ ...form, shift: e.target.value })}/></div>
           <div><label className="panel-label">Status</label><select className="input-style min-w-0" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">active</option><option value="inactive">inactive</option><option value="suspended">suspended</option><option value="terminated">terminated</option></select></div>
         </div>
         <div className="flex gap-6 text-sm">

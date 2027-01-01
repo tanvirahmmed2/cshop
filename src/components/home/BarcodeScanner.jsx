@@ -283,7 +283,6 @@ export default function BarcodeScanner({ onSelect, triggerClassName = '', showLa
                     type="text"
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
-                    placeholder="Enter or scan barcode..."
                     className="input-style min-w-0 flex-1 font-mono text-sm"
                     autoComplete="off"
                   />

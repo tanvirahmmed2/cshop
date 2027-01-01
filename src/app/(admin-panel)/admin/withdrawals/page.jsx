@@ -224,7 +224,7 @@ export default function AdminWithdrawalsPage() {
 
             <div>
               <label className="panel-label">5. Amount (৳) *</label>
-              <input required type="number" step="0.01" min="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" className="input-style" />
+              <input required type="number" step="0.01" min="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style" />
               {selectedHolder ? (
                 <p className="text-[11px] text-[var(--fg-subtle)] mt-1">
                   Wallet {form.wallet_source} avail: {fmtMoney(selectedWalletLimit)} · Account avail: {fmtMoney(availBalance)}
@@ -247,7 +247,7 @@ export default function AdminWithdrawalsPage() {
 
             <div className="sm:col-span-2 lg:col-span-3">
               <label className="panel-label">Reason / Notes</label>
-              <input type="text" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Optional withdrawal note" className="input-style" />
+              <input type="text" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} className="input-style" />
             </div>
           </div>
 
@@ -268,7 +268,7 @@ export default function AdminWithdrawalsPage() {
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ref #, shareholder, reason..." className="input-style sm:max-w-xs" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
           <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="input-style sm:w-44">
             <option value="">All sources</option>
             <option value="profit">Profit</option>

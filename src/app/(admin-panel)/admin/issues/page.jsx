@@ -62,7 +62,7 @@ export default function AdminIssuesPage() {
               </div>
             ) : null}
             <div className="flex flex-col sm:flex-row gap-2">
-              <input placeholder="Write response..." value={drafts[i.id] || ''} onChange={(e) => setDrafts((p) => ({ ...p, [i.id]: e.target.value }))} className="input-style min-w-0 flex-1" />
+              <input value={drafts[i.id] || ''} onChange={(e) => setDrafts((p) => ({ ...p, [i.id]: e.target.value }))} className="input-style min-w-0 flex-1" />
               <button type="button" onClick={() => respond(i.id)} className="magic-btn-primary cursor-pointer">Submit Response</button>
             </div>
           </div>

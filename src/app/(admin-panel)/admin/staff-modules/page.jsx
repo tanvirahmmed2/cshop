@@ -97,7 +97,6 @@ export default function StaffModulesListPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, code, group, or route..."
             className="input-style min-w-0 md:col-span-2"
           />
           <select value={group} onChange={(e) => setGroup(e.target.value)} className="input-style min-w-0">

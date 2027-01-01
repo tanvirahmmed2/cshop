@@ -91,7 +91,6 @@ function SignupInner() {
           autoComplete="name"
           value={form.full_name}
           onChange={(e) => update('full_name', e.target.value)}
-          placeholder="Your full name"
           className="input-style min-w-0"
         />
       </div>
@@ -107,7 +106,6 @@ function SignupInner() {
           autoComplete="email"
           value={form.email}
           onChange={(e) => update('email', e.target.value)}
-          placeholder="you@example.com"
           className="input-style min-w-0"
         />
       </div>
@@ -123,7 +121,6 @@ function SignupInner() {
           autoComplete="tel"
           value={form.phone}
           onChange={(e) => update('phone', e.target.value)}
-          placeholder="01XXXXXXXXX"
           className="input-style min-w-0"
         />
       </div>
@@ -141,7 +138,6 @@ function SignupInner() {
             autoComplete="new-password"
             value={form.password}
             onChange={(e) => update('password', e.target.value)}
-            placeholder="Minimum 8 characters"
             className="input-style min-w-0 pr-10"
           />
           <button

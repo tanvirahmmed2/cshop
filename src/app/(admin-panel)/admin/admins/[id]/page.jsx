@@ -98,7 +98,7 @@ function AdminDetailInner({ params }) {
           <div><label className="panel-label">Employee Code</label><input className="input-style min-w-0" value={form.employee_code} onChange={(e) => setForm({ ...form, employee_code: e.target.value })}/></div>
           <div><label className="panel-label">Role</label><select className="input-style min-w-0" value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })}>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
           <div><label className="panel-label">Status</label><select className="input-style min-w-0" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">active</option><option value="inactive">inactive</option><option value="suspended">suspended</option><option value="terminated">terminated</option></select></div>
-          <div><label className="panel-label">New Password (optional)</label><input type="password" className="input-style min-w-0" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Leave blank to keep current"/></div>
+          <div><label className="panel-label">New Password (optional)</label><input type="password" className="input-style min-w-0" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}/></div>
         </div>
         <div className="flex flex-wrap gap-6 pt-1 text-sm">
           <label className="inline-flex items-center gap-2"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })}/> Active</label>

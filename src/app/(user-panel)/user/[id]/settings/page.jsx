@@ -48,9 +48,9 @@ export default function UserSettingsPage() {
       <form onSubmit={saveProfile} className="magic-card p-6 space-y-4">
         <h2 className="font-medium">Profile Details</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <input required placeholder="Full Name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
+          <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
           <input disabled value={form.email} className="input-style min-w-0 opacity-70" />
-          <input placeholder="Phone (links walk-in POS orders)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
+          <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
           <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })} className="input-style min-w-0"><option value="">Gender</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option><option value="prefer_not_to_say">Prefer not to say</option></select>
           <input type="date" value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} className="input-style min-w-0" />
         </div>
@@ -60,9 +60,9 @@ export default function UserSettingsPage() {
       <form onSubmit={changePassword} className="magic-card p-6 space-y-4">
         <h2 className="font-medium">Change Password</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <input required type="password" placeholder="Current Password" value={pwd.current_password} onChange={(e) => setPwd({ ...pwd, current_password: e.target.value })} className="input-style min-w-0" />
-          <input required type="password" placeholder="New Password (8+ chars)" value={pwd.new_password} onChange={(e) => setPwd({ ...pwd, new_password: e.target.value })} className="input-style min-w-0" />
-          <input required type="password" placeholder="Confirm New Password" value={pwd.confirm_password} onChange={(e) => setPwd({ ...pwd, confirm_password: e.target.value })} className="input-style min-w-0" />
+          <input required type="password" value={pwd.current_password} onChange={(e) => setPwd({ ...pwd, current_password: e.target.value })} className="input-style min-w-0" />
+          <input required type="password" value={pwd.new_password} onChange={(e) => setPwd({ ...pwd, new_password: e.target.value })} className="input-style min-w-0" />
+          <input required type="password" value={pwd.confirm_password} onChange={(e) => setPwd({ ...pwd, confirm_password: e.target.value })} className="input-style min-w-0" />
         </div>
         <button type="submit" className="magic-btn-primary cursor-pointer">Update Password</button>
       </form>

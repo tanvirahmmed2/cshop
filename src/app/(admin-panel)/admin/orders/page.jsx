@@ -63,7 +63,7 @@ export default function AdminOrdersPage() {
       </div>
 
       <div className="magic-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search order #, name, phone..." className="input-style min-w-0" />
+        <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="input-style min-w-0" />
         <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="input-style min-w-0">
           <option value="">All Statuses</option>
           {statuses.map((s) => <option key={s.id} value={s.code}>{s.name}</option>)}

@@ -137,7 +137,7 @@ export default function StaffWhatsappChatsPage() {
       </div>
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2">
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, message..." className="input-style sm:max-w-xs" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input-style sm:w-40">
           <option value="">All statuses</option>
           <option value="open">Open</option>
@@ -245,7 +245,6 @@ export default function StaffWhatsappChatsPage() {
                 <input
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
-                  placeholder="Write a WhatsApp reply..."
                   className="input-style min-w-0 flex-1"
                 />
                 <button type="submit" disabled={sending || !reply.trim()} className="magic-btn-primary cursor-pointer disabled:opacity-60">

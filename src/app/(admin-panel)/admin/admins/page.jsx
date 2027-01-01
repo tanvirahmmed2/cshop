@@ -113,11 +113,11 @@ export default function AdminAdminsPage() {
           <form onSubmit={createAdmin} className="magic-card p-5 space-y-4">
             <h2 className="font-medium text-[var(--fg)]">Create Admin Account</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <input required placeholder="Full Name *" value={adminForm.full_name} onChange={(e) => setAdminForm({ ...adminForm, full_name: e.target.value })} className="input-style min-w-0" />
-              <input required type="email" placeholder="Email *" value={adminForm.email} onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })} className="input-style min-w-0" />
-              <input placeholder="Phone" value={adminForm.phone} onChange={(e) => setAdminForm({ ...adminForm, phone: e.target.value })} className="input-style min-w-0" />
-              <input required type="password" placeholder="Password *" value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} className="input-style min-w-0" />
-              <input placeholder="Designation" value={adminForm.designation} onChange={(e) => setAdminForm({ ...adminForm, designation: e.target.value })} className="input-style min-w-0" />
+              <input required value={adminForm.full_name} onChange={(e) => setAdminForm({ ...adminForm, full_name: e.target.value })} className="input-style min-w-0" />
+              <input required type="email" value={adminForm.email} onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })} className="input-style min-w-0" />
+              <input value={adminForm.phone} onChange={(e) => setAdminForm({ ...adminForm, phone: e.target.value })} className="input-style min-w-0" />
+              <input required type="password" value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} className="input-style min-w-0" />
+              <input value={adminForm.designation} onChange={(e) => setAdminForm({ ...adminForm, designation: e.target.value })} className="input-style min-w-0" />
               <select required value={adminForm.role_id} onChange={(e) => setAdminForm({ ...adminForm, role_id: e.target.value })} className="input-style min-w-0">
                 <option value="">Select Role</option>
                 {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -176,11 +176,11 @@ export default function AdminAdminsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="panel-label">Role Name *</label>
-                <input required placeholder="Role Name *" value={roleForm.name} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} className="input-style min-w-0" />
+                <input required value={roleForm.name} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} className="input-style min-w-0" />
               </div>
               <div className="md:col-span-2">
                 <label className="panel-label">Description</label>
-                <RichTextEditor value={roleForm.description} onChange={(html) => setRoleForm({ ...roleForm, description: html })} placeholder="Write role description..." minHeight={80} />
+                <RichTextEditor value={roleForm.description} onChange={(html) => setRoleForm({ ...roleForm, description: html })} minHeight={80} />
               </div>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-60 overflow-y-auto border border-[var(--border)] rounded-md p-3">
@@ -223,9 +223,9 @@ export default function AdminAdminsPage() {
           <form onSubmit={createPermission} className="magic-card p-5 space-y-4">
             <h2 className="font-medium text-[var(--fg)]">Create Permission</h2>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <input required placeholder="Module (e.g. products)" value={permForm.module} onChange={(e) => setPermForm({ ...permForm, module: e.target.value })} className="input-style min-w-0" />
-              <input required placeholder="Action (e.g. export)" value={permForm.action} onChange={(e) => setPermForm({ ...permForm, action: e.target.value })} className="input-style min-w-0" />
-              <input required placeholder="Display Name *" value={permForm.name} onChange={(e) => setPermForm({ ...permForm, name: e.target.value })} className="input-style min-w-0" />
+              <input required value={permForm.module} onChange={(e) => setPermForm({ ...permForm, module: e.target.value })} className="input-style min-w-0" />
+              <input required value={permForm.action} onChange={(e) => setPermForm({ ...permForm, action: e.target.value })} className="input-style min-w-0" />
+              <input required value={permForm.name} onChange={(e) => setPermForm({ ...permForm, name: e.target.value })} className="input-style min-w-0" />
               <button type="submit" className="magic-btn-primary cursor-pointer">Add Permission</button>
             </div>
           </form>

@@ -39,11 +39,11 @@ export default function AdminSigninForm() {
       {error ? <div className="rounded-md border border-[var(--border)] px-3 py-2 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
       <div className="space-y-1">
         <label className="text-xs font-medium text-[var(--fg-muted)]">Email, phone, or username</label>
-        <input type="text" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="admin@monihari.com" className="input-style min-w-0" />
+        <input type="text" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} className="input-style min-w-0" />
       </div>
       <div className="space-y-1">
         <label className="text-xs font-medium text-[var(--fg-muted)]">Password</label>
-        <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="input-style min-w-0" />
+        <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="input-style min-w-0" />
       </div>
       <button type="submit" disabled={loading} className="magic-btn-primary w-full py-2.5 cursor-pointer disabled:opacity-60">
         {loading ? 'Signing in...' : 'Sign In'}

@@ -71,7 +71,6 @@ function SigninInner() {
           autoComplete="username"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
-          placeholder="you@example.com or 01XXXXXXXXX"
           className="input-style min-w-0"
         />
       </div>
@@ -96,7 +95,6 @@ function SigninInner() {
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Enter password"
             className="input-style min-w-0 pr-10"
           />
           <button

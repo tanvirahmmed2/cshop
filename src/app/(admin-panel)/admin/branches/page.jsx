@@ -57,7 +57,7 @@ export default function AdminBranchesPage() {
           <h1 className="panel-title">Branches</h1>
           <p className="text-sm text-[var(--fg-muted)]">Manage store branches for POS, stock, managers, and staff.</p>
         </div>
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search branches..." className="input-style min-w-0 sm:w-64" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style min-w-0 sm:w-64" />
       </div>
 
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}
@@ -69,12 +69,12 @@ export default function AdminBranchesPage() {
           {editingId ? <button type="button" onClick={() => { setEditingId(null); setForm({ code: '', name: '', email: '', phone: '', address_line_1: '', city: '', is_main: false, is_pos_enabled: true, is_active: true }); }} className="text-xs text-[var(--fg-muted)] hover:underline cursor-pointer">Cancel Edit</button> : null}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <input required placeholder="Code (e.g. BR-01) *" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="input-style min-w-0" />
-          <input required placeholder="Branch Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
-          <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
-          <input type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style min-w-0" />
-          <input placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input-style min-w-0" />
-          <input placeholder="Address" value={form.address_line_1} onChange={(e) => setForm({ ...form, address_line_1: e.target.value })} className="input-style min-w-0" />
+          <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="input-style min-w-0" />
+          <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
+          <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
+          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style min-w-0" />
+          <input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input-style min-w-0" />
+          <input value={form.address_line_1} onChange={(e) => setForm({ ...form, address_line_1: e.target.value })} className="input-style min-w-0" />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-4 text-sm text-[var(--fg-muted)]">

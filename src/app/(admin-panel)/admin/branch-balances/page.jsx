@@ -193,7 +193,7 @@ export default function AdminBranchBalancesPage() {
             </div>
             <div>
               <label className="panel-label">Notes</label>
-              <input type="text" value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder="Optional note" className="input-style" />
+              <input type="text" value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} className="input-style" />
             </div>
           </div>
           <div className="flex justify-end gap-2">
@@ -283,7 +283,7 @@ export default function AdminBranchBalancesPage() {
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search branch, code, currency..." className="input-style sm:max-w-xs" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input-style sm:w-36">
             <option value="">All statuses</option>
             <option value="active">Active</option>

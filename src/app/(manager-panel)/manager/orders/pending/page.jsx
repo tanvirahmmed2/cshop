@@ -72,7 +72,6 @@ export default function ManagerPendingOrdersPage() {
             type="search"
             value={search}
             onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search pending orders..."
             className="input-style sm:max-w-xs"
           />
           <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">

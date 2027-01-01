@@ -186,7 +186,7 @@ export default function AdminInvestmentsPage() {
             </div>
             <div>
               <label className="panel-label">Amount (৳) *</label>
-              <input required type="number" step="0.01" min="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" className="input-style" />
+              <input required type="number" step="0.01" min="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Payment method</label>
@@ -206,7 +206,7 @@ export default function AdminInvestmentsPage() {
             </div>
             <div>
               <label className="panel-label">Notes</label>
-              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" className="input-style" />
+              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input-style" />
             </div>
           </div>
 
@@ -220,7 +220,7 @@ export default function AdminInvestmentsPage() {
       ) : null}
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ref #, shareholder, notes..." className="input-style sm:max-w-xs" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
         <button type="button" onClick={load} className="magic-btn-secondary text-xs cursor-pointer">Refresh</button>
       </div>
 

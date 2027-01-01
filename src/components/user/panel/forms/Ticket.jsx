@@ -40,7 +40,7 @@ export default function UserTicketForm({ userId }) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       {error ? <div className="panel-alert-error">{error}</div> : null}
-      <input required placeholder="Ticket subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="input-style" />
+      <input required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="input-style" />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style">
           <option value="general">General</option>
@@ -62,7 +62,6 @@ export default function UserTicketForm({ userId }) {
       <textarea
         required
         rows={4}
-        placeholder="Describe your issue..."
         value={form.message}
         onChange={(e) => setForm({ ...form, message: e.target.value })}
         className="input-style"

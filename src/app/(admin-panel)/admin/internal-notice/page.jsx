@@ -33,7 +33,7 @@ export default function AdminInternalNoticePage() {
       <h1 className="panel-title">Internal Notices</h1>
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input required placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
+          <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
           <select value={form.target_audience} onChange={(e) => setForm({ ...form, target_audience: e.target.value })} className="input-style min-w-0">
             <option value="all">All Teams</option>
             <option value="admin">Admins</option>
@@ -46,7 +46,7 @@ export default function AdminInternalNoticePage() {
             {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </div>
-        <textarea required rows={3} placeholder="Notice content *" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
+        <textarea required rows={3} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Post Internal Notice</button>
       </form>
       <div className="space-y-2">

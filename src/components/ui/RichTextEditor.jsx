@@ -3,7 +3,6 @@
 import { useEffect } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import Placeholder from '@tiptap/extension-placeholder';
 import Link from '@tiptap/extension-link';
 import {
   BiBlock,
@@ -46,7 +45,6 @@ function ToolbarButton({ active = false, disabled = false, title, onClick, child
 export default function RichTextEditor({
   value = '',
   onChange,
-  placeholder = 'Write description...',
   minHeight = 110,
   disabled = false,
 }) {
@@ -57,9 +55,6 @@ export default function RichTextEditor({
       StarterKit.configure({
         heading: { levels: [2, 3] },
         link: false,
-      }),
-      Placeholder.configure({
-        placeholder,
       }),
       Link.configure({
         openOnClick: false,

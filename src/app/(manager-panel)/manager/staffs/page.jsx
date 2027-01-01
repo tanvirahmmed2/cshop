@@ -34,12 +34,12 @@ export default function ManagerStaffsPage() {
       {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-4 gap-3">
         <select required value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })} className="input-style min-w-0"><option value="">Role *</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
-        <input required placeholder="Full Name *" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
-        <input required type="email" placeholder="Email *" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style min-w-0" />
-        <input required type="password" placeholder="Password *" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="input-style min-w-0" />
-        <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
-        <input placeholder="Designation" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} className="input-style min-w-0" />
-        <input type="number" step="0.01" placeholder="Salary" value={form.salary} onChange={(e) => setForm({ ...form, salary: Number(e.target.value) })} className="input-style min-w-0" />
+        <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style min-w-0" />
+        <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style min-w-0" />
+        <input required type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="input-style min-w-0" />
+        <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
+        <input value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} className="input-style min-w-0" />
+        <input type="number" step="0.01" value={form.salary} onChange={(e) => setForm({ ...form, salary: Number(e.target.value) })} className="input-style min-w-0" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Add Staff</button>
       </form>
       <div className="panel-table-wrap">

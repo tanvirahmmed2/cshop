@@ -29,11 +29,11 @@ export default function AdminHelpsPage() {
       <h1 className="panel-title">Help Articles</h1>
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <input required placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style min-w-0" />
-          <input required placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
+          <input required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style min-w-0" />
+          <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0 md:col-span-2" />
         </div>
-        <input placeholder="Summary" value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} className="input-style min-w-0" />
-        <textarea required rows={3} placeholder="Content *" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
+        <input value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} className="input-style min-w-0" />
+        <textarea required rows={3} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Create Help Article</button>
       </form>
       <div className="space-y-2">

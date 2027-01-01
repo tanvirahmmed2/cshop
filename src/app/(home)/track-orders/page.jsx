@@ -36,8 +36,8 @@ export default function TrackOrdersPage() {
         <p className="text-sm text-[var(--fg-muted)]">Enter your order number to check live fulfillment and payment status.</p>
       </div>
       <form onSubmit={onSubmit} className="magic-card p-6 space-y-4">
-        <input required placeholder="Order Number (e.g. POS-...)" value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} className="input-style min-w-0" />
-        <input placeholder="Phone Number (optional)" value={phone} onChange={(e) => setPhone(e.target.value)} className="input-style min-w-0" />
+        <input required value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} className="input-style min-w-0" />
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} className="input-style min-w-0" />
         <button type="submit" disabled={loading} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">
           {loading ? 'Checking...' : 'Track Order'}
         </button>

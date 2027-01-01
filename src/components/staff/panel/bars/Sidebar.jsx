@@ -242,7 +242,6 @@ function StaffSidebarInner({ modules = [] }) {
               type="search"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter menu..."
               className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-7 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] outline-none focus:border-[var(--primary)]"
               aria-label="Filter staff menu"
             />

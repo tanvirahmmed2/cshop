@@ -233,7 +233,6 @@ export default function SalePage() {
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search product or barcode..."
             className="input-style"
           />
           <div className="panel-table-wrap">
@@ -360,8 +359,8 @@ export default function SalePage() {
             })}
           </div>
           <div className="space-y-2 border-t border-[var(--border)] pt-3">
-            <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Customer name" className="input-style" />
-            <input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="Customer phone" className="input-style" />
+            <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="input-style" />
+            <input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} className="input-style" />
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input-style">
               <option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="rocket">Rocket</option><option value="card">Card</option><option value="bank_transfer">Bank Transfer</option>
             </select>
@@ -370,7 +369,6 @@ export default function SalePage() {
               min="0"
               value={discount}
               onChange={(e) => setDiscount(Math.max(0, Number(e.target.value || 0)))}
-              placeholder="Extra discount (৳)"
               className="input-style min-w-0"
             />
           </div>
@@ -469,7 +467,6 @@ export default function SalePage() {
                   required
                   value={paidAmount}
                   onChange={(e) => { setPaidAmount(e.target.value); setModalError(''); }}
-                  placeholder={`Minimum ${total.toFixed(2)}`}
                   className="input-style text-lg font-medium tabular-nums"
                 />
                 <div className="flex flex-wrap gap-1.5 mt-2">

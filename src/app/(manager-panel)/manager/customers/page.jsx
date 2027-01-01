@@ -113,7 +113,6 @@ export default function ManagerCustomersPage() {
           type="search"
           value={search}
           onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-          placeholder="Search name or phone..."
           className="input-style min-w-0 sm:w-64"
         />
       </div>
@@ -133,11 +132,11 @@ export default function ManagerCustomersPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <div>
             <label className="panel-label">Full name *</label>
-            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Customer name" className="input-style min-w-0" />
+            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
           </div>
           <div>
             <label className="panel-label">Phone *</label>
-            <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="01XXXXXXXXX" className="input-style min-w-0" />
+            <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style min-w-0" />
           </div>
           <div>
             <button type="submit" disabled={saving} className="magic-btn-primary w-full sm:w-auto cursor-pointer disabled:opacity-60">

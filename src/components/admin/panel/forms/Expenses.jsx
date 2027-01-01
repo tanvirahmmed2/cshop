@@ -124,7 +124,7 @@ export default function ExpensesForm() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1 sm:col-span-2">
           <label className="panel-label">Expense title *</label>
-          <input type="text" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Monthly office supplies" className="input-style" />
+          <input type="text" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style" />
         </div>
         <div className="space-y-1">
           <label className="panel-label">Category</label>
@@ -186,7 +186,6 @@ export default function ExpensesForm() {
               required
               value={it.item_name}
               onChange={(e) => updateItem(idx, 'item_name', e.target.value)}
-              placeholder="Item name (e.g. Electricity bill, Tea, Tissue)"
               className="input-style col-span-7 !py-1.5 text-sm"
             />
             <input
@@ -196,7 +195,6 @@ export default function ExpensesForm() {
               step="0.01"
               value={it.amount}
               onChange={(e) => updateItem(idx, 'amount', e.target.value)}
-              placeholder="Amount (৳)"
               className="input-style col-span-4 !py-1.5 text-sm"
             />
             <button type="button" onClick={() => removeItem(idx)} className="col-span-1 text-center text-rose-600 hover:opacity-80 cursor-pointer" aria-label="Remove item">×</button>
@@ -211,7 +209,7 @@ export default function ExpensesForm() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="space-y-1">
           <label className="panel-label">Paid now (blank = full)</label>
-          <input type="number" min="0" max={totalAmount || undefined} step="0.01" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} placeholder={String(totalAmount || 0)} className="input-style" />
+          <input type="number" min="0" max={totalAmount || undefined} step="0.01" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} className="input-style" />
           {insufficientBalance ? <p className="text-[11px] text-rose-600">Insufficient balance ({fmtMoney(availableBalance)} available).</p> : null}
         </div>
         <div className="space-y-1">
@@ -233,7 +231,7 @@ export default function ExpensesForm() {
 
       <div className="space-y-1">
         <label className="panel-label">Notes / Description</label>
-        <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} placeholder="Optional notes..." minHeight={90} />
+        <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} minHeight={90} />
       </div>
 
       <button type="submit" disabled={saving || insufficientBalance || totalAmount <= 0} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">

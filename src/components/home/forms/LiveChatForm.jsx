@@ -79,7 +79,6 @@ const LiveChatForm = () => {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Your name (optional)"
           className="w-full min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] px-2.5 py-1.5 text-xs outline-none focus:border-primary"
         />
         <div className="flex items-center gap-2">
@@ -87,7 +86,6 @@ const LiveChatForm = () => {
             type="text"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Type a message..."
             className="flex-1 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] px-3 py-2 text-sm outline-none focus:border-primary"
           />
           <button

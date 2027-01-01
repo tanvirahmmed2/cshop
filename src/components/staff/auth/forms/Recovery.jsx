@@ -103,7 +103,6 @@ export default function StaffRecoveryForm() {
           id="staff-recovery-email"
           type="email"
           required
-          placeholder="staff@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className="input-style min-w-0"
@@ -124,7 +123,6 @@ export default function StaffRecoveryForm() {
               maxLength={6}
               required
               autoComplete="one-time-code"
-              placeholder="000000"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               className="input-style min-w-0 font-mono text-center tracking-[0.4em]"
@@ -141,7 +139,6 @@ export default function StaffRecoveryForm() {
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={8}
-                placeholder="Minimum 8 characters"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="input-style min-w-0 pr-10"

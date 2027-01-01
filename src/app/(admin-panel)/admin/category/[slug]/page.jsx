@@ -105,7 +105,7 @@ function CategoryDetailInner({ params }) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div><label className="panel-label">Name</label><input className="input-style min-w-0" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required/></div>
           <div><label className="panel-label">Sort Order</label><input type="number" className="input-style min-w-0" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })}/></div>
-          <div className="md:col-span-2"><label className="panel-label">Description</label><RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} placeholder="Write category description..." minHeight={100}/></div>
+          <div className="md:col-span-2"><label className="panel-label">Description</label><RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} minHeight={100}/></div>
           <div><label className="panel-label">Meta Title</label><input className="input-style min-w-0" value={form.meta_title} onChange={(e) => setForm({ ...form, meta_title: e.target.value })}/></div>
           <div><label className="panel-label">Meta Description</label><input className="input-style min-w-0" value={form.meta_description} onChange={(e) => setForm({ ...form, meta_description: e.target.value })}/></div>
         </div>

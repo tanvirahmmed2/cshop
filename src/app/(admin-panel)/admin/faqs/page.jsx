@@ -32,10 +32,10 @@ export default function AdminFaqsPage() {
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <input required placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style min-w-0" />
-          <input required placeholder="Question *" value={form.question} onChange={(e) => setForm({ ...form, question: e.target.value })} className="input-style min-w-0 md:col-span-2" />
+          <input required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="input-style min-w-0" />
+          <input required value={form.question} onChange={(e) => setForm({ ...form, question: e.target.value })} className="input-style min-w-0 md:col-span-2" />
         </div>
-        <textarea required rows={3} placeholder="Answer *" value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} className="input-style min-w-0" />
+        <textarea required rows={3} value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} className="input-style min-w-0" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Create FAQ</button>
       </form>
       <div className="space-y-2">

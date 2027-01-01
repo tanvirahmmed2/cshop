@@ -213,11 +213,11 @@ export default function AdminBalancesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="panel-label">Code *</label>
-              <input required disabled={Boolean(editingId)} type="text" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="e.g. BANK-DBBL" className="input-style disabled:opacity-60" />
+              <input required disabled={Boolean(editingId)} type="text" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="input-style disabled:opacity-60" />
             </div>
             <div>
               <label className="panel-label">Account name *</label>
-              <input required type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. DBBL Corporate" className="input-style" />
+              <input required type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Type</label>
@@ -263,7 +263,7 @@ export default function AdminBalancesPage() {
             )}
             <div className="sm:col-span-2 lg:col-span-3">
               <label className="panel-label">Notes</label>
-              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" className="input-style" />
+              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input-style" />
             </div>
           </div>
 
@@ -294,7 +294,7 @@ export default function AdminBalancesPage() {
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, name, bank, account #..." className="input-style sm:max-w-xs" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
           <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="input-style sm:w-44">
             <option value="">All types</option>
             <option value="cash">Cash</option>

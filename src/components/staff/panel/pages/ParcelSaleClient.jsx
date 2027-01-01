@@ -250,7 +250,6 @@ export default function StaffParcelSaleClient() {
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search product, variant, or barcode..."
             className="input-style min-w-0"
           />
 
@@ -344,19 +343,19 @@ export default function StaffParcelSaleClient() {
 
           <div className="space-y-2.5 border-t border-[var(--border)] pt-3">
             <p className="text-xs font-medium text-[var(--fg-muted)]">Recipient</p>
-            <input required value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} placeholder="Customer name *" className="input-style !py-2 text-xs" />
+            <input required value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} className="input-style !py-2 text-xs" />
             <div className="grid grid-cols-2 gap-2">
-              <input required value={form.customer_phone} onChange={(e) => setForm({ ...form, customer_phone: e.target.value })} placeholder="Phone (01XXXXXXXXX) *" className="input-style !py-2 text-xs" />
+              <input required value={form.customer_phone} onChange={(e) => setForm({ ...form, customer_phone: e.target.value })} className="input-style !py-2 text-xs" />
               <select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} className="input-style !py-2 text-xs">
                 <option value="phone">Phone Order</option>
                 <option value="social">Social / Page</option>
                 <option value="online">Online</option>
               </select>
             </div>
-            <textarea required rows={2} value={form.shipping_address} onChange={(e) => setForm({ ...form, shipping_address: e.target.value })} placeholder="Full delivery address *" className="input-style !py-2 text-xs" />
+            <textarea required rows={2} value={form.shipping_address} onChange={(e) => setForm({ ...form, shipping_address: e.target.value })} className="input-style !py-2 text-xs" />
             <div className="grid grid-cols-2 gap-2">
-              <input value={form.shipping_city} onChange={(e) => setForm({ ...form, shipping_city: e.target.value })} placeholder="District / City" className="input-style !py-2 text-xs" />
-              <input value={form.shipping_state} onChange={(e) => setForm({ ...form, shipping_state: e.target.value })} placeholder="Area / Thana" className="input-style !py-2 text-xs" />
+              <input value={form.shipping_city} onChange={(e) => setForm({ ...form, shipping_city: e.target.value })} className="input-style !py-2 text-xs" />
+              <input value={form.shipping_state} onChange={(e) => setForm({ ...form, shipping_state: e.target.value })} className="input-style !py-2 text-xs" />
             </div>
           </div>
 
@@ -393,13 +392,13 @@ export default function StaffParcelSaleClient() {
                   </>
                 ) : (
                   <div className="grid grid-cols-3 gap-1.5">
-                    <input type="number" min="1" value={form.recipient_city} onChange={(e) => setForm({ ...form, recipient_city: e.target.value })} placeholder="City ID" className="input-style !py-1.5 text-xs" />
-                    <input type="number" min="1" value={form.recipient_zone} onChange={(e) => setForm({ ...form, recipient_zone: e.target.value })} placeholder="Zone ID" className="input-style !py-1.5 text-xs" />
-                    <input type="number" min="1" value={form.recipient_area} onChange={(e) => setForm({ ...form, recipient_area: e.target.value })} placeholder="Area ID" className="input-style !py-1.5 text-xs" />
+                    <input type="number" min="1" value={form.recipient_city} onChange={(e) => setForm({ ...form, recipient_city: e.target.value })} className="input-style !py-1.5 text-xs" />
+                    <input type="number" min="1" value={form.recipient_zone} onChange={(e) => setForm({ ...form, recipient_zone: e.target.value })} className="input-style !py-1.5 text-xs" />
+                    <input type="number" min="1" value={form.recipient_area} onChange={(e) => setForm({ ...form, recipient_area: e.target.value })} className="input-style !py-1.5 text-xs" />
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="number" step="0.1" min="0.5" value={form.item_weight} onChange={(e) => setForm({ ...form, item_weight: e.target.value })} placeholder="Weight (kg)" className="input-style !py-1.5 text-xs" />
+                  <input type="number" step="0.1" min="0.5" value={form.item_weight} onChange={(e) => setForm({ ...form, item_weight: e.target.value })} className="input-style !py-1.5 text-xs" />
                   <select value={form.delivery_type} onChange={(e) => setForm({ ...form, delivery_type: e.target.value })} className="input-style !py-1.5 text-xs">
                     <option value="48">Normal (48h)</option>
                     <option value="12">On-Demand (12h)</option>
@@ -432,7 +431,7 @@ export default function StaffParcelSaleClient() {
             {form.payment_mode !== 'cod' ? (
               <div className="space-y-2">
                 {form.payment_mode === 'partial' ? (
-                  <input type="number" min="0" step="0.01" value={form.advance_amount} onChange={(e) => setForm({ ...form, advance_amount: e.target.value })} placeholder="Advance paid (৳)" className="input-style !py-1.5 text-xs" />
+                  <input type="number" min="0" step="0.01" value={form.advance_amount} onChange={(e) => setForm({ ...form, advance_amount: e.target.value })} className="input-style !py-1.5 text-xs" />
                 ) : null}
                 <div className="grid grid-cols-2 gap-2">
                   <select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} className="input-style !py-1.5 text-xs">
@@ -450,7 +449,7 @@ export default function StaffParcelSaleClient() {
                 </div>
               </div>
             ) : null}
-            <input value={form.customer_note} onChange={(e) => setForm({ ...form, customer_note: e.target.value })} placeholder="Courier instruction / note" className="input-style !py-2 text-xs" />
+            <input value={form.customer_note} onChange={(e) => setForm({ ...form, customer_note: e.target.value })} className="input-style !py-2 text-xs" />
           </div>
 
           <div className="space-y-1 border-t border-[var(--border)] pt-3 text-sm">

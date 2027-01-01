@@ -40,7 +40,7 @@ export default function AdminPaymentsPage() {
       </div>
 
       <div className="magic-card p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-        <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search payment #, ref..." className="input-style min-w-0" />
+        <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="input-style min-w-0" />
         <select value={direction} onChange={(e) => { setDirection(e.target.value); setPage(1); }} className="input-style min-w-0">
           <option value="">All Directions</option>
           <option value="inflow">Inflow</option>

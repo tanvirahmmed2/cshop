@@ -160,7 +160,6 @@ export default function AdminCategoriesPage() {
             type="search"
             value={search}
             onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search categories..."
             className="input-style min-w-0 sm:w-56"
           />
           <button type="button" onClick={openCreate} className="magic-btn-primary cursor-pointer">
@@ -182,7 +181,7 @@ export default function AdminCategoriesPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <label className="panel-label">Category name *</label>
-              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Organic Oil" className="input-style min-w-0" />
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
             </div>
             <div>
               <label className="panel-label">Parent category</label>
@@ -201,7 +200,7 @@ export default function AdminCategoriesPage() {
             </div>
             <div className="md:col-span-3">
               <label className="panel-label">Description</label>
-              <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} placeholder="Write category description..." minHeight={96} />
+              <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} minHeight={96} />
             </div>
             <div className="md:col-span-3">
               <label className="panel-label">Category image</label>

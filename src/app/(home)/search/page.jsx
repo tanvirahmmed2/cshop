@@ -56,7 +56,6 @@ function SearchInner() {
           type="search"
           value={q}
           onChange={(e) => { setPage(1); setQ(e.target.value); }}
-          placeholder="Search products, brands, categories..."
           className="input-style min-w-0 flex-1"
         />
         <button type="submit" className="magic-btn-primary px-6 py-2 cursor-pointer shrink-0">Search</button>

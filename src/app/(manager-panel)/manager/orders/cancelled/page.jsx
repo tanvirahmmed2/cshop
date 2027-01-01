@@ -72,7 +72,6 @@ export default function ManagerCancelledOrdersPage() {
             type="search"
             value={search}
             onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search cancelled orders..."
             className="input-style sm:max-w-xs"
           />
           <button type="button" onClick={load} className="magic-btn-secondary py-1.5 px-3 text-xs cursor-pointer">

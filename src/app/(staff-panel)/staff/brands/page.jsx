@@ -144,7 +144,6 @@ export default function StaffBrandsPage() {
             type="search"
             value={search}
             onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search brands..."
             className="input-style min-w-0 sm:w-56"
           />
           <button type="button" onClick={openCreate} className="magic-btn-primary cursor-pointer">
@@ -166,11 +165,11 @@ export default function StaffBrandsPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <label className="panel-label">Brand name *</label>
-              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Pran" className="input-style min-w-0" />
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
             </div>
             <div>
               <label className="panel-label">Website URL</label>
-              <input value={form.website_url} onChange={(e) => setForm({ ...form, website_url: e.target.value })} placeholder="https://..." className="input-style min-w-0" />
+              <input value={form.website_url} onChange={(e) => setForm({ ...form, website_url: e.target.value })} className="input-style min-w-0" />
             </div>
             <div>
               <label className="panel-label">Sort order</label>
@@ -178,7 +177,7 @@ export default function StaffBrandsPage() {
             </div>
             <div className="md:col-span-3">
               <label className="panel-label">Description</label>
-              <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} placeholder="Write brand description..." minHeight={96} />
+              <RichTextEditor value={form.description} onChange={(html) => setForm({ ...form, description: html })} minHeight={96} />
             </div>
             <div className="md:col-span-3">
               <label className="panel-label">Logo image</label>

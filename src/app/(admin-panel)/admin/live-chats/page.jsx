@@ -76,7 +76,7 @@ export default function AdminLiveChatsPage() {
                 ))}
               </div>
               <form onSubmit={sendReply} className="flex gap-2">
-                <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Type reply..." className="input-style min-w-0 flex-1" />
+                <input value={reply} onChange={(e) => setReply(e.target.value)} className="input-style min-w-0 flex-1" />
                 <button type="submit" className="magic-btn-primary cursor-pointer">Send</button>
               </form>
             </>

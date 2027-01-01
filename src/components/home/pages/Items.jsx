@@ -129,7 +129,6 @@ export default function ItemsCatalog() {
           type="search"
           value={q}
           onChange={(e) => { setPage(1); setQ(e.target.value); }}
-          placeholder="Name, barcode..."
           className="input-style min-w-0"
         />
       </div>
@@ -168,7 +167,6 @@ export default function ItemsCatalog() {
           <input
             type="number"
             min="0"
-            placeholder="Min"
             value={minPrice}
             onChange={(e) => { setPage(1); setMinPrice(e.target.value); }}
             className="input-style min-w-0"
@@ -176,7 +174,6 @@ export default function ItemsCatalog() {
           <input
             type="number"
             min="0"
-            placeholder="Max"
             value={maxPrice}
             onChange={(e) => { setPage(1); setMaxPrice(e.target.value); }}
             className="input-style min-w-0"

@@ -79,7 +79,7 @@ export default function AdminProfitsPage() {
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order #, profit code, notes..." className="input-style sm:max-w-xs" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
           <select value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)} className="input-style sm:w-40">
             <option value="">All types</option>
             <option value="order">Sale Order</option>

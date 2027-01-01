@@ -84,7 +84,7 @@ export default function AdminWalletsPage() {
       </div>
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2">
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search shareholder..." className="input-style sm:max-w-xs" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
         <select value={holderFilter} onChange={(e) => setHolderFilter(e.target.value)} className="input-style sm:w-52">
           <option value="">All shareholders</option>
           {shareholders.map((s) => (

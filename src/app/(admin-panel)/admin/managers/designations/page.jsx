@@ -21,9 +21,9 @@ export default function AdminManagerDesignationsPage() {
     <div className="space-y-5 w-full">
       <div className="flex justify-between items-center"><h1 className="panel-title">Manager Designations</h1><Link href="/admin/managers" className="magic-btn-secondary">Back to Managers</Link></div>
       <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <input required placeholder="Designation Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
-        <input placeholder="Department" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} className="input-style min-w-0" />
-        <input type="number" step="0.01" placeholder="Base Salary" value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: Number(e.target.value) })} className="input-style min-w-0" />
+        <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style min-w-0" />
+        <input value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} className="input-style min-w-0" />
+        <input type="number" step="0.01" value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: Number(e.target.value) })} className="input-style min-w-0" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Create Designation</button>
       </form>
       <div className="panel-table-wrap">

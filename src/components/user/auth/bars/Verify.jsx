@@ -205,7 +205,6 @@ function VerifyInner() {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
           className="input-style min-w-0"
         />
       </div>

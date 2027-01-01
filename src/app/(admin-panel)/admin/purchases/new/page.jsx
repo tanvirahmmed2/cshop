@@ -238,7 +238,6 @@ export default function AdminNewPurchasePage() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            placeholder="Search product, variant, or scan barcode (Enter to add)..."
             className="input-style min-w-0"
           />
 
@@ -478,7 +477,6 @@ export default function AdminNewPurchasePage() {
               <input
                 value={form.reference_no}
                 onChange={(e) => setForm({ ...form, reference_no: e.target.value })}
-                placeholder="Ref / Invoice #"
                 className="input-style min-w-0 !py-2 text-xs"
               />
               <input
@@ -511,7 +509,6 @@ export default function AdminNewPurchasePage() {
                 step="0.01"
                 value={form.paid_amount}
                 onChange={(e) => setForm({ ...form, paid_amount: e.target.value })}
-                placeholder={`Paid now (${grandTotal.toFixed(2)})`}
                 className="input-style min-w-0 !py-2 text-xs"
               />
               {insufficientBalance ? (
@@ -522,7 +519,6 @@ export default function AdminNewPurchasePage() {
             <input
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              placeholder="Optional note"
               className="input-style min-w-0 !py-2 text-xs"
             />
           </div>

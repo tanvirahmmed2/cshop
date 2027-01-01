@@ -28,7 +28,7 @@ export default function StaffIssuesPage() {
           <div className="flex justify-between"><h3 className="font-medium">{i.title}</h3><span className="capitalize">{i.status}</span></div>
           <p className="text-sm text-[var(--fg-muted)]">{i.description}</p>
           {i.response ? <p className="text-sm rounded border border-[var(--border)] p-2 text-emerald-700 dark:text-emerald-300"><strong>Response ({i.responded_by_type}):</strong> {i.response}</p> : null}
-          <div className="flex gap-2"><input value={drafts[i.id] || ''} onChange={(e) => setDrafts((p) => ({ ...p, [i.id]: e.target.value }))} placeholder="Write response..." className="input-style min-w-0 flex-1" /><button type="button" onClick={() => respond(i.id)} className="magic-btn-primary cursor-pointer">Respond</button></div>
+          <div className="flex gap-2"><input value={drafts[i.id] || ''} onChange={(e) => setDrafts((p) => ({ ...p, [i.id]: e.target.value }))} className="input-style min-w-0 flex-1" /><button type="button" onClick={() => respond(i.id)} className="magic-btn-primary cursor-pointer">Respond</button></div>
         </div>
       ))}</div>
     </div>

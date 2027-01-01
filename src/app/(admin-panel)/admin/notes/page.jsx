@@ -31,8 +31,8 @@ export default function AdminNotesPage() {
         <p className="text-sm text-[var(--fg-muted)]">These notes are strictly private and visible only to your account.</p>
       </div>
       <form onSubmit={onSubmit} className="magic-card p-5 space-y-3">
-        <input required placeholder="Note Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0" />
-        <textarea required rows={3} placeholder="Write your private note..." value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
+        <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style min-w-0" />
+        <textarea required rows={3} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="input-style min-w-0" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Save Note</button>
       </form>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

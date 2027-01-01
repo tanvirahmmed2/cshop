@@ -42,7 +42,6 @@ const SubscriberForm = () => {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="Enter your email address"
           className="input-style min-w-0 flex-1 h-11"
         />
         <button type="submit" className="px-6 rounded-md bg-secondary hover:bg-secondary-dark h-11 cursor-pointer text-white font-medium text-sm shrink-0">

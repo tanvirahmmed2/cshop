@@ -40,11 +40,11 @@ export default function AdminManagerPayrollPage() {
       {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-5 grid grid-cols-1 md:grid-cols-4 gap-3">
         <select required value={form.manager_id} onChange={(e) => onManagerSelect(e.target.value)} className="input-style min-w-0 md:col-span-2"><option value="">Select Manager *</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.full_name} (৳{m.salary})</option>)}</select>
-        <input required type="number" min="1" max="12" value={form.pay_month} onChange={(e) => setForm({ ...form, pay_month: Number(e.target.value) })} placeholder="Month" className="input-style min-w-0" />
-        <input required type="number" min="2000" value={form.pay_year} onChange={(e) => setForm({ ...form, pay_year: Number(e.target.value) })} placeholder="Year" className="input-style min-w-0" />
-        <input required type="number" step="0.01" value={form.basic_salary} onChange={(e) => setForm({ ...form, basic_salary: Number(e.target.value) })} placeholder="Basic Salary" className="input-style min-w-0" />
-        <input type="number" step="0.01" value={form.bonus} onChange={(e) => setForm({ ...form, bonus: Number(e.target.value) })} placeholder="Bonus" className="input-style min-w-0" />
-        <input type="number" step="0.01" value={form.deductions} onChange={(e) => setForm({ ...form, deductions: Number(e.target.value) })} placeholder="Deductions" className="input-style min-w-0" />
+        <input required type="number" min="1" max="12" value={form.pay_month} onChange={(e) => setForm({ ...form, pay_month: Number(e.target.value) })} className="input-style min-w-0" />
+        <input required type="number" min="2000" value={form.pay_year} onChange={(e) => setForm({ ...form, pay_year: Number(e.target.value) })} className="input-style min-w-0" />
+        <input required type="number" step="0.01" value={form.basic_salary} onChange={(e) => setForm({ ...form, basic_salary: Number(e.target.value) })} className="input-style min-w-0" />
+        <input type="number" step="0.01" value={form.bonus} onChange={(e) => setForm({ ...form, bonus: Number(e.target.value) })} className="input-style min-w-0" />
+        <input type="number" step="0.01" value={form.deductions} onChange={(e) => setForm({ ...form, deductions: Number(e.target.value) })} className="input-style min-w-0" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Create & Pay Salary</button>
       </form>
       <div className="panel-table-wrap">

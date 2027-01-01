@@ -32,9 +32,9 @@ export default function AdminProfileSecurityPage() {
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div> : null}
       {notice ? <div className="rounded-md border border-[var(--border)] px-4 py-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div> : null}
       <form onSubmit={onSubmit} className="magic-card p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-        <input required type="password" placeholder="Current Password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} className="input-style min-w-0" />
-        <input required type="password" placeholder="New Password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} className="input-style min-w-0" />
-        <input required type="password" placeholder="Confirm New Password" value={form.confirm_password} onChange={(e) => setForm({ ...form, confirm_password: e.target.value })} className="input-style min-w-0" />
+        <input required type="password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} className="input-style min-w-0" />
+        <input required type="password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} className="input-style min-w-0" />
+        <input required type="password" value={form.confirm_password} onChange={(e) => setForm({ ...form, confirm_password: e.target.value })} className="input-style min-w-0" />
         <div className="md:col-span-3"><button type="submit" className="magic-btn-primary cursor-pointer">Update Password</button></div>
       </form>
     </div>

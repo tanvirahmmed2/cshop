@@ -185,7 +185,7 @@ export default function AdminSharesPage() {
             </div>
             <div>
               <label className="panel-label">Percentage % *</label>
-              <input required type="number" step="0.0001" min="0" max="100" value={form.percentage} onChange={(e) => setForm({ ...form, percentage: e.target.value })} placeholder="e.g. 25" className="input-style" />
+              <input required type="number" step="0.0001" min="0" max="100" value={form.percentage} onChange={(e) => setForm({ ...form, percentage: e.target.value })} className="input-style" />
               {pctExceeded ? (
                 <p className="text-[11px] text-rose-600 mt-1">Exceeds 100% total. Max: {maxAllowed}%.</p>
               ) : null}
@@ -200,7 +200,7 @@ export default function AdminSharesPage() {
             </div>
             <div className="sm:col-span-2 lg:col-span-4">
               <label className="panel-label">Notes</label>
-              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" className="input-style" />
+              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input-style" />
             </div>
           </div>
 
@@ -214,7 +214,7 @@ export default function AdminSharesPage() {
       ) : null}
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, certificate, shareholder..." className="input-style sm:max-w-xs" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
         <button type="button" onClick={load} className="magic-btn-secondary text-xs cursor-pointer">Refresh</button>
       </div>
 

@@ -177,7 +177,7 @@ export default function ManagerPriceTagsPage() {
       </div>
 
       <div className="panel-card grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search product, variant, barcode..." className="input-style min-w-0 md:col-span-2" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style min-w-0 md:col-span-2" />
         <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="input-style min-w-0">
           <option value="">All Categories</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

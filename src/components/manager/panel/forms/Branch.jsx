@@ -27,10 +27,10 @@ export default function ManagerBranchForm({ initialData = {}, endpoint = '/api/m
     }
     return (<form onSubmit={onSubmit} className="space-y-4">
       {feedback ? <p className="text-sm text-[var(--fg-muted)]">{feedback}</p> : null}
-      <input required placeholder="Branch Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style"/>
-      <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style"/>
-      <input placeholder="Address" value={form.address_line_1} onChange={(e) => setForm({ ...form, address_line_1: e.target.value })} className="input-style"/>
-      <input placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input-style"/>
+      <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-style"/>
+      <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style"/>
+      <input value={form.address_line_1} onChange={(e) => setForm({ ...form, address_line_1: e.target.value })} className="input-style"/>
+      <input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="input-style"/>
       <button type="submit" disabled={saving} className="magic-btn-primary px-6 py-2.5 cursor-pointer disabled:opacity-60">
         {saving ? 'Saving...' : 'Update Branch'}
       </button>

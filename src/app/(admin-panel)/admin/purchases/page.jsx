@@ -80,7 +80,6 @@ export default function AdminPurchasesPage() {
           type="search"
           value={search}
           onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-          placeholder="Search PO #, reference, supplier..."
           className="input-style min-w-0 md:col-span-2"
         />
         <select

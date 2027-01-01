@@ -117,7 +117,7 @@ export default function UserAddressesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="panel-label">Label *</label>
-              <input required value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="Home / Office" className="input-style" />
+              <input required value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Recipient name *</label>
@@ -125,17 +125,17 @@ export default function UserAddressesPage() {
             </div>
             <div>
               <label className="panel-label">Phone *</label>
-              <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="01XXXXXXXXX" className="input-style" />
+              <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style" />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="panel-label">Address line 1 *</label>
-              <input required value={form.address_line_1} onChange={(e) => setForm({ ...form, address_line_1: e.target.value })} placeholder="House, road, area" className="input-style" />
+              <input required value={form.address_line_1} onChange={(e) => setForm({ ...form, address_line_1: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Address line 2</label>
-              <input value={form.address_line_2} onChange={(e) => setForm({ ...form, address_line_2: e.target.value })} placeholder="Apartment, landmark (optional)" className="input-style" />
+              <input value={form.address_line_2} onChange={(e) => setForm({ ...form, address_line_2: e.target.value })} className="input-style" />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

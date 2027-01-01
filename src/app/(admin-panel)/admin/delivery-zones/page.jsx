@@ -73,7 +73,7 @@ export default function DeliveryZonesPage() {
       <form onSubmit={addZone} className="panel-card grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
         <div className="sm:col-span-2">
           <label className="panel-label">District Name</label>
-          <input required value={districtName} onChange={(e) => setDistrictName(e.target.value)} placeholder="e.g. Dhaka" className="input-style" />
+          <input required value={districtName} onChange={(e) => setDistrictName(e.target.value)} className="input-style" />
         </div>
         <div>
           <label className="panel-label">Delivery Charge (৳)</label>
@@ -85,7 +85,7 @@ export default function DeliveryZonesPage() {
       </form>
 
       <div className="panel-card !p-3">
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search district..." className="input-style max-w-xs" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style max-w-xs" />
       </div>
 
       <div className="panel-table-wrap">

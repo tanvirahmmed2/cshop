@@ -58,7 +58,7 @@ export default function AdminLoginLogsPage() {
           <option value="locked">Locked</option>
           <option value="blocked">Blocked</option>
         </select>
-        <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search identifier, actor, or IP..." className="input-style min-w-0 md:col-span-2" />
+        <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="input-style min-w-0 md:col-span-2" />
       </div>
 
       {error ? <div className="rounded-md border border-[var(--border)] px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">{error}</div> : null}

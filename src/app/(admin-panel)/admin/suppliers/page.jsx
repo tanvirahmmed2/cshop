@@ -189,7 +189,6 @@ export default function AdminSuppliersPage() {
           type="search"
           value={search}
           onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-          placeholder="Search suppliers..."
           className="input-style min-w-0 sm:w-64"
         />
       </div>

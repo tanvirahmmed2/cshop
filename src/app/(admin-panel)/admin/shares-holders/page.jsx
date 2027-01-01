@@ -175,19 +175,19 @@ export default function AdminShareholdersPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
               <label className="panel-label">Full name *</label>
-              <input required type="text" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="Shareholder full name" className="input-style" />
+              <input required type="text" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Phone</label>
-              <input type="text" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="01XXXXXXXXX" className="input-style" />
+              <input type="text" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Email</label>
-              <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" className="input-style" />
+              <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">National ID</label>
-              <input type="text" value={form.national_id} onChange={(e) => setForm({ ...form, national_id: e.target.value })} placeholder="NID / Passport" className="input-style" />
+              <input type="text" value={form.national_id} onChange={(e) => setForm({ ...form, national_id: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Joined date</label>
@@ -203,11 +203,11 @@ export default function AdminShareholdersPage() {
             </div>
             <div className="sm:col-span-2">
               <label className="panel-label">Address</label>
-              <input type="text" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Mailing address" className="input-style" />
+              <input type="text" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input-style" />
             </div>
             <div>
               <label className="panel-label">Notes</label>
-              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" className="input-style" />
+              <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input-style" />
             </div>
           </div>
 
@@ -222,7 +222,7 @@ export default function AdminShareholdersPage() {
 
       <div className="panel-card !p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-2 flex-1">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code, email, phone..." className="input-style sm:max-w-xs" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className="input-style sm:max-w-xs" />
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input-style sm:w-40">
             <option value="">All statuses</option>
             <option value="active">Active</option>

@@ -53,9 +53,9 @@ export default function UserReviewsPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <select required value={form.product_id} onChange={(e) => setForm({ ...form, product_id: e.target.value })} className="input-style"><option value="">Select Product *</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <select value={form.rating} onChange={(e) => setForm({ ...form, rating: Number(e.target.value) })} className="input-style">{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} Stars</option>)}</select>
-          <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style" />
+          <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-style" />
         </div>
-        <textarea required rows={3} placeholder="Write your review..." value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} className="input-style" />
+        <textarea required rows={3} value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} className="input-style" />
         <button type="submit" className="magic-btn-primary cursor-pointer">Submit Review</button>
       </form>
       <div className="space-y-3">

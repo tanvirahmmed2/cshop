@@ -134,7 +134,6 @@ export default function StaffNavbar({ staff, modules = [] }) {
             onFocus={() => setOpen(true)}
             onChange={(e) => { setSearch(e.target.value); setActiveIndex(0); setOpen(true); }}
             onKeyDown={handleInputKeyDown}
-            placeholder="Search modules..."
             className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-8 pr-8 text-sm text-[var(--fg)] placeholder:text-[var(--fg-subtle)] outline-none focus:border-[var(--primary)]"
             aria-label="Search staff modules"
           />

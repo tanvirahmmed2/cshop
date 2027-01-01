@@ -123,7 +123,6 @@ const Navbar = () => {
                   setSearching(false);
                 }
               }}
-              placeholder="Search products, brands, categories..."
               className="w-full rounded-md bg-[var(--bg)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] px-3.5 py-1.5 pr-14 text-sm outline-none border border-transparent"
               aria-label="Search products"
             />
@@ -269,7 +268,6 @@ const Navbar = () => {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search products..."
             className="w-full min-w-0 rounded-md bg-[var(--bg)] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] px-3 py-1.5 text-sm outline-none"
           />
           <button type="submit" className="rounded-md bg-secondary text-white px-3 py-1.5 text-sm font-medium cursor-pointer">
