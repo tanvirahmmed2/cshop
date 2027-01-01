@@ -91,7 +91,7 @@ const Footer = () => {
 
           <div className="border-t border-[var(--border)] pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--fg-subtle)]">
             <p>© 2026 {SITE_NAME}. All rights reserved.</p>
-            <p>Powered by Next.js & Supabase PostgreSQL</p>
+            <Link href={'https://cricen.com'}>Developed by <strong>Cricen</strong></Link>
           </div>
         </div>
       </div>
